@@ -7,6 +7,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Void>> handleInvalidInput(Exception error, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ApiResponse.failure("VALIDATION_FAILED",
+                "请求格式或参数不正确", TraceIds.normalize(request.getHeader("X-Trace-Id"))));
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException error,
             HttpServletRequest request) {

@@ -1,6 +1,21 @@
 spring:
   application:
     name: stock-gateway
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        register-enabled: false
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+    openfeign:
+      client:
+        config:
+          stock-user-service:
+            connectTimeout: 2000
+            readTimeout: 5000
+aistock:
+  user:
+    url: ${USER_SERVICE_URL:}
 server:
   port: ${GATEWAY_PORT:8080}
 management:

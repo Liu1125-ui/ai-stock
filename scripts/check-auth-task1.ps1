@@ -13,7 +13,7 @@ try {
     $env:AUTH_TEST_DB_PASSWORD = [IO.File]::ReadAllText($secretPath).Trim()
     $env:MAIL_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:13316/stock_notification_test?serverTimezone=UTC'
     $env:MAIL_TEST_DB_PASSWORD = $env:AUTH_TEST_DB_PASSWORD
-    & mvn -B -Pauth-integration clean verify
+    & mvn -B '-Pauth-integration,cli-build' clean verify
     if ($LASTEXITCODE -ne 0) { throw 'Auth Task1 tests failed; read Maven failure details' }
 } finally {
     $env:AUTH_TEST_DB_URL = $previousUrl

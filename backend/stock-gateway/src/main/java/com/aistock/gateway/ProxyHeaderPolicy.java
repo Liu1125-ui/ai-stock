@@ -1,0 +1,36 @@
+package com.aistock.gateway;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.HttpHeaders;
+
+public final class ProxyHeaderPolicy {
+    private static final String UUID="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+    private ProxyHeaderPolicy(){}
+    public static boolean allowed(String method,String path){
+        return switch(method){
+            case "GET" -> Set.of("/api/v1/auth/csrf","/api/v1/users/me","/api/v1/admin/users").contains(path)
+                    ||path.matches("/api/v1/auth/registration-challenges/"+UUID);
+            case "POST" -> Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout").contains(path);
+            case "PATCH" -> path.equals("/api/v1/users/me")||path.matches("/api/v1/admin/users/"+UUID+"/status");
+            case "PUT" -> path.equals("/api/v1/users/me/password")||path.matches("/api/v1/admin/users/"+UUID+"/experiment-grant");
+            case "OPTIONS" -> Set.of("GET","POST","PATCH","PUT").stream().anyMatch(candidate->allowed(candidate,path));
+            default -> false;
+        };
+    }
+    public static Map<String,String> request(HttpServletRequest request){
+        var result=new LinkedHashMap<String,String>();
+        for(String name: new String[]{"Cookie","Content-Type","Origin","X-XSRF-TOKEN","X-Trace-Id","Access-Control-Request-Method","Access-Control-Request-Headers"}){
+            String value=request.getHeader(name);if(value!=null)result.put(name,value);
+        }
+        return result;
+    }
+    public static HttpHeaders response(HttpHeaders remote){
+        var headers=new HttpHeaders();
+        for(String name:new String[]{"Set-Cookie","Content-Type","Vary","Access-Control-Allow-Origin","Access-Control-Allow-Credentials","Access-Control-Allow-Methods","Access-Control-Allow-Headers"}){
+            if(remote.containsKey(name))headers.put(name,java.util.List.copyOf(remote.get(name)));
+        }
+        headers.setCacheControl("no-store");return headers;
+    }
+}

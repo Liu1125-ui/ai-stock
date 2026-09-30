@@ -53,3 +53,8 @@ Task3边界修复：expiryIsCheckedAfterWaitingForTheRegistrationLock先复现�
 Ruling: 用户数据库夹具也在每个测试开始时清理严格绑定的stock_user_test，防止全局派发Worker消费其他用例的残留任务；默认串行测试、测试内并发另用线程验证。业务库未删除数据。
 
 Task3验证：scripts/check-auth-task1.ps1 → 全后端auth-integration clean verify，56测试、0失败、0错误、0跳过。HTTP认证与页面尚未接入，不记完整注册验收。
+
+Task4验证：全后端 auth-integration,cli-build clean verify 成功；67测试无失败、错误、跳过。登录/退出真实Cookie、CSRF刷新、会话撤销、并发禁用、身份头伪造、来源校验、网关多Cookie和实际HTTP PATCH均通过。
+Ruling: 增加cli-build输出隔离目录，避免Java IDE覆盖Maven编译产物；普通构建目录保持兼容。网关明确采用Apache HC5以支持PATCH；使用真实HTTP服务验证。非法JSON/参数由统一异常处理返回400而非500。
+Ruling: Spring Security可额外清除CSRF Cookie，退出测试以各同名Cookie的最终过期状态为准，不要求固定响应头数量；网关保留所有Set-Cookie。
+Task4 complete：后端会话安全与代理实现已验证；尚未实际部署、浏览器账号业务和真实邮件验收。

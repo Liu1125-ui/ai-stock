@@ -5,7 +5,7 @@ Push-Location $projectRoot
 try {
     & "$PSScriptRoot/init-local-env.ps1"
     Push-Location backend
-    try { & mvn -q package; if ($LASTEXITCODE -ne 0) { throw 'Backend build failed' } }
+    try { & mvn -q -Pcli-build clean package; if ($LASTEXITCODE -ne 0) { throw 'Backend build failed' } }
     finally { Pop-Location }
     Push-Location frontend
     try {

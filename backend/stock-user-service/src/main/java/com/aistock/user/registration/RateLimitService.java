@@ -46,6 +46,16 @@ public final class RateLimitService {
         String normalized = normalizeOrCountSource(email, source, now, "LOGIN_SOURCE", policy.sourceLoginFailures(), 900);
         reserve(List.of(limit("LOGIN_PAIR", normalized + "\u0000" + source, policy.emailLoginFailures(), 900, 0), limit("LOGIN_SOURCE", source, policy.sourceLoginFailures(), 900, 0)), now);
     }
+    public void checkLoginAllowed(String email,String source,Instant now) {
+        String normalized=EmailAddress.normalize(email); requireSource(source);
+        var checks=List.of(limit("LOGIN_PAIR",normalized+"\u0000"+source,policy.emailLoginFailures(),900,0),limit("LOGIN_SOURCE",source,policy.sourceLoginFailures(),900,0));
+        transaction.executeWithoutResult(status->{
+            for(var limit:checks.stream().sorted(Comparator.comparing(Limit::key)).toList()) {
+                var bucket=buckets.lock(limit.key(),limit.scope(),now,limit.window());
+                if(now.isBefore(bucket.endsAt())&&bucket.count()>=limit.max()) throw limited();
+            }
+        });
+    }
     public void lockRegistrationEmail(String email,Instant now) {
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Email serialization lock requires transaction");
