@@ -1,0 +1,5 @@
+# 账号测试夹具
+
+AuthDatabaseFixture只接受固定localhost:13316/stock_user_test地址并二次核对数据库名，然后执行Flyway。凭据由测试脚本注入环境，不写入源码或输出。MutableClock提供UTC时间及手动推进。
+
+专用MySQL容器使用tmpfs，停止后测试数据丢失；这不是生产重启持久化方案。服务重建限频验证在同一测试数据库中进行。

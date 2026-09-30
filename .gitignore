@@ -10,3 +10,4 @@ runtime/
 *.log
 .arts/
 .codeartsdoer/
+.merkle-snapshot.json

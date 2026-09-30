@@ -5,3 +5,9 @@ init-local-env.ps1：使用密码学随机数生成被 Git 忽略的本机 .env�
 start-local.ps1：PowerShell 7 下执行 Maven 测试打包、pnpm 安装与类型检查构建、Compose 启动和连接检查，失败时终止。
 
 stop-local.ps1：只停止当前固定 Compose 项目的容器，保留数据库卷。
+
+start-auth-test-db.ps1：启动专用临时MySQL8测试容器，端口13316、数据库stock_user_test，凭据只存忽略的runtime，数据使用tmpfs，不连接现用业务卷。
+
+check-auth-task1.ps1：注入专用测试地址及临时凭据，以auth-integration配置执行整个后端clean verify，包含真实MySQL测试；失败则终止。普通Maven构建排除mysql标签，不能用普通构建代表数据库验收。
+
+stop-auth-test-db.ps1：校验测试标签后仅停止该临时容器，tmpfs测试数据会丢失，不删除现用业务卷。

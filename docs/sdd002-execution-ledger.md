@@ -1,0 +1,35 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-09-30-sdd002-user-account-plan.md
+
+2026-09-30，基线19083db，用户已审核规格及实施计划。按现用正式工程目录在本会话逐项实施，保留运行数据库，不创建新的并行主需求。
+
+Task1开始：用户数据库、安全工具与MySQL隔离测试。其他任务未开始。
+
+CodeArts：计划先提交Task1生成请求，只有真实源码差异和测试通过才记生成成功。
+
+Ruling: MySQL隔离测试先使用已验证Docker CLI启动独立临时MySQL容器，由JUnit JDBC夹具访问；不与现用Compose共享数据库或卷。避免为测试再引入一套容器客户端，保留真实MySQL并发/约束验证；代价是需要显式测试启动脚本。
+
+用户确认CodeArts已登录，已重新提交Task1（附两份RED测试）；注册测试收件邮箱只存忽略的runtime，真实SMTP尚未配置。独立MySQL测试容器已启动，无现用业务卷。
+
+Task1 RED：新增邮箱、安全摘要、迁移存在性及MySQL限频测试已运行，当前因EmailAddress/SecretDigests/RateLimitService尚未生成而编译失败，符合测试先行阶段。隔离MySQL8.0.46已验证stock_user_test且使用tmpfs；现用业务库未执行迁移。CodeArts重新提交后仍未见源码差异，等待客户端真实执行；Task1及全部业务均不标完成。
+
+Ruling: 用户明确授权CodeArts无法执行时由Codex编写。本机检查显示客户端及账号信息获取正常，但任务文本和写文件证据缺失，仍无Task1源码；现改由Codex编写测试与实现，不计作CodeArts生成验收。
+
+Task1继续：UserRepository、ChallengeRepository、PasswordHasher测试先运行，缺少对应实现导致RED；补实现后GREEN。事务锁测试先运行时缺lockById，编译产物报Unresolved compilation problems；增加锁方法并要求活跃事务，改为clean构建消除旧产物。
+
+Task1诊断：MySQL CHECK违反返回3819/HY000，Spring默认译为UncategorizedSQLException，数据库拒绝行为符合要求；测试改为验证实际SQL错误码，不放宽数据库约束。SQL文本存在性测试替换为真实的未验证邮箱、非法角色/状态约束验证。
+
+Ruling: 普通Maven构建排除mysql标签，auth-integration配置启用全部测试；专用脚本注入固定隔离数据库地址、运行整个后端clean verify。保持普通构建可移植，并明确普通构建不代表数据库验收；代价是CI须显式启动独立MySQL并执行专用配置。
+
+Task1中间验证：整个后端auth-integration clean verify成功，原有服务测试未失败；不注入数据库凭据的标准clean verify亦成功。之后增加来源限额回滚、限频窗口边界、登录失败双重限频测试，最终结果另记。
+
+Task1审查：已请求独立只读审查当前基础组件，范围不包含后续邮件、HTTP注册、登录与前端。没有执行现用业务数据库迁移或重建Compose。
+
+Task1 Final: fixed 昵称2—30码点及去空格后校验 — nicknameLimitsApplyAfterTrimmingAndSupportUnicodeCharacters RED→GREEN，插入和修改边界均检查。
+
+Task1 Final: fixed 非法邮箱绕过来源额度 — malformedRegistrationCountsSourceEvenWhenCallerRollsBack / malformedLoginFailuresCountSourceWithoutEmailBucket RED→GREEN。格式校验失败的来源计数使用独立事务，返回错误不回滚限频。
+
+Task1 Final: UTC疑虑已检查 — 原始DATETIME值与Instant截止时间分别在Asia/Shanghai、UTC JVM测试通过。
+
+Task1 Final: minor (deferred): RateBucketRepository.lock尚无直接事务断言，当前唯一调用方已在事务内使用；新增调用路径前补保护。
+
+Task1验证完成：scripts/check-auth-task1.ps1 → 全后端mvn -B -Pauth-integration clean verify，39/39通过，无失败、错误或跳过；标准构建亦通过。SMTP与注册页面未开始，不记完整用户业务完成。
