@@ -3,7 +3,10 @@ import {installAccountGuards} from './guards'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: () => import('../pages/EngineeringPage.vue') },
+    { path: '/', component: () => import('../pages/market/MarketHomePage.vue'),meta:{requiresAuth:true} },
+    { path:'/market/:id',component:()=>import('../pages/market/MarketAnalysisPage.vue'),meta:{requiresAuth:true} },
+    { path:'/watchlist',component:()=>import('../pages/watchlist/WatchlistPage.vue'),meta:{requiresAuth:true} },
+    { path:'/diagnostics',component:()=>import('../pages/EngineeringPage.vue'),meta:{requiresAuth:true} },
     { path:'/login',component:()=>import('../pages/auth/LoginPage.vue') },
     { path:'/register',component:()=>import('../pages/auth/RegisterPage.vue') },
     { path:'/profile',component:()=>import('../pages/profile/ProfilePage.vue'),meta:{requiresAuth:true} },

@@ -2,14 +2,15 @@
 import {onMounted,onUnmounted,ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {useAuthStore} from './stores/auth'
-const auth=useAuthStore(),router=useRouter(),error=ref('')
+import {useWatchlistStore} from './stores/watchlist'
+const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref('')
 onMounted(()=>{void auth.refresh().catch(()=>{error.value='账号服务暂时无法连接，请稍后重试'})})
-function expired(){if(auth.profile){auth.forget();error.value='登录已失效，请重新登录';void router.push('/login')}}
+function expired(){if(auth.profile){auth.forget();watchlist.clear();error.value='登录已失效，请重新登录';void router.push('/login')}}
 onMounted(()=>window.addEventListener('aistock:auth-required',expired))
 onUnmounted(()=>window.removeEventListener('aistock:auth-required',expired))
-async function logout(){try{await auth.signOut();await router.push('/login')}catch(e){error.value=(e as Error).message}}
+async function logout(){try{await auth.signOut();watchlist.clear();await router.push('/login')}catch(e){error.value=(e as Error).message}}
 </script>
-<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">系统概览</router-link><router-link v-if="auth.profile" to="/profile">个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><el-alert v-if="error" :title="error" type="error" show-icon @close="error=''"/><router-view/></template>
+<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">行情首页</router-link><router-link v-if="auth.profile" to="/watchlist">我的自选</router-link><router-link v-if="auth.profile" to="/profile">个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><el-alert v-if="error" :title="error" type="error" show-icon @close="error=''"/><router-view/></template>
 <style>
 :root{--surface:#fff;--canvas:#f4f7fb;--ink:#17253d;--muted:#526179;--border:#dbe3ed;--accent:#315ed0;--el-color-primary:var(--accent)}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}a{color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}

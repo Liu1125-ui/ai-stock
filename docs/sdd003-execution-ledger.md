@@ -27,3 +27,6 @@ Task 4: Ruling: share pure SQLite preparation in app.market.prepare and keep scr
 
 Task 4: complete — fake-SDK RED missing module, 6 local tests GREEN, 12 container tests PASS (4 existing + 8 new), image build PASS, read-only preparation produced three 421-row candidates dated 2025-01-02..2026-09-24 with original version-hash checks, live Baostock probe returned AVAILABLE/5 rows via authenticated algorithm HTTP. Evidence: task4-python-red2.log, task4-python-green3.log, task4-docker-tests3.log, task4-live-probe.log, ignored runtime/sdd003/candidates/manifest.json. This online probe is not a published update.
 Task 5: in progress; BASE follows Task 4 commit.
+
+Task 5: complete — RED task5-red.log (missing chart/store); GREEN task5-core-green.log, typecheck PASS, 14 frontend tests PASS, production build PASS. Home/search, personal watchlist, dated analysis and four linked chart panels implemented; forecast entry explicitly disabled. Bundle warning: analysis async chunk about 551 kB (ECharts), existing full Element Plus index about 1.04 MB; optimization deferred, no functional failure.
+Task 6: in progress; BASE follows Task 5 commit.
