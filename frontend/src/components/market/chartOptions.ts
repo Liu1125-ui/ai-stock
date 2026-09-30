@@ -1,5 +1,6 @@
 import type {EChartsOption} from 'echarts'
 import type {DailyResponse} from '../../api/market'
+import {formatDecimal} from './format'
 const numeric=(text:string|null)=>text===null?null:Number(text)
 const html=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]??c))
 export function buildMarketChartOption(response:DailyResponse):EChartsOption{
@@ -18,6 +19,6 @@ export function buildMarketChartOption(response:DailyResponse):EChartsOption{
  return {backgroundColor:'#fff',animation:false,legend:{top:6,left:52,data:['日线','MA5','MA10','MA20','成交量','MACD柱','DIF','DEA','RSI14'],textStyle:{color:'#475569'}},
   grid,xAxis,yAxis,series,axisPointer:{link:[{xAxisIndex:'all'}]},
   dataZoom:[{type:'inside',xAxisIndex:[0,1,2,3],start:0,end:100},{type:'slider',xAxisIndex:[0,1,2,3],height:20,bottom:2,start:0,end:100}],
-  tooltip:{trigger:'axis',axisPointer:{type:'cross'},formatter:(params:unknown)=>{const entry=(Array.isArray(params)?params[0]:params) as {dataIndex?:number}|undefined;const b=entry?.dataIndex===undefined?undefined:bars[entry.dataIndex];if(!b)return '';const display=(v:string|null)=>v===null?'样本不足':html(v);return `<strong>${html(b.date)}</strong><br/>开 ${display(b.open)}　高 ${display(b.high)}<br/>低 ${display(b.low)}　收 ${display(b.close)}<br/>量 ${display(b.volumeShares)}<br/>MA5 ${display(b.ma5)}　MA10 ${display(b.ma10)}　MA20 ${display(b.ma20)}<br/>DIF ${display(b.dif)}　DEA ${display(b.dea)}　MACD ${display(b.macd)}　RSI ${display(b.rsi14)}`}}
+  tooltip:{trigger:'axis',axisPointer:{type:'cross'},formatter:(params:unknown)=>{const entry=(Array.isArray(params)?params[0]:params) as {dataIndex?:number}|undefined;const b=entry?.dataIndex===undefined?undefined:bars[entry.dataIndex];if(!b)return '';const display=(v:string|null,places:number)=>v===null?'样本不足':html(formatDecimal(v,places));return `<strong>${html(b.date)}</strong><br/>开 ${display(b.open,2)}　高 ${display(b.high,2)}<br/>低 ${display(b.low,2)}　收 ${display(b.close,2)}<br/>量 ${display(b.volumeShares,0)}<br/>MA5 ${display(b.ma5,4)}　MA10 ${display(b.ma10,4)}　MA20 ${display(b.ma20,4)}<br/>DIF ${display(b.dif,4)}　DEA ${display(b.dea,4)}　MACD ${display(b.macd,4)}　RSI ${display(b.rsi14,2)}`}}
  } as EChartsOption
 }

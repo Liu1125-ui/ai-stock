@@ -3,9 +3,9 @@ import {onMounted,ref} from 'vue'
 import {summaries,type Summary} from '../../api/market'
 import {useWatchlistStore} from '../../stores/watchlist'
 import WatchlistCards from '../../components/market/WatchlistCards.vue'
-const store=useWatchlistStore(),quotes=ref<Record<string,Summary>>({}),marketError=ref(''),error=ref(''),busyId=ref('')
-async function load(page=1){error.value='';marketError.value='';try{await store.load(page)}catch(e){error.value=(e as Error).message;return}try{const data=store.items.length?await summaries(store.items.map(x=>x.instrumentId)):[];quotes.value=Object.fromEntries(data.map(x=>[x.instrumentId,x]))}catch{marketError.value='行情暂不可用'}}
-async function remove(id:string){busyId.value=id;error.value='';try{await store.remove(id);delete quotes.value[id]}catch(e){error.value=(e as Error).message}finally{busyId.value=''}}
+const store=useWatchlistStore(),quotes=ref<Record<string,Summary>>({}),marketError=ref(''),error=ref(''),busyId=ref('');let sequence=0
+async function load(page=1){const turn=++sequence;error.value='';marketError.value='';quotes.value={};try{await store.load(page)}catch(e){if(turn===sequence)error.value=(e as Error).message;return}if(turn!==sequence)return;try{const data=store.items.length?await summaries(store.items.map(x=>x.instrumentId)):[];if(turn===sequence)quotes.value=Object.fromEntries(data.map(x=>[x.instrumentId,x]))}catch{if(turn===sequence)marketError.value='行情暂不可用'}}
+async function remove(id:string){busyId.value=id;error.value='';try{await store.remove(id);sequence++;delete quotes.value[id]}catch(e){error.value=(e as Error).message}finally{busyId.value=''}}
 onMounted(()=>void load())
 </script>
 <template><main class="market-page"><p class="eyebrow">我的关注</p><h1>自选股</h1><p class="hint">这份列表仅属于你。行情加载失败时，仍可查看或移除已保存的股票。</p><section class="market-panel"><div class="heading"><h2>已保存 {{store.total}} 只</h2><router-link to="/">搜索更多股票</router-link></div><p v-if="error" role="alert">{{error}} <el-button text @click="load(store.page)">重试</el-button></p><WatchlistCards :items="store.items" :summaries="quotes" :market-error="marketError" :busy-id="busyId" @remove="remove"/><el-pagination v-if="store.total>20" :current-page="store.page" :page-size="20" :total="store.total" layout="prev,pager,next" @current-change="load"/></section></main></template>
