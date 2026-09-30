@@ -2,13 +2,16 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $envFile = Join-Path $projectRoot '.env'
-if (Test-Path -LiteralPath $envFile) { Write-Output '.env already exists; existing credentials preserved.'; exit 0 }
-$keys = @('MYSQL_ROOT_PASSWORD','SERVICE_TOKEN','USER_DB_PASSWORD','MARKET_DB_PASSWORD','PREDICTION_DB_PASSWORD','SCHEDULER_DB_PASSWORD','NOTIFICATION_DB_PASSWORD')
-$lines = foreach($key in $keys) {
-    $bytes = New-Object byte[] 24
+$keys = @('MYSQL_ROOT_PASSWORD','SERVICE_TOKEN','USER_DB_PASSWORD','MARKET_DB_PASSWORD','PREDICTION_DB_PASSWORD','SCHEDULER_DB_PASSWORD','NOTIFICATION_DB_PASSWORD','MAIL_PAYLOAD_KEY','MAIL_DIGEST_KEY','AUTH_PAYLOAD_KEY','AUTH_DIGEST_KEY')
+$lines = [Collections.Generic.List[string]]::new()
+if (Test-Path -LiteralPath $envFile) { foreach($line in [IO.File]::ReadAllLines($envFile)) { $lines.Add($line) } }
+foreach($key in $keys) {
+    if (@($lines | Where-Object { $_.StartsWith("$key=") }).Count -gt 0) { continue }
+    $size = if ($key -like '*_KEY') { 32 } else { 24 }
+    $bytes = New-Object byte[] $size
     [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
     $value = [Convert]::ToHexString($bytes)
-    "$key=$value"
+    $lines.Add("$key=$value")
 }
 [IO.File]::WriteAllLines($envFile, $lines)
-Write-Output 'Created ignored .env with random local credentials.'
+Write-Output 'Ignored .env initialized; missing keys added, existing credentials preserved.'

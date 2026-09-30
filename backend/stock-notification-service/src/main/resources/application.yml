@@ -1,6 +1,20 @@
 spring:
   application:
     name: stock-notification-service
+aistock:
+  internal:
+    token: ${SERVICE_TOKEN:}
+  mail:
+    payload-key: ${MAIL_PAYLOAD_KEY:}
+    digest-key: ${MAIL_DIGEST_KEY:}
+  smtp:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:465}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
+    ssl-enabled: ${SMTP_SSL_ENABLED:true}
+    starttls-required: ${SMTP_STARTTLS_REQUIRED:false}
 server:
   port: ${NOTIFICATION_PORT:8085}
 management:

@@ -33,3 +33,13 @@ Task1 Final: UTC疑虑已检查 — 原始DATETIME值与Instant截止时间分�
 Task1 Final: minor (deferred): RateBucketRepository.lock尚无直接事务断言，当前唯一调用方已在事务内使用；新增调用路径前补保护。
 
 Task1验证完成：scripts/check-auth-task1.ps1 → 全后端mvn -B -Pauth-integration clean verify，39/39通过，无失败、错误或跳过；标准构建亦通过。SMTP与注册页面未开始，不记完整用户业务完成。
+
+Task1 complete：325775e，独立审查与最终39项测试通过。开发分支codex/sdd002-user-account，不改动其他项目。
+
+Task2开始：邮件受理/Worker/内部鉴权先写测试，运行mail-task2-red.log，因所需组件未实现编译失败。实现消息服务独立迁移、AES-GCM临时载荷、HMAC幂等请求、SKIP LOCKED认领与租约版本、SMTP适配器，运行全后端clean verify通过。
+
+Task2补充测试：并发Worker不重复认领、SMTP接受后写库前崩溃的租约恢复、旧Worker拒绝覆盖、三次重试后停止、到期停止、载荷篡改及绑定错误拒绝。测试发送器仅在测试源码内，不用于实际运行。
+
+Task2运行配置：QQ邮箱465端口SSL并验证服务器身份，SMTP授权码通过本机隐藏输入存忽略.env。首次启动工具依赖普通窗口无pwsh，改为Windows PowerShell5.1并保留UTF8 BOM，语法检查通过。用户配置尚待确认，SMTP_NOT_CONFIGURED检查不发送任何邮件。
+
+Ruling: 邮件数据库沿用独立MySQL容器新建stock_notification_test，消息服务测试只清理该独立库，默认串行；不清理业务库。测试配置显式注入两个地址，业务库不跨服务读取。
