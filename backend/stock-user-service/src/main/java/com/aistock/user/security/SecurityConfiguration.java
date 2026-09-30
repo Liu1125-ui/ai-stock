@@ -24,6 +24,14 @@ public class SecurityConfiguration {
         return repository;
     }
     @Bean ObjectMapper securityMapper(){return new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);}
+    @Bean org.springframework.web.servlet.config.annotation.WebMvcConfigurer accountJsonContract(ObjectMapper mapper){
+        return new org.springframework.web.servlet.config.annotation.WebMvcConfigurer(){
+            @Override public void extendMessageConverters(java.util.List<org.springframework.http.converter.HttpMessageConverter<?>> converters){
+                converters.stream().filter(c->c instanceof org.springframework.http.converter.json.MappingJackson2HttpMessageConverter)
+                        .forEach(c->((org.springframework.http.converter.json.MappingJackson2HttpMessageConverter)c).setObjectMapper(mapper));
+            }
+        };
+    }
     @Bean SecurityErrorWriter securityErrors(ObjectMapper mapper){return new SecurityErrorWriter(mapper);}
     @Bean SecurityFilterChain accountSecurity(HttpSecurity http,SessionService sessions,SecurityErrorWriter errors,CookieCsrfTokenRepository csrf,Environment env)throws Exception{
         var origins=Set.copyOf(Arrays.stream(env.getProperty("aistock.auth.allowed-origins","http://127.0.0.1:15173,http://localhost:15173").split(",")).map(String::strip).toList());

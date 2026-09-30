@@ -8,5 +8,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @org.springframework.cloud.openfeign.EnableFeignClients
 @org.springframework.scheduling.annotation.EnableScheduling
 public class UserApplication {
-    public static void main(String[] args) { SpringApplication.run(UserApplication.class, args); }
+    public static void main(String[] args) {
+        if("1".equals(System.getenv("AISTOCK_ADMIN_BOOTSTRAP"))){System.exit(com.aistock.user.admin.AdminBootstrapApplication.execute());return;}
+        SpringApplication.run(UserApplication.class, args);
+    }
 }
