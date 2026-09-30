@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class UserApiProxyController {
     private final UserPublicClient client;private final ObjectMapper mapper;
+    @org.springframework.beans.factory.annotation.Value("${SERVICE_TOKEN:}") private String serviceToken="";
+    @org.springframework.beans.factory.annotation.Value("${aistock.proxy.trusted-host:frontend}") private String trustedProxyHost="frontend";
     public UserApiProxyController(UserPublicClient client,ObjectMapper mapper){this.client=client;this.mapper=mapper;}
     @RequestMapping({"/api/v1/auth/**","/api/v1/users/**","/api/v1/admin/**"})
     public ResponseEntity<byte[]> proxy(HttpServletRequest request,@RequestParam Map<String,String> query,@RequestBody(required=false)byte[] body){
@@ -18,6 +20,7 @@ public class UserApiProxyController {
         var safeQuery=new LinkedHashMap<String,String>();
         for(String name:new String[]{"q","status","page","size"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
         var headers=ProxyHeaderPolicy.request(request);String relative=path.substring("/api/v1/".length());
+        if(!serviceToken.isBlank()){headers.put("X-Auth-Source",ClientSources.gateway(request,trustedProxyHost));headers.put("X-Service-Token",serviceToken);}
         byte[] payload=body==null?new byte[0]:body;
         try{
             ResponseEntity<byte[]> response=switch(method){
@@ -38,7 +41,8 @@ public class UserApiProxyController {
                         byte[] safe=mapper.writeValueAsBytes(ApiResponse.failure(json.path("code").asText(),json.path("message").asText(),TraceIds.normalize(request.getHeader("X-Trace-Id"))));
                         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).header("Cache-Control","no-store").body(safe);
                     }
-                }catch(java.io.IOException invalidResponse){/* Return controlled service error below. */}
+                }catch(java.io.IOException invalidResponse){/* Framework CORS may use a plain-text denial. */}
+                if(status==403)throw new BusinessException("ACCESS_DENIED","请求来源或访问权限不允许",HttpStatus.FORBIDDEN);
             }
             throw unavailable();
         }catch(RuntimeException unreachable){throw unavailable();}

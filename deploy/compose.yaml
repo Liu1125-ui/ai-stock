@@ -150,6 +150,7 @@ services:
       NACOS_ENABLED: "true"
       NACOS_ADDR: nacos:8848
       USER_SERVICE_URL: ""
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
     ports:
       - "127.0.0.1:18080:8080"
   frontend:

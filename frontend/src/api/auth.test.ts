@@ -19,3 +19,22 @@ it('never submits a write when csrf acquisition fails',async()=>{
   await expect(requestChallenge('member@example.com')).rejects.toMatchObject({code:'USER_SERVICE_UNAVAILABLE'})
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
+it('refreshes a stale csrf token and retries the same registration request once',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(response({token:'old'}))
+  .mockResolvedValueOnce(new Response(JSON.stringify({code:'ACCESS_DENIED',message:'拒绝'}),{status:403}))
+  .mockResolvedValueOnce(response({token:'new'})).mockResolvedValueOnce(response({challengeId:'one'}))
+ vi.stubGlobal('fetch',fetcher)
+ await requestChallenge('member@example.com')
+ expect(fetcher.mock.calls.map(c=>c[0])).toEqual(['/api/v1/auth/csrf','/api/v1/auth/registration-challenges','/api/v1/auth/csrf','/api/v1/auth/registration-challenges'])
+ expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[3]![1].body)
+ expect(new Headers(fetcher.mock.calls[3]![1].headers).get('X-XSRF-TOKEN')).toBe('new')
+})
+it('signals expired protected identity but does not redirect for login failure',async()=>{
+ const onExpired=vi.fn();window.addEventListener('aistock:auth-required',onExpired)
+ try{
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({code:'AUTH_REQUIRED',message:'请登录'}),{status:401}))
+  vi.stubGlobal('fetch',fetcher)
+  const {me}=await import('./auth');await expect(me()).rejects.toMatchObject({code:'AUTH_REQUIRED'})
+  expect(onExpired).toHaveBeenCalledTimes(1)
+ }finally{window.removeEventListener('aistock:auth-required',onExpired)}
+})

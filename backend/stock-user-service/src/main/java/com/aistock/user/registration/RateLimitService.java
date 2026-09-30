@@ -66,6 +66,9 @@ public final class RateLimitService {
         requireSource(source);
         reserve(List.of(limit("CHALLENGE_STATUS",source,300,60,0)),now);
     }
+    public void limitRegistrationSubmission(String source,Instant now){
+        requireSource(source);reserve(List.of(limit("REGISTER_SUBMIT",source,30,60,0)),now);
+    }
     private Limit limit(String scope, String subject, int max, long window, long cooldown) { return new Limit(digests.scope(scope, subject), scope, max, window, cooldown); }
     private String normalizeOrCountSource(String email, String source, Instant now, String scope, int max, long window) {
         try { return EmailAddress.normalize(email); }

@@ -37,6 +37,7 @@ class RegistrationDispatcherTest {
         var challenge=service.request(email,"test-"+UUID.randomUUID());
         assertEquals("PENDING",challenge.state());
         assertNotNull(new ChallengeRepository(db.jdbc()).findById(challenge.challengeId()).orElseThrow().invalidatedAt());
-        assertEquals(0,db.jdbc().queryForObject("select count(*) from registration_dispatch where challenge_id=? and payload_ciphertext is not null",Integer.class,challenge.challengeId().toString()));
+        assertEquals("PENDING",service.status(challenge.challengeId()).state());
+        assertEquals(1,db.jdbc().queryForObject("select count(*) from registration_dispatch where challenge_id=? and payload_ciphertext is not null",Integer.class,challenge.challengeId().toString()));
     }
 }

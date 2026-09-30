@@ -8,7 +8,7 @@ import {canManageUser} from './policy'
 const auth=useAuthStore(),q=ref(''),state=ref(''),page=ref(1),total=ref(0),users=ref<Profile[]>([]),busy=ref(false),error=ref('')
 async function load(){busy.value=true;error.value='';try{const result=await listUsers(q.value,state.value,page.value);users.value=result.items;total.value=result.total}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 async function update(user:Profile,grant:boolean){try{await ElMessageBox.confirm(grant?`确认${user.experimentAllowed?'撤销':'授予'} ${user.email} 的实验权限？`:`确认${user.status==='ENABLED'?'禁用':'启用'} ${user.email}？禁用会撤销其登录会话。`,'确认账号操作',{confirmButtonText:'确认',cancelButtonText:'取消',type:'warning'});}catch{return}
- busy.value=true;error.value='';try{await(grant?setExperimentGrant(user):setUserStatus(user));await load()}catch(e){error.value=(e as Error).message;busy.value=false}}
+ busy.value=true;error.value='';try{await(grant?setExperimentGrant(user):setUserStatus(user));await load()}catch(e){const message=(e as Error).message;if((e as {status?:number}).status===409)await load();error.value=message;busy.value=false}}
 function search(){page.value=1;void load()}
 onMounted(()=>void load())
 </script>

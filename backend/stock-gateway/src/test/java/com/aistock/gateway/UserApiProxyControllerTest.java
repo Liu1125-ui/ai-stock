@@ -10,6 +10,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class UserApiProxyControllerTest {
+    @Test void frameworkCorsRejectionRemainsForbiddenWithControlledJson() throws Exception {
+        var client=mock(UserPublicClient.class);
+        var request=feign.Request.create(feign.Request.HttpMethod.POST,"http://user/api/v1/auth/logout",java.util.Map.of(),null,java.nio.charset.StandardCharsets.UTF_8,new feign.RequestTemplate());
+        var remote=feign.Response.builder().request(request).status(403).reason("Forbidden").headers(java.util.Map.of())
+                .body("Invalid CORS request",java.nio.charset.StandardCharsets.UTF_8).build();
+        when(client.post(anyString(),anyMap(),anyMap(),any(byte[].class))).thenThrow(feign.FeignException.errorStatus("logout",remote));
+        var mvc=MockMvcBuilders.standaloneSetup(new UserApiProxyController(client,new com.fasterxml.jackson.databind.ObjectMapper())).setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc.perform(post("/api/v1/auth/logout").header("Origin","https://untrusted.example"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED")).andExpect(jsonPath("$.data").doesNotExist());
+    }
     @Test void proxyPreservesMultipleCookiesAndRemovesSpoofedInternalHeaders() throws Exception {
         var client=mock(UserPublicClient.class);
         when(client.post(anyString(),anyMap(),anyMap(),any(byte[].class))).thenAnswer(call->{

@@ -13,7 +13,7 @@ watch(()=>form.email,()=>{challenge.value=undefined;requestId.value='';notice.va
 async function send(){if(sending.value||cooldown.value)return;error.value='';sending.value=true
  try{challenge.value=await api.requestChallenge(form.email);requestId.value=crypto.randomUUID();form.code='';notice.value='申请已受理。如邮箱可用于注册，验证码将通过邮件发送；已有账号请直接登录。'
  if(poll)clearInterval(poll);const id=challenge.value.challengeId
- poll=setInterval(async()=>{try{const result=await api.challengeStatus(id);if(challenge.value?.challengeId===id){challenge.value=result;if(result.state==='FAILED'||result.state==='EXPIRED'){error.value='本次验证码发送失败或已过期，请重新申请。';if(poll)clearInterval(poll)}else if(result.state==='ACCEPTED'){if(poll)clearInterval(poll)}}}catch{error.value='暂时无法查询发送状态，请检查邮件或稍后重新申请。';if(poll)clearInterval(poll)}},2000)
+ poll=setInterval(async()=>{try{const result=await api.challengeStatus(id);if(challenge.value?.challengeId===id){challenge.value=result;if(result.state==='FAILED'||result.state==='EXPIRED'){error.value='本次验证码发送失败或已过期，请重新申请。';if(poll)clearInterval(poll)}else if(result.state==='SENT'){notice.value='邮件已提交至发件服务器，请查看收件箱。验证码验证成功后才会创建账号。';if(poll)clearInterval(poll)}}}catch{error.value='暂时无法查询发送状态，请检查邮件或稍后重新申请。';if(poll)clearInterval(poll)}},2000)
  }catch(e){error.value=(e as Error).message}finally{sending.value=false}}
 async function submit(){errors.value=validateRegisterForm(form);if(Object.keys(errors.value).length)return
  if(!challenge.value){error.value='请先申请邮箱验证码';return}busy.value=true;error.value=''

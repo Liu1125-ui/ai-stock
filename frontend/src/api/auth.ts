@@ -1,10 +1,10 @@
 export interface Profile {userId:string;email:string;nickname:string;role:'USER'|'ADMIN';status:'ENABLED'|'DISABLED';emailVerified:boolean;experimentAllowed:boolean;revision:number}
-export interface Challenge {challengeId:string;expiresAt:string;resendAfter:string;state:'PENDING'|'ACCEPTED'|'FAILED'|'EXPIRED'}
+export interface Challenge {challengeId:string;expiresAt:string;resendAfter:string;state:'PENDING'|'ACCEPTED'|'SENT'|'FAILED'|'EXPIRED'}
 export class ApiError extends Error {constructor(public code:string,message:string,public status:number){super(message)}}
 let csrf:string|undefined
 let csrfPending:Promise<void>|undefined
 export function resetCsrf(){csrf=undefined;csrfPending=undefined}
-export async function request<T>(path:string,method='GET',body?:unknown):Promise<T>{
+export async function request<T>(path:string,method='GET',body?:unknown,retried=false):Promise<T>{
  if(method!=='GET'&&!csrf)await refreshCsrf()
  const headers=new Headers({'Accept':'application/json'})
  if(body!==undefined)headers.set('Content-Type','application/json')
@@ -14,7 +14,11 @@ export async function request<T>(path:string,method='GET',body?:unknown):Promise
  catch{throw new ApiError('NETWORK_UNAVAILABLE','连接失败，请稍后重试',0)}
  let payload:{code:string;message?:string;data:T}
  try{payload=await response.json()}catch{throw new ApiError('INVALID_RESPONSE','服务响应异常，请稍后重试',response.status)}
- if(!response.ok){if(response.status===401)csrf=undefined;throw new ApiError(payload.code,payload.message||'操作未完成',response.status)}
+ if(!response.ok){
+  if(response.status===403&&payload.code==='ACCESS_DENIED'&&method!=='GET'&&!retried){resetCsrf();await refreshCsrf();return request<T>(path,method,body,true)}
+  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/users/')||path.startsWith('/admin/')))window.dispatchEvent(new Event('aistock:auth-required'))}
+  throw new ApiError(payload.code,payload.message||'操作未完成',response.status)
+ }
  return payload.data
 }
 export async function refreshCsrf(){

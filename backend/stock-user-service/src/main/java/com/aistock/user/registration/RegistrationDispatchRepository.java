@@ -10,13 +10,13 @@ public final class RegistrationDispatchRepository {
     public record Claim(UUID requestId,long version,int attempt,Instant expiresAt,RegistrationPayloadCodec.Payload payload) { }
     private final JdbcTemplate jdbc;
     public RegistrationDispatchRepository(JdbcTemplate jdbc) { this.jdbc=jdbc; }
-    public void save(MailDeliveryClient.Command command,RegistrationPayloadCodec.Payload payload,Instant now,boolean decoy) {
+    public void save(MailDeliveryClient.Command command,RegistrationPayloadCodec.Payload payload,Instant now) {
         jdbc.update("""
                 insert into registration_dispatch(request_id,challenge_id,state,next_attempt_at,
                   payload_ciphertext,payload_nonce,payload_key_id,expires_at,created_at,updated_at)
                 values (?,?,?,?,?,?,?,?,?,?)
-                """,command.requestId().toString(),command.challengeId().toString(),decoy?"ACCEPTED":"PENDING",Timestamp.from(now),
-                decoy?null:payload.ciphertext(),decoy?null:payload.nonce(),decoy?null:payload.keyId(),Timestamp.from(command.expiresAt()),Timestamp.from(now),Timestamp.from(now));
+                """,command.requestId().toString(),command.challengeId().toString(),"PENDING",Timestamp.from(now),
+                payload.ciphertext(),payload.nonce(),payload.keyId(),Timestamp.from(command.expiresAt()),Timestamp.from(now),Timestamp.from(now));
     }
     public Optional<View> find(UUID challengeId) {
         return jdbc.query("select request_id,state,expires_at from registration_dispatch where challenge_id=?",

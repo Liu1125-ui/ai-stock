@@ -22,13 +22,17 @@ public final class RegistrationService {
     private final RateLimitService limits;
     private final SecretDigests digests;
     private final RegistrationPayloadCodec payloads;
-    private final PasswordHasher passwords=new PasswordHasher();
+    private final PasswordHasher passwords;
     private final SecureRandom random=new SecureRandom();
     private final Clock clock;
     private final TransactionTemplate transaction;
     private MailDeliveryClient deliveryClient;
     private String serviceToken;
     public RegistrationService(JdbcTemplate jdbc,byte[] digestKey,byte[] payloadKey,Clock clock) {
+        this(jdbc,digestKey,payloadKey,clock,new PasswordHasher());
+    }
+    RegistrationService(JdbcTemplate jdbc,byte[] digestKey,byte[] payloadKey,Clock clock,PasswordHasher passwords) {
+        this.passwords=passwords;
         this.jdbc=jdbc; this.clock=clock; users=new UserRepository(jdbc); challenges=new ChallengeRepository(jdbc);
         receipts=new RegistrationReceiptRepository(jdbc); dispatch=new RegistrationDispatchRepository(jdbc);
         limits=new RateLimitService(jdbc,digestKey); digests=new SecretDigests(digestKey); payloads=new RegistrationPayloadCodec(payloadKey);
@@ -51,15 +55,25 @@ public final class RegistrationService {
             challenges.create(id,normalized,digests.code(id,normalized,code),"v1",now,expiry);
             if(decoy) jdbc.update("update registration_challenge set invalidated_at=? where challenge_id=?",Timestamp.from(now),id.toString());
             var command=new MailDeliveryClient.Command(UUID.randomUUID(),id,normalized,code,expiry);
-            dispatch.save(command,payloads.encrypt(command),now,decoy);
+            dispatch.save(command,payloads.encrypt(command),now);
             return new ChallengeView(id,expiry,now.plusSeconds(60),"PENDING");
         });
     }
     public RegistrationResult register(RegisterCommand command) {
+        return register(command,"local-registration");
+    }
+    public RegistrationResult register(RegisterCommand command,String source) {
+        limits.limitRegistrationSubmission(source,clock.instant());
         if(command==null||command.requestId()==null||command.challengeId()==null||command.code()==null||!command.code().matches("[0-9]{6}")) throw invalid();
         String email=EmailAddress.normalize(command.email()); String nickname=UserRepository.validateNickname(command.nickname());
         String digest=digests.scope("REGISTER_RECEIPT",command.challengeId()+"\n"+email+"\n"+nickname);
-        String passwordHash=passwords.encode(command.password()); Instant lockStartedAt=clock.instant();
+        var snapshot=challenges.findById(command.challengeId()).orElse(null);
+        boolean eligible=snapshot!=null&&snapshot.email().equals(email)&&snapshot.invalidatedAt()==null&&snapshot.consumedAt()==null
+                &&clock.instant().isBefore(snapshot.expiresAt())&&snapshot.failedAttempts()<5&&"v1".equals(snapshot.keyId());
+        if(!eligible&&receipts.find(command.requestId()).isEmpty())throw invalid();
+        // Wrong codes still enter the short transaction to persist failure counts, without BCrypt work.
+        String passwordHash=eligible&&digests.matchesCode(command.challengeId(),email,command.code(),snapshot.digest())?passwords.encode(command.password()):null;
+        Instant lockStartedAt=clock.instant();
         Outcome outcome;
         try {
             outcome=transaction.execute(status->{
@@ -78,6 +92,7 @@ public final class RegistrationService {
                     return new Outcome(null,"CHALLENGE_INVALID");
                 }
                 if(users.findByEmail(email).isPresent()) return new Outcome(null,"CHALLENGE_INVALID");
+                if(passwordHash==null)return new Outcome(null,"CHALLENGE_INVALID");
                 UUID userId=UUID.randomUUID();
                 users.insertVerifiedOrdinaryUser(userId,email,passwordHash,nickname,now);
                 if(!challenges.consume(command.challengeId(),now,5)) throw new IllegalStateException("Locked registration challenge changed");
@@ -100,9 +115,8 @@ public final class RegistrationService {
             try {
                 var response=deliveryClient.find(delivery.requestId(),serviceToken);
                 if(response==null||response.data()==null||!"OK".equals(response.code())) throw new IllegalStateException("Invalid delivery status");
-                if("FAILED".equals(response.data().state())||"EXPIRED".equals(response.data().state())) state=response.data().state();
-            } catch(feign.FeignException.NotFound decoy) { /* Uniform accepted state for existing-account requests. */ }
-            catch(RuntimeException unavailable) { throw new BusinessException("EMAIL_SERVICE_UNAVAILABLE","暂时无法查询邮件状态，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE); }
+                if(java.util.Set.of("SENT","FAILED","EXPIRED").contains(response.data().state()))state=response.data().state();
+            } catch(RuntimeException unavailable) { throw new BusinessException("EMAIL_SERVICE_UNAVAILABLE","暂时无法查询邮件状态，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE); }
         }
         return new ChallengeView(id,challenge.expiresAt(),challenge.expiresAt().minusSeconds(540),state);
     }

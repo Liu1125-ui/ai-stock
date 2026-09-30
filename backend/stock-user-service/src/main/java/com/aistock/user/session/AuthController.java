@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
     public record LoginInput(String email,String password){@Override public String toString(){return "LoginInput[redacted]";}}
     private final SessionService sessions;private final CookieWriter cookies;private final CookieCsrfTokenRepository csrf;
+    @org.springframework.beans.factory.annotation.Value("${aistock.internal.token:}") private String serviceToken="";
     public AuthController(SessionService sessions,CookieWriter cookies,CookieCsrfTokenRepository csrf){this.sessions=sessions;this.cookies=cookies;this.csrf=csrf;}
     @GetMapping("/csrf")
     public ApiResponse<Map<String,String>> csrf(CsrfToken token,HttpServletRequest request){
@@ -20,7 +21,7 @@ public class AuthController {
     }
     @PostMapping("/login")
     public ApiResponse<Identity> login(@RequestBody LoginInput body,HttpServletRequest request,HttpServletResponse response){
-        var issued=sessions.login(body.email(),body.password(),request.getRemoteAddr());
+        var issued=sessions.login(body.email(),body.password(),com.aistock.common.ClientSources.user(request,serviceToken));
         cookies.issue(response,issued.rawToken());csrf.saveToken(null,request,response);
         return ApiResponse.success(issued.identity(),TraceIds.normalize(request.getHeader("X-Trace-Id")));
     }
