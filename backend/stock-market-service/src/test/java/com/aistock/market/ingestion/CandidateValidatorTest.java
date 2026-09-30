@@ -34,4 +34,25 @@ class CandidateValidatorTest {
         assertThrows(BusinessException.class,()->validator.validate(candidate(List.of(bar("9.0000001","11000")))));
         assertThrows(BusinessException.class,()->validator.validate(candidate(List.of())));
     }
-}
+    @Test void barsAndCalendarCannotClaimDatesOutsideHistoricalFetchWindow() {
+        var base=candidate(List.of(bar("9","11000")));
+        var futureBar=new RawBar(LocalDate.of(2030,1,2),new BigDecimal("10"),new BigDecimal("12"),
+            new BigDecimal("9"),new BigDecimal("11"),new BigDecimal("1000"),new BigDecimal("11000"),1,null);
+        var ancientBar=new RawBar(LocalDate.of(1989,1,2),new BigDecimal("10"),new BigDecimal("12"),
+            new BigDecimal("9"),new BigDecimal("11"),new BigDecimal("1000"),new BigDecimal("11000"),1,null);
+        assertThrows(BusinessException.class,()->validator.validate(withDates(base,List.of(futureBar),List.of())));
+        assertThrows(BusinessException.class,()->validator.validate(withDates(base,List.of(ancientBar),List.of())));
+        assertThrows(BusinessException.class,()->validator.validate(withDates(base,base.bars(),
+            List.of(new com.aistock.market.quotation.TradingDay(LocalDate.of(2030,1,2),true)))));
+    }
+    @Test void publishedBarCannotFallOnExplicitlyClosedSourceCalendarDay() {
+        var base=candidate(List.of(bar("9","11000")));
+        assertThrows(BusinessException.class,()->validator.validate(withDates(base,base.bars(),
+            List.of(new com.aistock.market.quotation.TradingDay(LocalDate.of(2026,9,24),false)))));
+    }
+    private MarketCandidate withDates(MarketCandidate c,List<RawBar> bars,
+            List<com.aistock.market.quotation.TradingDay> calendar) {
+        return new MarketCandidate(c.operationId(),c.instrumentId(),c.ticker(),c.displayName(),
+            c.displayNameVerified(),c.listingStatus(),c.provider(),c.priceBasis(),c.fetchedAt(),
+            c.sourceVersionId(),c.sourcePayloadHash(),bars,calendar,c.expectedRevision());
+    }}

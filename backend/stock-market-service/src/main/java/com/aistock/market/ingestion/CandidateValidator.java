@@ -3,6 +3,8 @@ package com.aistock.market.ingestion;
 import com.aistock.common.BusinessException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -24,9 +26,13 @@ public class CandidateValidator {
             || candidate.bars()==null || candidate.bars().isEmpty() || candidate.calendar()==null) throw invalid();
         if(candidate.bars().size()>1500 || candidate.calendar().size()>3000)
             throw new BusinessException("MARKET_PAYLOAD_TOO_LARGE","行情候选超过当前处理上限",HttpStatus.PAYLOAD_TOO_LARGE);
+        if(candidate.fetchedAt().isAfter(java.time.Instant.now().plusSeconds(300))) throw invalid();
+        var latest=candidate.fetchedAt().atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();
+        var earliest=LocalDate.of(1990,1,1);
         LocalDate previous=null;
         for(var row:candidate.bars()) {
-            if(row==null || row.date()==null || previous!=null && !row.date().isAfter(previous)
+            if(row==null || row.date()==null || row.date().isBefore(earliest) || row.date().isAfter(latest)
+                || previous!=null && !row.date().isAfter(previous)
                 || !decimal(row.open(),20,6,true) || !decimal(row.high(),20,6,true)
                 || !decimal(row.low(),20,6,true) || !decimal(row.close(),20,6,true)
                 || row.high().compareTo(row.open().max(row.close()).max(row.low()))<0
@@ -40,10 +46,14 @@ public class CandidateValidator {
             previous=row.date();
         }
         previous=null;
+        var closedDays=new HashSet<LocalDate>();
         for(var day:candidate.calendar()) {
-            if(day==null || day.date()==null || previous!=null && !day.date().isAfter(previous)) throw invalid();
+            if(day==null || day.date()==null || day.date().isBefore(earliest) || day.date().isAfter(latest)
+                || previous!=null && !day.date().isAfter(previous)) throw invalid();
+            if(!day.open()) closedDays.add(day.date());
             previous=day.date();
         }
+        if(candidate.bars().stream().anyMatch(row->closedDays.contains(row.date()))) throw invalid();
     }
     private boolean decimal(BigDecimal value,int precision,int scale,boolean positive) {
         if(value==null || positive && value.signum()<=0 || !positive && value.signum()<0) return false;

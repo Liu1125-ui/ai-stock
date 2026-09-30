@@ -62,4 +62,17 @@ class PublicationMysqlTest {
         var error=assertThrows(BusinessException.class,()->s.publish(bad));
         assertEquals("MARKET_DATA_INVALID",error.code());
     }
-}
+    @Test void newerValidatedMetadataMarksDelistedAndOlderCandidateCannotRevertIt() {
+        var f=new MarketDatabaseFixture();var s=service(f);
+        s.publish(candidate("status-initial","10",0L));
+        var base=candidate("status-newer","10",1L);
+        var newer=new MarketCandidate(base.operationId(),base.instrumentId(),base.ticker(),base.displayName(),
+            base.displayNameVerified(),"DELISTED",base.provider(),base.priceBasis(),
+            Instant.parse("2026-09-28T08:00:00Z"),base.sourceVersionId(),base.sourcePayloadHash(),
+            base.bars(),base.calendar(),base.expectedRevision());
+        s.publish(newer);
+        assertEquals("DELISTED",f.jdbc().queryForObject("select listing_status from instrument where instrument_id='SH600030'",String.class));
+        var old=candidate("status-older","10",1L);
+        s.publish(old);
+        assertEquals("DELISTED",f.jdbc().queryForObject("select listing_status from instrument where instrument_id='SH600030'",String.class));
+    }}
