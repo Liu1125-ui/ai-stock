@@ -28,6 +28,7 @@ public class UserApiProxyController {
                 case "POST" -> client.post(relative,safeQuery,headers,payload);
                 case "PATCH" -> client.patch(relative,safeQuery,headers,payload);
                 case "PUT" -> client.put(relative,safeQuery,headers,payload);
+                case "DELETE" -> client.delete(relative,safeQuery,headers);
                 case "OPTIONS" -> client.options(relative,headers);
                 default -> throw new IllegalStateException("Unsupported public method");
             };

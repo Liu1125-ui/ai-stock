@@ -5,10 +5,15 @@ spring:
     openfeign:
       client:
         config:
+          stock-market-service:
+            connectTimeout: 2000
+            readTimeout: 3000
           stock-notification-service:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  market:
+    url: ${MARKET_SERVICE_URL:}
   internal:
     token: ${SERVICE_TOKEN:}
   auth:

@@ -16,3 +16,7 @@ Task 2: in progress; BASE follows Task 1 commit.
 Task 2: complete — first real-MySQL run found JDBC DATETIME yields LocalDateTime (not Timestamp); fixed UTC projection; full clean verify PASS, 105 backend tests. RED task2-red.log (missing interfaces); regression task2-green.log; GREEN task2-green2.log. Search excludes DEMO and escapes wildcards, date/range/version checks, full-version indicators, calendar freshness, direct-service session fail-close and gateway whitelist exercised.
 Ruling: Initial public query selects explicitly the baostock/RAW head; no automatic provider fallback or cross-source mixing.
 Task 3: in progress; BASE follows Task 2 commit.
+
+Task 3: complete — isolated MySQL cross-user, concurrent duplicate add, pagination and service-failure tests; gateway DELETE verb verified; full clean verify PASS (111 tests). RED task3-red.log, GREEN task3-green.log.
+Ruling: personal watchlist remains readable/deletable during market outage; only new adds require market identity verification.
+Task 4: in progress; BASE follows Task 3 commit.

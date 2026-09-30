@@ -10,13 +10,14 @@ public final class ProxyHeaderPolicy {
     private ProxyHeaderPolicy(){}
     public static boolean allowed(String method,String path){
         return switch(method){
-            case "GET" -> Set.of("/api/v1/auth/csrf","/api/v1/users/me","/api/v1/admin/users").contains(path)
+            case "GET" -> Set.of("/api/v1/auth/csrf","/api/v1/users/me","/api/v1/admin/users","/api/v1/users/me/watchlist").contains(path)
                     ||path.matches("/api/v1/auth/registration-challenges/"+UUID)
                     || path.equals("/api/v1/instruments") || path.equals("/api/v1/instruments/summaries") || path.matches("/api/v1/instruments/(SH|SZ)[0-9]{6}(/daily)?");
-            case "POST" -> Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout").contains(path);
+            case "DELETE" -> path.matches("/api/v1/users/me/watchlist/(SH|SZ)[0-9]{6}");
+            case "POST" -> Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout","/api/v1/users/me/watchlist").contains(path);
             case "PATCH" -> path.equals("/api/v1/users/me")||path.matches("/api/v1/admin/users/"+UUID+"/status");
             case "PUT" -> path.equals("/api/v1/users/me/password")||path.matches("/api/v1/admin/users/"+UUID+"/experiment-grant");
-            case "OPTIONS" -> Set.of("GET","POST","PATCH","PUT").stream().anyMatch(candidate->allowed(candidate,path));
+            case "OPTIONS" -> Set.of("GET","POST","PATCH","PUT","DELETE").stream().anyMatch(candidate->allowed(candidate,path));
             default -> false;
         };
     }
