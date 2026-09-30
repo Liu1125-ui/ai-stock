@@ -11,11 +11,13 @@ import org.springframework.stereotype.Service;
 public class MarketLookupService {
     private final MarketClient client;
     private final String serviceToken;
+    private final MarketDependencyGuard guard;
 
     public MarketLookupService(MarketClient client,
-            @Value("${aistock.internal.token:}") String serviceToken) {
+            @Value("${aistock.internal.token:}") String serviceToken, MarketDependencyGuard guard) {
         this.client = client;
         this.serviceToken = serviceToken;
+        this.guard = guard;
     }
 
     public MarketInstrument lookup(String instrumentId, String traceId) {
@@ -24,7 +26,9 @@ public class MarketLookupService {
         }
         ApiResponse<MarketInstrument> response;
         try {
-            response = client.get(instrumentId, serviceToken, traceId);
+            response = guard.invoke(() -> client.get(instrumentId, serviceToken, traceId));
+        } catch (BusinessException error) {
+            throw error;
         } catch (FeignException.NotFound error) {
             throw new BusinessException("INSTRUMENT_NOT_FOUND", "证券不存在", HttpStatus.NOT_FOUND);
         } catch (RuntimeException error) {

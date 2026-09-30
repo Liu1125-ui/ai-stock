@@ -1,25 +1,19 @@
-# 工程骨架验证记录（2026-09-30）
+# 2026-09-30 部署验证记录
 
-依据：`E:\aiStock\需求与设计\SDD\SDD-001_五服务工程骨架与首批联调规格.md`。
+阶段：SDD-001 工程底座。业务预测和真实行情未验收，不代表全部系统已完成。
 
-## 已完成与证据
+后端 Maven package 成功：14项测试，失败与错误0。包含内部鉴权、服务不可用、Feign 404不触发熔断、Sentinel打开及恢复。算法实际容器 pytest：4项通过；保留一条第三方弃用警告。前端 vue-tsc 和 Vite build 通过，Element Plus 全量引入造成约1MB主包警告，业务开发时按需导入优化。
 
-- Java 17.0.9、Maven 3.9.9；在 `backend/` 执行 `mvn -q test` 和 `mvn -q package`，均退出 0。
-- 六个独立 Java 进程（网关加五个业务服务）依次启动。各自 `/actuator/health` 返回 `UP`，`/api/v1/system/status` 返回与模块匹配的 `component` 和 `ENGINEERING_SCAFFOLD`；随后逐一停止。
-- 前端运行 `pnpm typecheck`、`pnpm build`，均通过。构建提示主包约 1 MB，后续正式页面开发时做按路由拆包。
-- Python 测试使用隔离安装的 FastAPI 0.119.1、pytest 8.4.2 和 httpx 0.28.1；`python -m pytest -q -p no:cacheprovider`：2 passed。推理端点在未配置模型时返回 503。
-- 行情服务 H2 内存库应用 Flyway 迁移，读出 `DEMO-001 / DEMO.XX` 虚构联调样本。预测服务以本机 `MARKET_URL` 经 Feign 获取相同代码及 `sourceService=stock-market-service`；无凭据直调返回 401。停止行情进程后预测服务返回 HTTP 503、`DEPENDENCY_UNAVAILABLE`、`data=null`、原 traceId；重启行情后同一调用恢复。
+实际运行10个容器：MySQL 8.0.46、Nacos 2.3.2、五业务服务、网关、FastAPI算法、Nginx前端。五服务使用各自数据库账号，尝试访问另一业务库均返回权限拒绝。Nacos五实例健康；预测服务经发现调用行情服务，结果为显式 demoOnly 的虚构 DEMO.XX，不是市场数据。
 
-## 仍待验证
+停止行情服务后预测服务返回受控503，无成功数据，并实际触发 DEPENDENCY_CIRCUIT_OPEN；启动行情服务后调用恢复。五业务服务重启后重复数据库健康、隔离、注册与调用检查通过。前端同源代理可访问网关；前端内部路径404；算法无凭据401，有凭据但无发布模型503。
 
-- 当前目录只是工程骨架，尚无 MySQL 8 五库与各库账号、Nacos 注册发现、Sentinel。Feign 固定地址联调已通过，不能据此声称 Nacos 已验收。
-- Docker 故障已定位并恢复：用户以管理员权限确认 `VirtualMachinePlatform` 和 WSL 均为 Enabled，`hypervisorlaunchtype` 原为 Off，已设为 Auto 并重启。重启后本机 `HypervisorPresent=True`、`docker-desktop` WSL2 分发版 Running，`docker info` 返回 Docker Desktop Server 29.6.2。Docker 引擎现可用于下一步 Compose 验证；本项目的 Compose 全链路尚未执行。
-- 前端只通过类型检查和构建；浏览器端到端调用尚未记录。
-- 已再次通过 CodeArts Agent CLI 打开本工程并提交 SDD-001 补齐任务；它创建了本地 `.arts` / `.codeartsdoer` 工作文件，但截至本次检查没有产生源码差异。CLI 返回 0 不能证明 Agent 已实际生成代码；题目要求的 CodeArts 代码生成/重构仍未验收。
+浏览器实际访问 http://127.0.0.1:15173 ，显示工程联调阶段、stock-gateway、ENGINEERING_SCAFFOLD。点击重新检查后关联ID变化，证实重新读取成功。
 
-## 下一步顺序
+真实部署曾发现并修复三个问题：Windows CRLF使MySQL初始化脚本无法执行；非root Java进程缺少默认Sentinel日志目录权限；Flyway需要单独MySQL支持模块。保留原数据库卷，修复后重新运行初始化，未删除用户数据。
 
-1. 先在 CodeArts 会话中核实提示是否真正执行、有无文件差异；若无，记录工具障碍，不伪称 CodeArts 完成。
-2. 接入 Nacos 注册发现与 Sentinel，复测行情服务停机、超时和恢复；保留 Feign 固定地址联调作本机诊断。
-3. 建立五个 MySQL 8 逻辑库与独立账号，用 Compose 验证只读本库和越权拒绝；再完善网关和前端浏览器联调。
-5. SDD-001 验收完成后转入账号/自选股、行情版本、模型发布、五日预测快照各业务规格。
+独立只读审核未发现核心阻断项；按反馈明确 PowerShell 7要求并同步配置示例。运行证据保存在忽略提交的 runtime/compose-verification-时间.json，包含检查项目和状态，不包含凭据。
+
+尚待完成：CodeArts实际生成或重构源码证据；13项业务与权限；真实行情与模型推理、MaaS、正式业务测试和生产部署控制。本轮由Codex生成工程代码，不将其记作CodeArts完成。
+
+一键启动入口 start-local.ps1 已完整执行成功（含 Maven、pnpm、镜像构建、全部容器启动及连接检查）；随后默认故障验收脚本再次通过并恢复行情服务。

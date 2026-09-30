@@ -1,3 +1,7 @@
 # 开发脚本
 
-放置可复现的检查、启动和联调脚本。当前先使用各模块 README 中的标准 Maven / Python 命令，避免出现无实际效果的占位脚本。
+init-local-env.ps1：使用密码学随机数生成被 Git 忽略的本机 .env，已有文件不覆盖，不打印凭据。
+
+start-local.ps1：PowerShell 7 下执行 Maven 测试打包、pnpm 安装与类型检查构建、Compose 启动和连接检查，失败时终止。
+
+stop-local.ps1：只停止当前固定 Compose 项目的容器，保留数据库卷。

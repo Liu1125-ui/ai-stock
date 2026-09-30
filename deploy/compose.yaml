@@ -1,0 +1,157 @@
+name: aistock-sdd001
+services:
+  mysql:
+    image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Generate .env first}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Generate .env first}
+      MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD:?Generate .env first}
+      PREDICTION_DB_PASSWORD: ${PREDICTION_DB_PASSWORD:?Generate .env first}
+      SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD:?Generate .env first}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Generate .env first}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/01-databases.sh:/docker-entrypoint-initdb.d/01-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  nacos:
+    image: nacos/nacos-server:v2.3.2@sha256:d70b20546fe59aeb86add0754db1dbc3a3067363e18599329c5163d0d8cd9cd8
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+    ports:
+      - "127.0.0.1:18488:8848"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+  stock-user-service:
+    image: aistock/stock-user-service:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-user-service
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SERVER_PORT: "8080"
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MARKET_URL: ""
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+  stock-market-service:
+    image: aistock/stock-market-service:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-market-service
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SERVER_PORT: "8080"
+      MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MARKET_URL: ""
+    ports:
+      - "127.0.0.1:18082:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+  stock-prediction-service:
+    image: aistock/stock-prediction-service:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-prediction-service
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SERVER_PORT: "8080"
+      PREDICTION_DB_PASSWORD: ${PREDICTION_DB_PASSWORD}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MARKET_URL: ""
+    ports:
+      - "127.0.0.1:18083:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+  stock-scheduler-service:
+    image: aistock/stock-scheduler-service:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-scheduler-service
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SERVER_PORT: "8080"
+      SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MARKET_URL: ""
+    ports:
+      - "127.0.0.1:18084:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+  stock-notification-service:
+    image: aistock/stock-notification-service:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-notification-service
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SERVER_PORT: "8080"
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MARKET_URL: ""
+    ports:
+      - "127.0.0.1:18085:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+  stock-gateway:
+    image: aistock/stock-gateway:sdd001
+    build:
+      context: ../backend
+      args:
+        MODULE: stock-gateway
+    environment:
+      SERVER_PORT: "8080"
+    ports:
+      - "127.0.0.1:18080:8080"
+  frontend:
+    image: aistock/frontend:sdd001
+    build:
+      context: ../frontend
+    ports:
+      - "127.0.0.1:15173:80"
+    depends_on:
+      - stock-gateway
+  algorithm:
+    image: aistock/algorithm:sdd001
+    build:
+      context: ../backend/algorithm
+    environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+    ports:
+      - "127.0.0.1:18090:8090"
+volumes:
+  mysql-data:

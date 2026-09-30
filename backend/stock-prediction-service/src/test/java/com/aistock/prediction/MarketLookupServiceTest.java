@@ -9,7 +9,8 @@ import static org.mockito.Mockito.*;
 
 class MarketLookupServiceTest {
     private final MarketClient client = mock(MarketClient.class);
-    private final MarketLookupService service = new MarketLookupService(client, "service-secret");
+    private final MarketLookupService service = new MarketLookupService(client, "service-secret",
+            new MarketDependencyGuard("lookup-test-" + java.util.UUID.randomUUID(), 3, 1));
 
     @Test void returnsDataSuppliedByMarketService() {
         var instrument = new MarketInstrument("DEMO-001", "DEMO.XX", "联调样本", true,
