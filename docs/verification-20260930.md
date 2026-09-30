@@ -13,7 +13,7 @@
 ## 仍待验证
 
 - 当前目录只是工程骨架，尚无 MySQL 8 五库与各库账号、Nacos 注册发现、Sentinel。Feign 固定地址联调已通过，不能据此声称 Nacos 已验收。
-- Docker Desktop 进程已启动，但 `docker version` 无法连接 Linux engine；Compose 未执行。
+- Docker Desktop 进程已启动，但 `docker version` 无法连接 Linux engine；Compose 未执行。进一步诊断：CPU 的 `VirtualizationFirmwareEnabled=True`、SLAT=True，WSL 2.7.11 已安装；Windows `HypervisorPresent=False`，启动 `docker-desktop` WSL2 虚拟机返回 `HCS_E_HYPERV_NOT_INSTALLED`。因此故障位于 Windows 虚拟机平台/Hypervisor 启动环节，而非项目代码。当前会话无 Windows 管理员权限，不能确认 `VirtualMachinePlatform` 组件和 `hypervisorlaunchtype` 的具体状态，也未修改系统启动配置。
 - 前端只通过类型检查和构建；浏览器端到端调用尚未记录。
 - 已再次通过 CodeArts Agent CLI 打开本工程并提交 SDD-001 补齐任务；它创建了本地 `.arts` / `.codeartsdoer` 工作文件，但截至本次检查没有产生源码差异。CLI 返回 0 不能证明 Agent 已实际生成代码；题目要求的 CodeArts 代码生成/重构仍未验收。
 
