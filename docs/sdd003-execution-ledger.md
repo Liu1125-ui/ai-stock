@@ -1,0 +1,14 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-09-30-sdd003-watchlist-market-plan.md
+
+2026-09-30 用户确认，原生连续执行六任务。BASE=edffe6f。Task1进行中；Task2—6待执行。
+Ruling: 固定在用户指定E:\aiStock正式工程内工作，创建codex/sdd003-watchlist-market分支，不创建额外工作树，也不操作TianMao项目。当前不是main/master；工作区初始干净。
+Ruling: Bash技能辅助脚本以原生PowerShell记录等价台账/BASE/每任务证据，工作区使用已忽略runtime/sdd003，正式台账在docs；避免Windows shell路径转换误写其他项目。
+Pre-flight Task1→Task2/4: MarketCandidate/Publication/RAW版本由MS-02唯一发布；Python只产候选，小数String输入映射BigDecimal；查询视图重新投影字符串。
+Pre-flight Task2→Task3: 内部InstrumentView仍用既有instrumentId/code/name/demoOnly/sourceService，公开DTO可扩展但不能误改内部字段。Identity沿现有UUID userId。
+Pre-flight Task2/3→Task5: 市场接口和个人引用分开加载；AUTH_REQUIRED需覆盖新增instruments路径，行情故障不得清空个人自选。
+Pre-flight Task4→Task6: 旧SQLite载荷截止2026-09-24、获取时间沿原created；在线失败和存量成功分开验收，不能修改旧源版本。
+Ruling: Task1中的expectedRevision必须在head切换时核对，初始槽revision=0；未传revision不能默许较旧覆盖较新数据，默认禁止coverageEnd后退。Task1 test discovery: corrected doubled backend path before implementation. Initial Maven command found no requested tests; not counted as RED or passed verification.
+
+Task 1: complete — full clean verify PASS; 95 backend tests (81 existing + 14 added). Formula, immutable publication, MySQL concurrency, unauthorized/oversized bodies and malformed metadata verified. RED logs task1-core-red, task1-guard-observed-red; GREEN task1-final-verified.log.
+Ruling: CandidateRequestFilter enforces authentication before JSON decoding and bounds streamed bodies, not just Content-Length; rejection metadata sanitized to avoid secondary SQL errors.
+Task 2: in progress; BASE follows Task 1 commit.

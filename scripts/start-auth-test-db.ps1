@@ -35,4 +35,6 @@ for ($attempt = 0; $attempt -lt 60; $attempt++) {
 if (-not $ready) { throw 'Isolated test MySQL not ready; production containers were not modified' }
 & docker exec $containerName sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -u root -e "CREATE DATABASE IF NOT EXISTS stock_notification_test CHARACTER SET ascii COLLATE ascii_bin"'
 if ($LASTEXITCODE -ne 0) { throw 'Isolated mail test database creation failed' }
+& docker exec $containerName sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -u root -e "CREATE DATABASE IF NOT EXISTS stock_market_test CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"'
+if ($LASTEXITCODE -ne 0) { throw 'Isolated market test database creation failed' }
 Write-Output 'Isolated MySQL ready: 127.0.0.1:13316/stock_user_test. Credential stored in ignored runtime; no production volume attached.'

@@ -1,0 +1,19 @@
+package com.aistock.market.support;
+import org.flywaydb.core.Flyway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+public final class MarketDatabaseFixture {
+    private final JdbcTemplate jdbc;
+    public MarketDatabaseFixture() {
+        var url=System.getenv("MARKET_TEST_DB_URL");var password=System.getenv("MARKET_TEST_DB_PASSWORD");
+        if(!"jdbc:mysql://127.0.0.1:13316/stock_market_test?serverTimezone=UTC".equals(url) || password==null || password.isBlank())
+            throw new IllegalStateException("Only explicitly isolated market test database is allowed");
+        var source=new DriverManagerDataSource(url,"root",password);source.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        jdbc=new JdbcTemplate(source);
+        if(!"stock_market_test".equals(jdbc.queryForObject("select database()",String.class))) throw new IllegalStateException("Wrong database");
+        Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+        for(var table:new String[]{"market_ingestion_operation","instrument_data_head","market_calendar_day","market_daily_bar","market_data_version","source_code_map"}) jdbc.update("delete from "+table);
+        jdbc.update("delete from instrument where demo_only=false");
+    }
+    public JdbcTemplate jdbc(){return jdbc;}
+}
