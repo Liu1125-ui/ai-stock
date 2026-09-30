@@ -11,7 +11,8 @@ public final class ProxyHeaderPolicy {
     public static boolean allowed(String method,String path){
         return switch(method){
             case "GET" -> Set.of("/api/v1/auth/csrf","/api/v1/users/me","/api/v1/admin/users").contains(path)
-                    ||path.matches("/api/v1/auth/registration-challenges/"+UUID);
+                    ||path.matches("/api/v1/auth/registration-challenges/"+UUID)
+                    || path.equals("/api/v1/instruments") || path.equals("/api/v1/instruments/summaries") || path.matches("/api/v1/instruments/(SH|SZ)[0-9]{6}(/daily)?");
             case "POST" -> Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout").contains(path);
             case "PATCH" -> path.equals("/api/v1/users/me")||path.matches("/api/v1/admin/users/"+UUID+"/status");
             case "PUT" -> path.equals("/api/v1/users/me/password")||path.matches("/api/v1/admin/users/"+UUID+"/experiment-grant");

@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion><parent><groupId>com.aistock</groupId><artifactId>stock-system</artifactId><version>0.1.0-SNAPSHOT</version></parent>
   <artifactId>stock-market-service</artifactId>
   <properties><auth.excludedGroups>mysql</auth.excludedGroups></properties>
-  <dependencies><dependency><groupId>com.aistock</groupId><artifactId>stock-common</artifactId><version>${project.version}</version></dependency>
+  <dependencies><dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-openfeign</artifactId></dependency><dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-loadbalancer</artifactId></dependency><dependency><groupId>com.aistock</groupId><artifactId>stock-common</artifactId><version>${project.version}</version></dependency>
   <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
   <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
   <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>

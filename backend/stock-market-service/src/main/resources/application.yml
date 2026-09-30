@@ -5,12 +5,23 @@ spring:
     url: ${MARKET_DB_URL:jdbc:h2:mem:market;MODE=MySQL;DB_CLOSE_DELAY=-1}
     username: ${MARKET_DB_USER:sa}
     password: ${MARKET_DB_PASSWORD:}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   cloud:
+    openfeign:
+      client:
+        config:
+          stock-user-service:
+            connectTimeout: 2000
+            readTimeout: 3000
     nacos:
       discovery:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  user:
+    url: ${USER_SERVICE_URL:}
   internal:
     token: ${SERVICE_TOKEN:}
 server:

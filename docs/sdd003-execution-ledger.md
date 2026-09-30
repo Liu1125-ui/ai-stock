@@ -12,3 +12,7 @@ Ruling: Task1中的expectedRevision必须在head切换时核对，初始槽revis
 Task 1: complete — full clean verify PASS; 95 backend tests (81 existing + 14 added). Formula, immutable publication, MySQL concurrency, unauthorized/oversized bodies and malformed metadata verified. RED logs task1-core-red, task1-guard-observed-red; GREEN task1-final-verified.log.
 Ruling: CandidateRequestFilter enforces authentication before JSON decoding and bounds streamed bodies, not just Content-Length; rejection metadata sanitized to avoid secondary SQL errors.
 Task 2: in progress; BASE follows Task 1 commit.
+
+Task 2: complete — first real-MySQL run found JDBC DATETIME yields LocalDateTime (not Timestamp); fixed UTC projection; full clean verify PASS, 105 backend tests. RED task2-red.log (missing interfaces); regression task2-green.log; GREEN task2-green2.log. Search excludes DEMO and escapes wildcards, date/range/version checks, full-version indicators, calendar freshness, direct-service session fail-close and gateway whitelist exercised.
+Ruling: Initial public query selects explicitly the baostock/RAW head; no automatic provider fallback or cross-source mixing.
+Task 3: in progress; BASE follows Task 2 commit.
