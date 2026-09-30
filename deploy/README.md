@@ -6,4 +6,12 @@
 
 执行 `pwsh -File tests/check-compose.ps1` 会短暂停止行情服务以验证 Sentinel，然后自动恢复。普通连接检查使用 `-SkipFault`。执行 `pwsh -File scripts/stop-local.ps1` 停止本项目容器，保留数据库卷。不要使用 `down -v`。
 
-MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自动修改数据库密码；先保留原凭据，按数据库迁移流程更新。Nacos 为本机 standalone 开发实例，认证关闭，禁止将其直接用于公网部署。当前没有完整登录和业务权限控制。
+MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自动修改数据库密码；先保留原凭据，按数据库迁移流程更新。Nacos 为本机 standalone 开发实例，认证关闭，禁止将其直接用于公网部署。账号注册、会话及管理员权限已接入；股票业务仍待实现。
+
+## 账号业务使用
+
+访问 /register，以邮箱接收验证码并注册；/login 登录；/profile 查看本人资料、修改昵称和密码。验证码与SMTP授权码不写入Git。SMTP通过 scripts/配置QQ邮箱.cmd 在本机隐藏输入配置。
+
+首次管理员由工程根目录运行 pwsh -File scripts/init-admin.ps1，按提示隐藏输入密码；普通注册不会生成管理员，也不会自动提升现用账号。后台仅管理普通用户及其独立实验授权。
+
+本阶段验收见 docs/verification-sdd002.md。执行 tests/check-user-business.ps1 -Fault 或 -GatewayFault 会短暂停止对应服务并在finally恢复，不能与用户正在操作的请求同时运行。
