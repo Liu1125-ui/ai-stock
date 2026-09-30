@@ -1,0 +1,14 @@
+# 股票时序分析与辅助决策系统
+
+正式工程，依据 `E:\aiStock\需求与设计\SDD\SDD-001_五服务工程骨架与首批联调规格.md` 逐步实施。
+
+当前仅是工程骨架：五个业务服务、网关和算法组件可分别启动；业务预测、真实行情、MaaS 与数据库联调尚未完成，不将工程状态当作业务结果。
+
+## 结构与验证
+
+- `backend/`：Java 17 / Spring Boot 多模块；执行 `mvn test`、`mvn package`。
+- `frontend/`：Vue 3 工程联调页；执行 `pnpm install`、`pnpm typecheck`、`pnpm build`。
+- `backend/algorithm/`：FastAPI 组件；执行 `python -m pytest`。
+- `deploy/`、`contracts/`、`docs/`：后续逐项补齐部署、接口和运行证据。
+
+任何单个服务的 UP 只代表该进程健康，不表示预测业务可用。

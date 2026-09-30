@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: stock-market-service
+server:
+  port: ${MARKET_PORT:8082}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: stock-notification-service
+server:
+  port: ${NOTIFICATION_PORT:8085}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
