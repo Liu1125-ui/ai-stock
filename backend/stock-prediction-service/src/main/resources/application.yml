@@ -1,6 +1,22 @@
 spring:
   application:
     name: stock-prediction-service
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+    openfeign:
+      client:
+        config:
+          stock-market-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+aistock:
+  internal:
+    token: ${SERVICE_TOKEN:}
+  market:
+    url: ${MARKET_URL:}
 server:
   port: ${PREDICTION_PORT:8083}
 management:

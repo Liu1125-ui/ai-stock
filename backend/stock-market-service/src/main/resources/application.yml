@@ -1,6 +1,18 @@
 spring:
   application:
     name: stock-market-service
+  datasource:
+    url: ${MARKET_DB_URL:jdbc:h2:mem:market;MODE=MySQL;DB_CLOSE_DELAY=-1}
+    username: ${MARKET_DB_USER:sa}
+    password: ${MARKET_DB_PASSWORD:}
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+aistock:
+  internal:
+    token: ${SERVICE_TOKEN:}
 server:
   port: ${MARKET_PORT:8082}
 management:
