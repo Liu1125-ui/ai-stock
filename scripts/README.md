@@ -13,3 +13,7 @@ check-auth-task1.ps1：注入专用测试地址及临时凭据，以auth-integra
 stop-auth-test-db.ps1：校验测试标签后仅停止该临时容器，tmpfs测试数据会丢失，不删除现用业务卷。
 
 配置QQ邮箱.cmd / configure-smtp.ps1：隐藏输入SMTP授权码，保存至被Git忽略的本机.env；不打印凭据，不发送邮件。默认QQ邮箱465端口SSL并验证证书。
+
+prepare-market-candidates.py：只读既有研究SQLite，核验源版本并输出三个RAW候选和来源清单到被忽略的runtime。
+import-market-candidates.ps1：从被忽略的.env读取服务凭据，经行情服务HTTP发布候选，不直写业务库。
+check-market-source.ps1：有界调用Python在线Baostock采集，报告状态，不自动发布。

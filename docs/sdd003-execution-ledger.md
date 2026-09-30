@@ -20,3 +20,10 @@ Task 3: in progress; BASE follows Task 2 commit.
 Task 3: complete — isolated MySQL cross-user, concurrent duplicate add, pagination and service-failure tests; gateway DELETE verb verified; full clean verify PASS (111 tests). RED task3-red.log, GREEN task3-green.log.
 Ruling: personal watchlist remains readable/deletable during market outage; only new adds require market identity verification.
 Task 4: in progress; BASE follows Task 3 commit.
+
+Task 4: Ruling: pin installed and exercised Baostock 0.9.4 (pip metadata), correcting a mistaken 0.9.40 assumption before image build.
+
+Task 4: Ruling: share pure SQLite preparation in app.market.prepare and keep scripts/ CLI a wrapper so the container and Windows run the same tested logic; Docker image does not copy scripts/.
+
+Task 4: complete — fake-SDK RED missing module, 6 local tests GREEN, 12 container tests PASS (4 existing + 8 new), image build PASS, read-only preparation produced three 421-row candidates dated 2025-01-02..2026-09-24 with original version-hash checks, live Baostock probe returned AVAILABLE/5 rows via authenticated algorithm HTTP. Evidence: task4-python-red2.log, task4-python-green3.log, task4-docker-tests3.log, task4-live-probe.log, ignored runtime/sdd003/candidates/manifest.json. This online probe is not a published update.
+Task 5: in progress; BASE follows Task 4 commit.
