@@ -58,7 +58,7 @@ public final class UserRepository {
                 validateNickname(nickname), id.toString(), revision) == 1;
     }
 
-    private String validateNickname(String nickname) {
+    public static String validateNickname(String nickname) {
         String stored = nickname == null ? "" : nickname.strip();
         int length = stored.codePointCount(0, stored.length());
         if (length < 2 || length > 30 || nickname.codePoints().anyMatch(Character::isISOControl)) {

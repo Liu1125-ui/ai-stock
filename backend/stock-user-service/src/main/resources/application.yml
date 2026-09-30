@@ -1,6 +1,21 @@
 spring:
   application:
     name: stock-user-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          stock-notification-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+aistock:
+  internal:
+    token: ${SERVICE_TOKEN:}
+  auth:
+    digest-key: ${AUTH_DIGEST_KEY:}
+    payload-key: ${AUTH_PAYLOAD_KEY:}
+  notification:
+    url: ${NOTIFICATION_URL:}
 server:
   port: ${USER_PORT:8081}
 management:

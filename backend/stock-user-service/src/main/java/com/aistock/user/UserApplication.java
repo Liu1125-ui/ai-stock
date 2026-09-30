@@ -4,6 +4,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
+@org.springframework.context.annotation.Import(com.aistock.common.ApiExceptionHandler.class)
+@org.springframework.cloud.openfeign.EnableFeignClients
+@org.springframework.scheduling.annotation.EnableScheduling
 public class UserApplication {
     public static void main(String[] args) { SpringApplication.run(UserApplication.class, args); }
 }

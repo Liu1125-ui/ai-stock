@@ -21,6 +21,10 @@ public final class AuthDatabaseFixture {
             throw new IllegalStateException("Not an isolated test database");
         }
         Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+        // This fixture rejects every database except the explicitly disposable isolated test database.
+        for(String table : new String[]{"user_audit","experiment_grant","login_session","registration_receipt","registration_dispatch","registration_challenge","user_account","auth_rate_bucket"}) {
+            jdbc.update("delete from " + table);
+        }
     }
     public JdbcTemplate jdbc() { return jdbc; }
     public MutableClock clock() { return clock; }

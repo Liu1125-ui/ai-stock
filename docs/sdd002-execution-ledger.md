@@ -43,3 +43,13 @@ Task2补充测试：并发Worker不重复认领、SMTP接受后写库前崩溃�
 Task2运行配置：QQ邮箱465端口SSL并验证服务器身份，SMTP授权码通过本机隐藏输入存忽略.env。首次启动工具依赖普通窗口无pwsh，改为Windows PowerShell5.1并保留UTF8 BOM，语法检查通过。用户配置尚待确认，SMTP_NOT_CONFIGURED检查不发送任何邮件。
 
 Ruling: 邮件数据库沿用独立MySQL容器新建stock_notification_test，消息服务测试只清理该独立库，默认串行；不清理业务库。测试配置显式注入两个地址，业务库不跨服务读取。
+
+Task2 complete：全后端48/48测试通过。用户通过兼容Windows的隐藏输入工具保存授权码后，check-smtp.py返回SMTP_TLS_AUTH_OK，实际未发送邮件。
+
+Task3 RED→GREEN：注册成功/回执重试/错码计数/重发与并发建号测试先运行，组件缺失导致RED；实现用户服务事务与加密派发后通过。补充跨服务受理超时后同requestId恢复、已有账号不可消费挑战、公开接口不含邮箱和验证码、状态查询限频。
+
+Task3边界修复：expiryIsCheckedAfterWaitingForTheRegistrationLock先复现处理时刻到期仍成功，改为锁取得后读取当前时刻，RED→GREEN。公开ACCEPTED只说明邮件服务受理；发送失败状态通过内部API查询，连接故障返回受控503。
+
+Ruling: 用户数据库夹具也在每个测试开始时清理严格绑定的stock_user_test，防止全局派发Worker消费其他用例的残留任务；默认串行测试、测试内并发另用线程验证。业务库未删除数据。
+
+Task3验证：scripts/check-auth-task1.ps1 → 全后端auth-integration clean verify，56测试、0失败、0错误、0跳过。HTTP认证与页面尚未接入，不记完整注册验收。
