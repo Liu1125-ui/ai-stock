@@ -16,6 +16,8 @@ jobs:
     env:
       AUTH_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_user_test?serverTimezone=UTC
       AUTH_TEST_DB_PASSWORD: isolated-ci-test-password
+      SCHEDULER_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_scheduler_test?serverTimezone=UTC
+      SCHEDULER_TEST_DB_PASSWORD: isolated-ci-test-password
       MARKET_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_market_test?serverTimezone=UTC
       MARKET_TEST_DB_PASSWORD: isolated-ci-test-password
       MAIL_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_notification_test?serverTimezone=UTC
@@ -30,7 +32,7 @@ jobs:
       - name: Create service test databases
         env:
           MYSQL_PWD: isolated-ci-test-password
-        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test;'
+        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test; CREATE DATABASE stock_scheduler_test;'
       - name: Backend and isolated MySQL tests
         working-directory: backend
         run: mvn -B -Pauth-integration,cli-build clean verify

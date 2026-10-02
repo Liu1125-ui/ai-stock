@@ -8,3 +8,4 @@ Ruling: 本阶段内部运行闭环先落地，管理员任务页面随后实现
 Tasks 1-4 pending.
 Task 1: complete — SDK源码核对query_trade_dates字段；容器RED 4failed/12passed → GREEN16passed。宿主机FastAPI依赖不兼容，测试改用固定容器，未安装新依赖。
 Task 2: complete — 新契约缺失测试RED（编译缺类/重载）→ GREEN市场模块34/34、公共模块6/6；6个刷新MySQL用例覆盖去重、错误、日历和截止事务。
+Task 3: complete — 调度契约缺失RED→GREEN；6项MySQL任务/并发/恢复用例与2项认证测试通过，原状态测试保留；独立scheduler测试库和CI已纳入。

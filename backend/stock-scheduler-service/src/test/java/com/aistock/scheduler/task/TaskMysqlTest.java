@@ -1,0 +1,65 @@
+package com.aistock.scheduler.task;
+import com.aistock.common.BusinessException;
+import org.flywaydb.core.Flyway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import static org.junit.jupiter.api.Assertions.*;
+@Tag("mysql") class TaskMysqlTest {
+    private final Instant now=Instant.parse("2026-10-02T12:01:00Z");
+    private final LocalDate date=LocalDate.of(2026,10,2);
+    private TaskRepository repo() {
+        var url=System.getenv("SCHEDULER_TEST_DB_URL");var secret=System.getenv("SCHEDULER_TEST_DB_PASSWORD");
+        if(!"jdbc:mysql://127.0.0.1:13316/stock_scheduler_test?serverTimezone=UTC".equals(url)||secret==null||secret.isBlank())throw new IllegalStateException("isolated scheduler test database required");
+        var ds=new DriverManagerDataSource(url,"root",secret);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        var jdbc=new JdbcTemplate(ds);assertEquals("stock_scheduler_test",jdbc.queryForObject("select database()",String.class));
+        jdbc.update("delete from task_attempt");jdbc.update("delete from scheduled_task");jdbc.update("delete from market_update_plan");return new TaskRepository(jdbc);
+    }
+    @Test void keyReplayAndConflict() {
+        var r=repo();var first=r.create("SH600030",date,"key-1",now);
+        assertEquals(first.taskId(),r.create("SH600030",date,"key-1",now).taskId());
+        assertThrows(BusinessException.class,()->r.create("SZ000002",date,"key-1",now));
+        assertEquals(1,r.list().size());
+    }
+    @Test void concurrentWorkersOnlyClaimOnce()throws Exception {
+        var r=repo();r.create("SH600030",date,"claim",now);var pool=Executors.newFixedThreadPool(2);
+        try{var a=pool.submit(()->r.claim(now));var b=pool.submit(()->r.claim(now));assertEquals(1,java.util.stream.Stream.of(a.get(),b.get()).filter(Objects::nonNull).count());}
+        finally{pool.shutdownNow();}
+    }
+    @Test void expiredLeaseRecoversAndOldTokenCannotFinish() {
+        var r=repo();var task=r.create("SH600030",date,"recover",now);var old=r.claim(now);
+        assertNull(r.claim(now.plusSeconds(91)));
+        assertEquals("RETRY_WAIT",r.get(task.taskId()).state());
+        assertFalse(r.finish(old,new MarketRefreshClient.Result(old.attemptId(),"AVAILABLE",UUID.randomUUID().toString(),null),now.plusSeconds(92)));
+        var next=r.claim(now.plusSeconds(152));assertNotNull(next);assertNotEquals(old.attemptId(),next.attemptId());
+        assertTrue(r.finish(next,new MarketRefreshClient.Result(next.attemptId(),"AVAILABLE",UUID.randomUUID().toString(),null),now.plusSeconds(153)));
+        assertEquals("SUCCEEDED",r.get(task.taskId()).state());assertEquals(2,r.attempts(task.taskId()).size());
+    }
+    @Test void sourceTimeoutBackoffAndInvalidDataStops() {
+        var r=repo();var task=r.create("SH600030",date,"retry",now);var claim=r.claim(now);
+        r.finish(claim,new MarketRefreshClient.Result(claim.attemptId(),"FAILED",null,"SOURCE_TIMEOUT"),now.plusSeconds(1));
+        assertEquals("RETRY_WAIT",r.get(task.taskId()).state());assertNull(r.claim(now.plusSeconds(60)));
+        var next=r.claim(now.plusSeconds(61));
+        r.finish(next,new MarketRefreshClient.Result(next.attemptId(),"FAILED",null,"MARKET_DATA_INCOMPLETE"),now.plusSeconds(62));
+        assertEquals("FAILED",r.get(task.taskId()).state());r.retry(task.taskId(),now.plusSeconds(63));
+        assertEquals("QUEUED",r.get(task.taskId()).state());assertEquals(2,r.attempts(task.taskId()).size());
+    }
+    @Test void retryLimitAndQueuedCancellation() {
+        var r=repo();var task=r.create("SH600030",date,"limit",now);var clock=now;
+        for(int i=0;i<3;i++){var c=r.claim(clock);assertNotNull(c);r.finish(c,new MarketRefreshClient.Result(c.attemptId(),"FAILED",null,"SOURCE_TIMEOUT"),clock.plusSeconds(1));clock=clock.plusSeconds(i==0?61:121);}
+        assertEquals("FAILED",r.get(task.taskId()).state());r.retry(task.taskId(),clock);r.cancel(task.taskId(),clock);
+        assertEquals("CANCELLED",r.get(task.taskId()).state());assertNull(r.claim(clock));
+        var running=r.create("SZ000002",date,"running",now);r.claim(now);
+        assertThrows(BusinessException.class,()->r.cancel(running.taskId(),now));
+    }
+    @Test void dailyPlanDoesNotDuplicateAndCatchesLatestOnly() {
+        var r=repo();var ids=List.of("SH600030","SZ000002");
+        r.enqueueDaily(ids,now.minusSeconds(3600));assertEquals(0,r.list().size());
+        r.enqueueDaily(ids,now);r.enqueueDaily(ids,now);assertEquals(2,r.list().size());
+        r.enqueueDaily(ids,now.plus(Duration.ofDays(4)));assertEquals(4,r.list().size());
+    }
+}

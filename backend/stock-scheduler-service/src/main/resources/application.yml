@@ -1,6 +1,35 @@
 spring:
   application:
     name: stock-scheduler-service
+  datasource:
+    url: ${SCHEDULER_DB_URL:jdbc:h2:mem:scheduler;MODE=MySQL;DB_CLOSE_DELAY=-1}
+    username: ${SCHEDULER_DB_USER:sa}
+    password: ${SCHEDULER_DB_PASSWORD:}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    serialization:
+      write-dates-as-timestamps: false
+  cloud:
+    openfeign:
+      client:
+        config:
+          stock-market-service:
+            connectTimeout: 2000
+            readTimeout: 45000
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+aistock:
+  market:
+    url: ${MARKET_URL:}
+  internal:
+    token: ${SERVICE_TOKEN:}
+  scheduler:
+    worker-enabled: ${MARKET_WORKER_ENABLED:false}
+    plan-enabled: ${MARKET_PLAN_ENABLED:false}
+    instruments: ${MARKET_PLAN_INSTRUMENTS:}
 server:
   port: ${SCHEDULER_PORT:8084}
 management:
