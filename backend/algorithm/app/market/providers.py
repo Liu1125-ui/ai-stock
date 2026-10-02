@@ -29,15 +29,17 @@ class BaostockProvider:
             try:
                 login = self.sdk.login()
                 if str(login.error_code) != '0':
-                    return self._error('SOURCE_INVALID')
+                    return self._sdk_error(login.error_code)
                 result = self.sdk.query_history_k_data_plus(code, _FIELDS, start_date=start,
                              end_date=end, frequency='d', adjustflag='3')
                 if str(result.error_code) != '0':
-                    return self._error('SOURCE_INVALID')
+                    return self._sdk_error(result.error_code)
                 if list(result.fields) != _FIELDS.split(','):
                     return self._error('SOURCE_INVALID')
                 calendar_result = self.sdk.query_trade_dates(start_date=start, end_date=end)
-                if str(calendar_result.error_code) != '0' or list(calendar_result.fields) != ['calendar_date', 'is_trading_day']:
+                if str(calendar_result.error_code) != '0':
+                    return self._sdk_error(calendar_result.error_code)
+                if list(calendar_result.fields) != ['calendar_date', 'is_trading_day']:
                     return self._error('SOURCE_INVALID')
                 calendar = []
                 expected_day = from_day
@@ -47,7 +49,9 @@ class BaostockProvider:
                         return self._error('SOURCE_INVALID')
                     calendar.append(dict(date=values[0], open=values[1] == '1'))
                     expected_day += timedelta(days=1)
-                if str(calendar_result.error_code) != '0' or expected_day != to_day + timedelta(days=1):
+                if str(calendar_result.error_code) != '0':
+                    return self._sdk_error(calendar_result.error_code)
+                if expected_day != to_day + timedelta(days=1):
                     return self._error('SOURCE_INVALID')
                 open_days = {r['date'] for r in calendar if r['open']}
                 rows = []
@@ -71,7 +75,7 @@ class BaostockProvider:
                         volumeShares=volume or None, amountYuan=amount or None,
                         tradeStatus=int(status), sourceAdjustmentRatio=None))
                 if str(result.error_code) != '0':
-                    return self._error('SOURCE_INVALID')
+                    return self._sdk_error(result.error_code)
                 if not rows:
                     return {'state': 'LEGITIMATE_EMPTY', 'candidate': None, 'errorCode': None, 'retryAt': None}
                 if len(rows)>1500 or len({r['date'] for r in rows})!=len(rows) or rows != sorted(rows,key=lambda r:r['date']):
@@ -83,8 +87,10 @@ class BaostockProvider:
                     provider='baostock', priceBasis='RAW', fetchedAt=datetime.now(timezone.utc).isoformat(),
                     sourceVersionId=digest, sourcePayloadHash=digest, bars=rows, calendar=calendar, expectedRevision=None)
                 return {'state':'AVAILABLE','candidate':candidate,'errorCode':None,'retryAt':None}
-            except (OSError, TimeoutError):
+            except TimeoutError:
                 return self._error('SOURCE_TIMEOUT')
+            except OSError:
+                return self._error('SOURCE_UNAVAILABLE')
             except Exception:
                 return self._error('SOURCE_INVALID')
             finally:
@@ -92,6 +98,17 @@ class BaostockProvider:
                     self.sdk.logout()
                 except Exception:
                     pass
+
+    @staticmethod
+    def _sdk_error(code):
+        code = str(code)
+        if code in {'10002003', '10002006', '10002008'}:
+            return BaostockProvider._error('SOURCE_TIMEOUT')
+        if code in {'10002001', '10002002', '10002004', '10002005', '10002007', '10005001'}:
+            return BaostockProvider._error('SOURCE_UNAVAILABLE')
+        if code == '10001005':
+            return BaostockProvider._error('SOURCE_BUSY')
+        return BaostockProvider._error('SOURCE_INVALID')
 
     @staticmethod
     def _error(code):

@@ -67,3 +67,10 @@ def test_partial_calendar_and_out_of_range_bar_rejected():
     sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
     sdk.query_trade_dates=lambda **_:Result([['2026-09-24','1']],fields=['calendar_date','is_trading_day'])
     assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-25')['state']=='SOURCE_INVALID'
+
+def test_sdk_transport_errors_remain_retryable_at_every_boundary():
+    assert BaostockProvider(SDK(login='10002007')).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_UNAVAILABLE'
+    assert BaostockProvider(SDK(error='10002008')).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_TIMEOUT'
+    sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
+    sdk.query_trade_dates=lambda **_:Result([],fields=['calendar_date','is_trading_day'],error_code='10002002')
+    assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_UNAVAILABLE'
