@@ -12,6 +12,14 @@ class Result:
 class SDK:
     def __init__(self, rows=(), error='0', login='0'):
         self.query=Result(rows,error_code=error); self.login_code=login; self.codes=[]; self.logouts=0; self.active=0; self.highwater=0;self.lock=threading.Lock()
+    def query_trade_dates(self, start_date, end_date):
+        from datetime import date, timedelta
+        first, last = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        rows=[]
+        while first <= last:
+            rows.append([first.isoformat(), '1' if first.weekday()<5 else '0'])
+            first += timedelta(days=1)
+        return Result(rows, fields=['calendar_date','is_trading_day'])
     def login(self): return Result([],error_code=self.login_code)
     def logout(self): self.logouts+=1
     def query_history_k_data_plus(self,code,fields,**kwargs):
@@ -37,3 +45,25 @@ def test_global_sdk_session_is_serialized():
     sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']]);provider=BaostockProvider(sdk)
     with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(lambda _:provider.collect('SH600030','2026-09-01','2026-09-24'),range(2)))
     assert sdk.highwater==1
+
+def test_calendar_is_continuous_and_includes_closed_days():
+    sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
+    result=BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-27')
+    assert result['state']=='AVAILABLE'
+    assert result['candidate']['calendar']==[
+        {'date':'2026-09-24','open':True},{'date':'2026-09-25','open':True},
+        {'date':'2026-09-26','open':False},{'date':'2026-09-27','open':False}]
+
+def test_bad_calendar_and_closed_day_bar_never_publish():
+    sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
+    sdk.query_trade_dates=lambda **_:Result([],fields=['calendar_date','is_trading_day'],error_code='1')
+    assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_INVALID'
+    sdk.query_trade_dates=lambda **_:Result([['2026-09-24','0']],fields=['calendar_date','is_trading_day'])
+    assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_INVALID'
+
+def test_partial_calendar_and_out_of_range_bar_rejected():
+    sdk=SDK([['2026-09-23','10','10','10','10','1','10','1']])
+    assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_INVALID'
+    sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
+    sdk.query_trade_dates=lambda **_:Result([['2026-09-24','1']],fields=['calendar_date','is_trading_day'])
+    assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-25')['state']=='SOURCE_INVALID'

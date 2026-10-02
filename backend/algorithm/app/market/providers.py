@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 _SESSION_LOCK = threading.Lock()
@@ -36,6 +36,20 @@ class BaostockProvider:
                     return self._error('SOURCE_INVALID')
                 if list(result.fields) != _FIELDS.split(','):
                     return self._error('SOURCE_INVALID')
+                calendar_result = self.sdk.query_trade_dates(start_date=start, end_date=end)
+                if str(calendar_result.error_code) != '0' or list(calendar_result.fields) != ['calendar_date', 'is_trading_day']:
+                    return self._error('SOURCE_INVALID')
+                calendar = []
+                expected_day = from_day
+                while calendar_result.next():
+                    values = calendar_result.get_row_data()
+                    if len(values) != 2 or values[0] != expected_day.isoformat() or values[1] not in ('0', '1') or expected_day > to_day:
+                        return self._error('SOURCE_INVALID')
+                    calendar.append(dict(date=values[0], open=values[1] == '1'))
+                    expected_day += timedelta(days=1)
+                if str(calendar_result.error_code) != '0' or expected_day != to_day + timedelta(days=1):
+                    return self._error('SOURCE_INVALID')
+                open_days = {r['date'] for r in calendar if r['open']}
                 rows = []
                 while result.next():
                     fields = result.get_row_data()
@@ -43,7 +57,9 @@ class BaostockProvider:
                         return self._error('SOURCE_INVALID')
                     day, op, hi, lo, close, volume, amount, status = fields
                     try:
-                        date.fromisoformat(day)
+                        row_day = date.fromisoformat(day)
+                        if not from_day <= row_day <= to_day or day not in open_days:
+                            return self._error('SOURCE_INVALID')
                         values = [Decimal(x) if x else None for x in (op, hi, lo, close, volume, amount)]
                         if any(v is not None and not v.is_finite() for v in values):
                             return self._error('SOURCE_INVALID')
@@ -54,16 +70,18 @@ class BaostockProvider:
                     rows.append(dict(date=day, open=op, high=hi, low=lo, close=close,
                         volumeShares=volume or None, amountYuan=amount or None,
                         tradeStatus=int(status), sourceAdjustmentRatio=None))
+                if str(result.error_code) != '0':
+                    return self._error('SOURCE_INVALID')
                 if not rows:
                     return {'state': 'LEGITIMATE_EMPTY', 'candidate': None, 'errorCode': None, 'retryAt': None}
                 if len(rows)>1500 or len({r['date'] for r in rows})!=len(rows) or rows != sorted(rows,key=lambda r:r['date']):
                     return self._error('SOURCE_INVALID')
-                payload = json.dumps(rows, separators=(',', ':'), ensure_ascii=False)
+                payload = json.dumps({'bars': rows, 'calendar': calendar}, separators=(',', ':'), ensure_ascii=False)
                 digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
                 candidate = dict(operationId=None, instrumentId=instrument_id, ticker=instrument_id,
                     displayName=instrument_id, displayNameVerified=False, listingStatus='UNKNOWN',
                     provider='baostock', priceBasis='RAW', fetchedAt=datetime.now(timezone.utc).isoformat(),
-                    sourceVersionId=digest, sourcePayloadHash=digest, bars=rows, calendar=[], expectedRevision=None)
+                    sourceVersionId=digest, sourcePayloadHash=digest, bars=rows, calendar=calendar, expectedRevision=None)
                 return {'state':'AVAILABLE','candidate':candidate,'errorCode':None,'retryAt':None}
             except (OSError, TimeoutError):
                 return self._error('SOURCE_TIMEOUT')

@@ -1,5 +1,7 @@
 import os
 import secrets
+import threading
+_COLLECT_SLOT = threading.BoundedSemaphore(1)
 from fastapi import FastAPI, HTTPException, Header
 
 from app.market.contracts import CollectRequest
@@ -33,6 +35,8 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
         raise HTTPException(status_code=503, detail="INTERNAL_AUTH_NOT_CONFIGURED")
     if not secrets.compare_digest((x_service_token or "").encode(), configured.encode()):
         raise HTTPException(status_code=401, detail="INTERNAL_AUTH_REQUIRED")
+    if not _COLLECT_SLOT.acquire(blocking=False):
+        return {"operationId":body.operationId,"state":"SOURCE_BUSY","candidate":None,"errorCode":"SOURCE_BUSY","retryAt":None}
     try:
         output = subprocess.run([sys.executable, "-m", "app.market.worker"],
             input=json.dumps(body.model_dump()), text=True, capture_output=True, timeout=25, check=False)
@@ -46,3 +50,5 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
         return {"operationId":body.operationId,"state":"SOURCE_TIMEOUT","candidate":None,"errorCode":"SOURCE_TIMEOUT","retryAt":None}
     except (ValueError, OSError):
         return {"operationId":body.operationId,"state":"SOURCE_INVALID","candidate":None,"errorCode":"SOURCE_INVALID","retryAt":None}
+    finally:
+        _COLLECT_SLOT.release()

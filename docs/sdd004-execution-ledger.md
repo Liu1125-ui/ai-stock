@@ -6,3 +6,4 @@ Pre-flight Task2→3：operationId=尝试ID，leaseUntil不可续期、90秒；A
 Pre-flight Task3→4：默认worker/计划关闭，验收显式启用；测试库隔离，不操作业务库测试数据。
 Ruling: 本阶段内部运行闭环先落地，管理员任务页面随后实现，原FR-11/13保留。错误成本：本阶段尚不能通过页面管理更新。
 Tasks 1-4 pending.
+Task 1: complete — SDK源码核对query_trade_dates字段；容器RED 4failed/12passed → GREEN16passed。宿主机FastAPI依赖不兼容，测试改用固定容器，未安装新依赖。
