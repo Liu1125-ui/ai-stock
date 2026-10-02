@@ -1,0 +1,71 @@
+# SDD-005A 版本化预测输入 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans。用户已指定由本代理负责，直接按任务执行，最终一次独立审查。
+
+**Goal:** 提供真实来源、固定版本、兼容六维模型的60行输入及未来五个目标交易日。
+**Architecture:** Python仅产生配对候选；MS-02独立不可变快照绑定原始版本、转换和未来日历，不改原始head。发布/回执本地事务，查询只经内部接口。
+**Tech Stack:** FastAPI/Baostock、Java17/JdbcTemplate/Flyway/MySQL8。
+**Spec:** docs/superpowers/specs/2026-10-02-sdd005a-forecast-input-design.md。
+
+## Global Constraints
+
+- 五服务各拥有自己的库；不跨库读写。
+- 未来实际日线仍禁入；未来日历为单独冻结清单。
+- 60行六维量价、五个目标交易日；未复权价不代替复权输入。
+- 同来源定义与版本绑定；数据不足、错配、失效明确拒绝。
+- 不发布模型、不生成用户成功预测，不保存凭据。
+- 固定目录/现有codex分支、测试数据库独立、小步提交。
+
+## Review Focus
+
+1. 采集返回部分或错配日线：Python严格配对，Java与已发布版本核对。
+2. 日历有缺口或目标恰逢长假：逐自然日验证，按源开市日选五日。
+3. RAW更新后旧输入误配：默认只取当前head，显式旧input固定原版本。
+4. 并发同内容/同键不同内容：本地事务、唯一键、操作锁和稳定哈希。
+5. 认证前解析/大请求：新路由加入前置过滤，Python先验证身份和体积。
+
+## Task 1：配对来源候选
+
+**Files:** algorithm/app/forecast/{provider.py,worker.py,README.md}；algorithm/app/main.py；algorithm/tests/test_forecast_source.py。
+**Consumes:** 已核验 Baostock query_history_k_data_plus/query_trade_dates。
+**Produces:** ForecastSource.collect(request) 返回 `{state,candidate,errorCode}`；`AISTOCK_FORECAST:`唯一工作器标记。
+
+- [ ] 先测试新HTTP路由未认证畸形请求401、SDK配对价与单位、部分/错配来源拒绝、未来日历连续、超时与单槽失败。
+```python
+r=TestClient(app).post('/internal/v1/market/forecast-collect',content='{')
+assert r.status_code == 401
+```
+- [ ] Docker内pytest观察RED，记录runtime/sdd005a。
+- [ ] 实现只读候选/认证/限额/进程边界，保留旧采集路由。
+- [ ] 全Python测试GREEN；小步提交此功能。
+
+## Task 2：不可变快照与查询
+
+**Files:** market/forecast/{ForecastCandidate.java,ForecastInputService.java,ForecastInputController.java,README.md}；migration/V5__forecast_inputs.sql；CandidateRequestFilter.java；test/forecast/ForecastInputMysqlTest.java、README.md；MarketDatabaseFixture.java。
+**Consumes:** Task1候选，已有MarketVersionRepository及RawBar/TradingDay。
+**Produces:** publish(candidate) 返回Publication(inputVersionId,inputHash,replayed)；window(instrumentId,inputVersionId,window,horizon) 返回Window，内部路由遵循规格。
+
+- [ ] 编写真实MySQL测试发布60行/五目标日、拒绝错配/未来价/缺日历/缺因子、重放与并发去重、head更新不改固定快照、默认STALE拒绝；增加新路由过滤测试。
+```java
+var w=service.window("SH600030",publication.inputVersionId(),60,5);
+assertEquals(60,w.bars().size());
+assertEquals(5,w.targetDates().size());
+```
+- [ ] RED应因新增服务不存在而失败编译、过滤测试因路由未覆盖失败；不是因数据库误配置。
+- [ ] 实现迁移、验证、事务存储与新鲜度；更新测试清理顺序仅针对隔离库。
+- [ ] 定向及全后端GREEN；小步提交。
+
+## Task 3：真实联调、审查与文档
+
+**Files:** scripts/prepare-forecast-input.ps1；docs/verification-sdd005a.md；docs/implementation-status.md；docs/pending-items.md。
+**Consumes:** 实际MS-02当前版本日线内部读取/固定版本ID，Task1候选，Task2发布与查询。
+**Produces:** 三股真实快照/五交易日查询证据；不生成模型预测。
+
+- [ ] 脚本只在本机安全读取忽略的SERVICE_TOKEN，禁止打印；选固定RAW head的60行边界，调用源候选、发布、查询，保存不含凭据证据。
+- [ ] 编译/打包，仅重建MS-02及algorithm；三股逐项验证五交易日，重复请求复用，RAW head不变。
+- [ ] 运行全后端与Python回归；读证据、做一次独立审查，重要问题TDD修复。
+- [ ] 文档明确输入已接通/模型尚未发布，记录统计与局限；小步提交，保留现有分支/无remote状态。
+
+## 执行记录
+
+基线 f46a7d9。开始前工作树干净。规格自查：输入/未来日历/原始行情边界分别清晰，模型发布在后批；没有改变既有13项业务。三任务顺序依赖与字段契约一致。Ruling：使用固定工作目录与现有功能分支，由本代理直接执行，沿用用户授权；若需调整可回滚本批提交。
