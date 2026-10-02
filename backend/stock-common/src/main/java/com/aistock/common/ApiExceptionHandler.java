@@ -23,6 +23,14 @@ public class ApiExceptionHandler {
                 .body(ApiResponse.failure(error.code(), error.getMessage(), traceId));
     }
 
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResource(
+            org.springframework.web.servlet.resource.NoResourceFoundException error,
+            HttpServletRequest request) {
+        return ResponseEntity.status(404).body(ApiResponse.failure("RESOURCE_NOT_FOUND",
+                "接口不存在", TraceIds.normalize(request.getHeader("X-Trace-Id"))));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception error,
             HttpServletRequest request) {
