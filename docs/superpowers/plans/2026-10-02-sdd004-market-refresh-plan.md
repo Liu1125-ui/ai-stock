@@ -19,10 +19,14 @@ Expected: 过期回执不发布；真实头保留，重复完成回执复用。
 Files: scheduler/task/{TaskRepository,TaskWorker,TaskController,TaskSecurityFilter,MarketRefreshClient,DailyMarketPlan}.java及README；migration/V1__market_tasks.sql；pom/application及启动类；task/TaskMysqlTest.java；scripts/start-auth-test-db.ps1/check-auth-task1.ps1；.github/workflows/user-business-ci.yml。
 Consumes Task2 response; Produces task states/versionId reference.
 Steps: 并发claim唯一/幂等key冲突/超时租约回收/旧结果失效/可重试源故障/失败及排队取消/同日计划去重测试RED；建独立stock_scheduler_test；实现短事务行锁及受控Feign；GREEN；commit。
-Expected: 无跨库依赖或网络调用在事务内；所有旧令牌complete无效。
+Expected: 无跨库依赖或网络调用在事务内；所有旧令牌complete不能覆盖新尝试；核对同一尝试的确定成功回执可恢复结果。
 ## Task 4: 容器联调、真实验收与记录
 Files: deploy/compose.yaml；scripts/refresh-market.ps1；docs/verification-sdd004.md, sdd004-execution-ledger.md, implementation-status.md, pending-items.md。
 Steps: 全后端clean verify、Python全测试、前端既有测试build；重建market/scheduler/algorithm；健康检查；真实3股票每日更新任务/重复请求检查；失败旧版本与重启持久记录；检查内部路径不暴露；一次独立whole-branch review，Important问题RED→GREEN+全套；文档逐项写实际结果，未验证不报完成；commit。
 Expected: 任务终态与发布版本对应；外部失败明确记录，不能改用合成样本充当通过。
 ## Review Focus
 过期线程发布的事务竞态；响应丢失后回执恢复；连续日历与停牌缺行；不完整范围缩短历史；任务重复触发/多worker/重启；远端畸形响应与秘密泄漏；Feign期限超过租约；网关内部隔离；发布成功但调度超时的可观测性。
+
+## 执行结果与审查补充
+2026-10-02 Tasks 1—4 已完成。审查新增受认证GET回执、RECONCILING/UNKNOWN、发布与回执原子提交、阻塞写入后期限检查、全历史空返回拒绝及上午补昨日计划。MySQL迁移使用新增V2保留原V1校验，不改已运行历史迁移。
+最终140后端/18Python/18前端测试与构建通过；真实三股更新、查询层FRESH、同内容复用、每日计划及重启验收通过。详细证据见../../verification-sdd004.md与../../sdd004-review-and-fixes.md。浏览器当前未登录，未把实际查询层结果写成登录后页面验收。

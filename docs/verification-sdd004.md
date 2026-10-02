@@ -1,22 +1,35 @@
 # SDD-004 验证记录
-2026-10-02，行情持续更新。阶段暂未标全部完成：真实外部源成功发布仍待验证。
 
-## 已验证
-1. 全后端 -Pauth-integration,cli-build clean verify：129测试，失败0、错误0、跳过0。独立MySQL用户/行情/调度/邮件测试库，业务卷未用于自动化测试。
-2. 前端18测试及TypeScript生产构建通过；原有大文件构建警告仍列待办。
-3. Python容器17测试通过；新增日历完整性、休市行情拒绝、容量保护、SDK网络错误分类。SDK源码核对query_trade_dates字段与100020xx传输错误。
-4. MS-02/MS-04/算法服务重建启动通过，原业务数据卷保留。内部未认证请求401；相同内部路径经过网关404。
-5. 行情刷新6个MySQL测试验证新版本、回执复用、冲突、日历拒绝、源超时及过期发布；调度6个MySQL测试验证并发claim、去重、重试、取消、到期恢复与每日计划去重。
-6. 三只股票真实刷新均失败，SDK在login前报告连接失败；本机public-api.baostock.com:10030 TCP连接也超时。拒绝发布，三个原版本仍为421条、最新2026-09-24、日历0。不得宣称已更新到2026-10-02。
-7. 临时启用工作器且关闭每日计划，三只真实任务已创建。观察到SOURCE_UNAVAILABLE后进入RETRY_WAIT，带下次尝试时点；操作细节继续记录于忽略runtime/sdd004。
+2026-10-02。本阶段已完成已发布股票的行情持续更新闭环，按“计划→自查→实现→验收”推进。五服务、十三项业务范围不变，不代表全系统已完成。
 
-## 日志
-runtime/sdd004/full-backend.log、backend-test-totals.json、frontend-tests.log、frontend-build.log、task1-red/green.log、task2-red/green.log、task3-red/final.log、source-classification-red/green.log、real-refresh.json、heads-before.tsv、tasks-observation.json、internal-boundaries.json。
-宿主机Python依赖与容器不一致，自动化Python测试以项目固定容器依赖为准，未改动全局依赖。
+## 真实数据验收
 
-## 使用
-内部运维脚本 scripts/refresh-market.ps1：List查看任务，Submit提交已有真实股票，Get查看尝试，Retry仅失败任务，Cancel仅排队/等待重试。服务认证凭证只从忽略.env读取，不输出。
-MARKET_WORKER_ENABLED/MARKET_PLAN_ENABLED默认false；当天20点后的计划生成及重启恢复已经通过隔离测试，实际每日更新成功未验收，不自动开启每日计划。管理员页面、股票目录与正式模型保持后续范围。
+1. 原三只股票 SH600030、SH600276、SZ000002 各有 421 条真实 RAW 日线，截止 2026-09-24。首次连接 Baostock 失败，三个任务共九次尝试遇到 SOURCE_UNAVAILABLE/SOURCE_TIMEOUT；旧版本和原行情头保留，失败可追踪。
+2. 当晚来源恢复后，对原失败任务进行显式重试，三项均为 SUCCEEDED。新版本各含 424 条日线，覆盖 2025-01-02—2026-09-30；各含 639 个连续自然日日历记录，覆盖 2025-01-02—2026-10-02，包括休市日。日历闭市不生成价格。
+3. 在已部署 MS-02 容器中使用实际应用类及本服务数据库账号，运行只读 MarketQueryService 检查。三股的摘要与默认三个月日线查询均为 FRESH，checkedThrough=2026-09-30，无缺失交易日期、无更新错误，默认范围各返回 64 条数据，指标公式版本 tech-v1。这是实际查询层验收；浏览器当前需要重新登录，未声称完成本轮登录后的页面验收。
+4. 开启本机每日计划与工作器后，计划实际生成 2026-10-02 的三项任务，全部 SUCCEEDED。与人工更新相同内容复用同一个行情版本；三个头 revision 均保持 2，版本总数为 6（原三版与新三版），未重复建立数据版本。
+5. 重启调度服务后仍是六项任务、十五条尝试记录（首次失败九次、手动重试三次、每日任务三次），没有重复生成同日计划，原失败尝试仍保留。未来每天 20 点后的新任务会继续执行，能否获得新数据仍取决于外部源；本次验收不保证数据源持续可用。
+6. 当前版本：SH600030 为 35dbd0a1-8746-474e-9f7b-845f3c0cc29b；SH600276 为 18972be0-a940-49e1-9d37-3b44d98a3643；SZ000002 为 1ef6cd72-8527-4a8d-88f1-b62155a9641c。旧版本仍各为 421 条，未覆盖修改。
 
-## 限制
-外部源暂时不通，成功发布与前端FRESH验证未完成；本次质量校验未放宽，未使用合成行情替代。最终独立代码审查与实际重启结果在完成后补充，不能据当前测试声称全系统完成。
+## 自动化与容器验证
+
+1. 最终全后端命令：scripts/check-auth-task1.ps1，内部运行 Maven -B -Pauth-integration,cli-build clean verify。结果 140 项测试，失败 0、错误 0、跳过 0；实际 MySQL 测试使用独立临时测试库，不使用现用业务卷。
+2. Python 固定容器最终 18 项测试通过，涵盖连续日历、空数据证据、闭市行情拒绝、SDK 错误分类及有界采集。宿主机依赖差异未通过修改全局依赖解决；测试使用工程容器依赖。Starlette 弃用提示不影响通过结果。
+3. 前端现有 18 项测试、严格 TypeScript 检查与生产构建通过。本阶段未修改前端。ECharts/Element Plus 包体提示仍列 TODO-03。
+4. 最终 Compose 联调（check-compose.ps1 -SkipFault）通过：五服务数据库健康、Nacos 注册、Feign 调用、五库账号隔离、内部身份检查、网关隐藏内部接口、未配置模型时拒绝推理。重启后第一次检查赶在 Nacos 注册前失败，服务注册就绪后重跑全部通过；未把这次短暂状态掩盖成通过。
+5. 新回执 GET 未提供身份为 401，经网关为 404；服务凭证未输出。MS-02/MS-04/算法镜像已重建并部署，现用数据卷保留。
+6. 一次独立整体审查提出五项 Important，无 Critical；已逐项复现失败、修复并跑最终全套。详细见 [审查及修复](sdd004-review-and-fixes.md)。未再次委托审查，不将测试通过写成审查者复审批准。
+
+## 证据位置
+
+忽略目录 runtime/sdd004 中保存 final-backend.log、final-test-totals.json、review-python-green.log、frontend-tests.log、frontend-build.log、各 RED/GREEN 日志、real-refresh.json、heads-after-failure.tsv、final-receipt-reconciliation.json、recovered-tasks-observation.json、recovered-heads.tsv、live-query-freshness.log、daily-tasks-observation.tsv、daily-tasks-after-restart.tsv、deduplicated-heads-and-originals.tsv、final-enabled-plan.txt、final-compose-verification.log。日志无 Token 和密码，原始行情及运行日志不提交 Git。
+
+## 使用与边界
+
+内部脚本 scripts/refresh-market.ps1：List 查看任务；Submit 为已有真实行情股票提交更新；Get 查看尝试；Retry 仅允许失败任务；Cancel 仅允许排队/等待重试任务。身份只从被忽略的 .env 读取。
+
+可提交的 .env.example 默认关闭自动运行，避免新部署在未核验来源时自行采集。本机忽略的 .env 已显式开启 MARKET_WORKER_ENABLED、MARKET_PLAN_ENABLED，股票列表为 MARKET_PLAN_INSTRUMENTS=SH600030,SH600276,SZ000002。计划按北京时间 20 点计算最新到期日，早于 20 点补前一天，重复触发幂等。停机后只补最新到期日，不自动补齐所有停机日期；完整快照仍覆盖原历史起点。
+
+运行中不强制取消；结果不确定时先查 MS-02 执行回执，保持 RECONCILING，不能在不知是否成功时盲目重试。数据非法或全历史空返回拒绝发布，保留旧行情与错误提示。
+
+管理员任务页面、更多股票基础资料、正式模型、五交易日预测和 MaaS 分析仍待后续阶段。当前本机开发环境不等同生产环境；Git 无远程，未声称已推送或完成远程 CI。CodeArts 无可核实源码修改，本轮代码由 Codex 完成。

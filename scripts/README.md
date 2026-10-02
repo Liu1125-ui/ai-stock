@@ -17,3 +17,7 @@ stop-auth-test-db.ps1：校验测试标签后仅停止该临时容器，tmpfs测
 prepare-market-candidates.py：只读既有研究SQLite，核验源版本并输出三个RAW候选和来源清单到被忽略的runtime。
 import-market-candidates.ps1：从被忽略的.env读取服务凭据，经行情服务HTTP发布候选，不直写业务库。
 check-market-source.ps1：有界调用Python在线Baostock采集，报告状态，不自动发布。
+
+refresh-market.ps1：本机服务身份读取忽略.env，通过MS-04内部接口提交/查询行情任务、查看尝试、重试失败任务或取消等待任务；不直写行情或调度库，不输出凭证。参数Action为Submit/List/Get/Retry/Cancel，默认三只已发布股票，可指定InstrumentIds与TargetDate。同一KeyPrefix重复提交复用既有任务。
+
+SDD-004数据库测试新增stock_scheduler_test；check-auth-task1.ps1以auth-integration,cli-build运行全部后端真实MySQL测试。自动更新需在核验来源后显式设置MARKET_WORKER_ENABLED、MARKET_PLAN_ENABLED；MARKET_PLAN_INSTRUMENTS决定股票列表，本机已开启三股计划，提交的示例默认关闭。
