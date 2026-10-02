@@ -65,7 +65,7 @@ services:
       SERVER_PORT: "8080"
       MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
-      MARKET_URL: ""
+      ALGORITHM_URL: http://algorithm:8090
     ports:
       - "127.0.0.1:18082:8080"
     depends_on:
@@ -104,6 +104,9 @@ services:
       SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MARKET_URL: ""
+      MARKET_WORKER_ENABLED: ${MARKET_WORKER_ENABLED:-false}
+      MARKET_PLAN_ENABLED: ${MARKET_PLAN_ENABLED:-false}
+      MARKET_PLAN_INSTRUMENTS: ${MARKET_PLAN_INSTRUMENTS:-SH600030,SH600276,SZ000002}
     ports:
       - "127.0.0.1:18084:8080"
     depends_on:
