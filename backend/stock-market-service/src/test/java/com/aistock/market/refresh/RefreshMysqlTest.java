@@ -71,8 +71,55 @@ class RefreshMysqlTest {
         var future=new RefreshRequest("future","SH600030",LocalDate.now(ZoneId.of("Asia/Shanghai")).plusDays(1),req.leaseUntil());
         assertThrows(BusinessException.class,()->s.refresh(future));
     }
+    @Test void emptyFullHistoryIsIncompleteNotSuccessfulEmpty() {
+        var f=new MarketDatabaseFixture();var old=initial(f);
+        var result=service(f,(op,id,a,b)->new MarketCollector.Collected(op,"LEGITIMATE_EMPTY",null,null)).refresh(request("empty-history"));
+        assertEquals("FAILED",result.state());assertEquals("MARKET_DATA_INCOMPLETE",result.errorCode());
+        assertEquals(old,f.jdbc().queryForObject("select version_id from instrument_data_head",String.class));
+    }
+    @Test void publicationLockWaitCannotCrossDeadlineOrLeaveFalseReceipt()throws Exception {
+        var f=new MarketDatabaseFixture();var old=initial(f);var clock=new MutableClock();
+        var req=new RefreshRequest("lock-expiry","SH600030",start.plusDays(1),clock.instant().plusSeconds(90));
+        var s=new RefreshService(new RefreshRepository(f.jdbc()),publisher(f),(op,id,a,b)->new MarketCollector.Collected(op,"AVAILABLE",candidate(op,null,true),null),clock);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try(var connection=f.jdbc().getDataSource().getConnection()){
+            connection.setAutoCommit(false);
+            try(var statement=connection.prepareStatement("SELECT * FROM source_code_map WHERE provider='baostock' AND source_code='sh.600030' FOR UPDATE")){statement.executeQuery().close();}
+            var original=pool.submit(()->s.refresh(req));
+            boolean blocked=false;
+            for(int i=0;i<100;i++){if(f.jdbc().queryForObject("SELECT count(*) FROM performance_schema.data_lock_waits",Integer.class)>0){blocked=true;break;}Thread.sleep(20);}
+            assertTrue(blocked,"publication must reach actual database lock wait");
+            clock.now=clock.now.plusSeconds(91);
+            var duplicate=pool.submit(()->s.refresh(req));
+            connection.commit();
+            assertEquals("ATTEMPT_EXPIRED",original.get(10,java.util.concurrent.TimeUnit.SECONDS).errorCode());
+            assertEquals("ATTEMPT_EXPIRED",duplicate.get(10,java.util.concurrent.TimeUnit.SECONDS).errorCode());
+            assertEquals(old,f.jdbc().queryForObject("select version_id from instrument_data_head",String.class));
+            assertEquals("FAILED",f.jdbc().queryForObject("select state from market_refresh_receipt where operation_id=?",String.class,req.operationId()));
+        }finally{pool.shutdownNow();}
+    }
+    @Test void committedReceiptCannotBeOverwrittenByLateFailure() {
+        var f=new MarketDatabaseFixture();initial(f);var req=request("atomic-receipt");var repo=new RefreshRepository(f.jdbc());
+        repo.begin(req,Clock.systemUTC());
+        var success=publisher(f).publish(candidate(req.operationId(),1L,true),req.leaseUntil(),Clock.systemUTC());
+        assertEquals("AVAILABLE",f.jdbc().queryForObject("select state from market_refresh_receipt where operation_id=?",String.class,req.operationId()));
+        repo.finish(new RefreshResult(req.operationId(),"FAILED",null,"ATTEMPT_EXPIRED"),Instant.now());
+        assertEquals("AVAILABLE",f.jdbc().queryForObject("select state from market_refresh_receipt where operation_id=?",String.class,req.operationId()));
+    }
+    @Test void committedNoChangePublicationDoesNotAcquireFalseFailureWarning() {
+        var f=new MarketDatabaseFixture();publisher(f).publish(candidate("initial-full",0L,true));
+        var p=new PublicationService(new MarketVersionRepository(f.jdbc()),new CandidateValidator()){
+            @Override public Publication publish(MarketCandidate c,Instant deadline,Clock clock){
+                super.publish(c,deadline,clock);
+                throw new BusinessException("SOURCE_UNAVAILABLE","lost commit reply",org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        };
+        var s=new RefreshService(new RefreshRepository(f.jdbc()),p,(op,id,a,b)->new MarketCollector.Collected(op,"AVAILABLE",candidate(op,null,true),null),Clock.systemUTC());
+        assertEquals("AVAILABLE",s.refresh(request("ambiguous-commit")).state());
+        assertNull(f.jdbc().queryForObject("select last_error_code from instrument_data_head",String.class));
+    }
     private static class MutableClock extends Clock {
-        Instant now=Instant.now();
+        volatile Instant now=Instant.now();
         public ZoneId getZone(){return ZoneOffset.UTC;}
         public Clock withZone(ZoneId zone){return this;}
         public Instant instant(){return now;}

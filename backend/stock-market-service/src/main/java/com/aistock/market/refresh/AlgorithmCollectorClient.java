@@ -25,8 +25,12 @@ import org.springframework.stereotype.Component;
             return new Collected(root.path("operationId").asText(null),root.path("state").asText(null),root.path("candidate").isNull()?null:mapper.treeToValue(root.path("candidate"),com.aistock.market.ingestion.MarketCandidate.class),root.path("errorCode").asText(null));
         } catch(java.net.http.HttpTimeoutException e){return new Collected(operationId,"SOURCE_TIMEOUT",null,"SOURCE_TIMEOUT");}
         catch(InterruptedException e){Thread.currentThread().interrupt();return new Collected(operationId,"SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");}
+        catch(com.fasterxml.jackson.core.JsonProcessingException e){return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");}
+        catch(java.io.IOException e){return new Collected(operationId,hasPayloadLimit(e)?"SOURCE_INVALID":"SOURCE_UNAVAILABLE",null,hasPayloadLimit(e)?"SOURCE_INVALID":"SOURCE_UNAVAILABLE");}
         catch(Exception e){return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");}
     }
+    private boolean hasPayloadLimit(Throwable e){for(var cause=e;cause!=null;cause=cause.getCause())if(cause instanceof PayloadLimitException)return true;return false;}
+    private static final class PayloadLimitException extends java.io.IOException {}
     private Set<String> fieldNames(JsonNode node){var set=new HashSet<String>();node.fieldNames().forEachRemaining(set::add);return set;}
     static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
         private final int limit;private final ByteArrayOutputStream output=new ByteArrayOutputStream();private final CompletableFuture<byte[]> future=new CompletableFuture<>();private Flow.Subscription subscription;
@@ -34,7 +38,7 @@ import org.springframework.stereotype.Component;
         public CompletionStage<byte[]> getBody(){return future;}
         public void onSubscribe(Flow.Subscription value){subscription=value;value.request(1);}
         public void onNext(List<ByteBuffer> chunks){
-            for(var chunk:chunks){if(chunk.remaining()>limit-output.size()){subscription.cancel();future.completeExceptionally(new IllegalArgumentException("Source response too large"));return;}var bytes=new byte[chunk.remaining()];chunk.get(bytes);output.writeBytes(bytes);}subscription.request(1);
+            for(var chunk:chunks){if(chunk.remaining()>limit-output.size()){subscription.cancel();future.completeExceptionally(new PayloadLimitException());return;}var bytes=new byte[chunk.remaining()];chunk.get(bytes);output.writeBytes(bytes);}subscription.request(1);
         }
         public void onError(Throwable error){future.completeExceptionally(error);}
         public void onComplete(){future.complete(output.toByteArray());}

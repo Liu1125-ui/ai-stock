@@ -25,7 +25,7 @@ public class CandidateRequestFilter extends OncePerRequestFilter {
         this.token=token;this.limit=limit;
     }
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !(request.getRequestURI().equals("/internal/v1/market/versions") || request.getRequestURI().equals("/internal/v1/market/refresh")) || !request.getMethod().equals("POST");
+        return !(request.getRequestURI().equals("/internal/v1/market/refresh") || request.getRequestURI().startsWith("/internal/v1/market/refresh/") || (request.getRequestURI().equals("/internal/v1/market/versions") && request.getMethod().equals("POST")));
     }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
         var supplied=request.getHeader("X-Service-Token");

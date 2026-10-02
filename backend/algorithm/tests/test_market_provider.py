@@ -74,3 +74,9 @@ def test_sdk_transport_errors_remain_retryable_at_every_boundary():
     sdk=SDK([['2026-09-24','10','10','10','10','1','10','1']])
     sdk.query_trade_dates=lambda **_:Result([],fields=['calendar_date','is_trading_day'],error_code='10002002')
     assert BaostockProvider(sdk).collect('SH600030','2026-09-24','2026-09-24')['state']=='SOURCE_UNAVAILABLE'
+
+def test_empty_collection_retains_range_and_calendar_evidence():
+    r=BaostockProvider(SDK()).collect('SH600030','2026-09-24','2026-09-25')
+    assert r['state']=='LEGITIMATE_EMPTY'
+    assert r['candidate']['bars']==[]
+    assert r['candidate']['calendar']==[{'date':'2026-09-24','open':True},{'date':'2026-09-25','open':True}]

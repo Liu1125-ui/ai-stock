@@ -76,8 +76,6 @@ class BaostockProvider:
                         tradeStatus=int(status), sourceAdjustmentRatio=None))
                 if str(result.error_code) != '0':
                     return self._sdk_error(result.error_code)
-                if not rows:
-                    return {'state': 'LEGITIMATE_EMPTY', 'candidate': None, 'errorCode': None, 'retryAt': None}
                 if len(rows)>1500 or len({r['date'] for r in rows})!=len(rows) or rows != sorted(rows,key=lambda r:r['date']):
                     return self._error('SOURCE_INVALID')
                 payload = json.dumps({'bars': rows, 'calendar': calendar}, separators=(',', ':'), ensure_ascii=False)
@@ -86,7 +84,7 @@ class BaostockProvider:
                     displayName=instrument_id, displayNameVerified=False, listingStatus='UNKNOWN',
                     provider='baostock', priceBasis='RAW', fetchedAt=datetime.now(timezone.utc).isoformat(),
                     sourceVersionId=digest, sourcePayloadHash=digest, bars=rows, calendar=calendar, expectedRevision=None)
-                return {'state':'AVAILABLE','candidate':candidate,'errorCode':None,'retryAt':None}
+                return {'state':'AVAILABLE' if rows else 'LEGITIMATE_EMPTY','candidate':candidate,'errorCode':None,'retryAt':None}
             except TimeoutError:
                 return self._error('SOURCE_TIMEOUT')
             except OSError:

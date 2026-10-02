@@ -19,20 +19,24 @@ import org.springframework.stereotype.Service;
             var source=collector.collect(r.operationId(),r.instrumentId(),head.start(),r.targetDate());checkLease(r);
             if(source==null || !r.operationId().equals(source.operationId()))throw invalid("SOURCE_INVALID");
             if(!"AVAILABLE".equals(source.state())) {
-                if("LEGITIMATE_EMPTY".equals(source.state()) && source.candidate()==null && source.errorCode()==null) {var empty=new RefreshResult(r.operationId(),"LEGITIMATE_EMPTY",head.versionId(),null);repository.finish(empty,clock.instant());return empty;}
+                if("LEGITIMATE_EMPTY".equals(source.state()))throw invalid("MARKET_DATA_INCOMPLETE");
                 var code=Set.of("SOURCE_TIMEOUT","SOURCE_BUSY","SOURCE_UNAVAILABLE","SOURCE_INVALID").contains(source.state())?source.state():"SOURCE_INVALID";throw invalid(code);
             }
             var c=source.candidate();complete(c,r,head.start());
             var guarded=new MarketCandidate(c.operationId(),c.instrumentId(),c.ticker(),c.displayName(),c.displayNameVerified(),c.listingStatus(),c.provider(),c.priceBasis(),c.fetchedAt(),c.sourceVersionId(),c.sourcePayloadHash(),c.bars(),c.calendar(),head.revision());
             var publication=publisher.publish(guarded,r.leaseUntil(),clock);
-            var result=new RefreshResult(r.operationId(),"AVAILABLE",publication.versionId(),null);repository.finish(result,clock.instant());return result;
+            return new RefreshResult(r.operationId(),"AVAILABLE",publication.versionId(),null);
         } catch(BusinessException e) {
-            if(head!=null && !e.code().equals("ATTEMPT_EXPIRED"))repository.failure(r.instrumentId(),head.revision(),e.code());
-            var result=new RefreshResult(r.operationId(),"FAILED",null,e.code());repository.finish(result,clock.instant());return result;
+            return failed(r,head,e.code());
         } catch(Exception e) {
-            if(head!=null)repository.failure(r.instrumentId(),head.revision(),"SOURCE_UNAVAILABLE");
-            var result=new RefreshResult(r.operationId(),"FAILED",null,"SOURCE_UNAVAILABLE");repository.finish(result,clock.instant());return result;
+            return failed(r,head,"SOURCE_UNAVAILABLE");
         }
+    }
+    private RefreshResult failed(RefreshRequest r,RefreshRepository.Head head,String code) {
+        var result=repository.finish(new RefreshResult(r.operationId(),"FAILED",null,code),clock.instant());
+        if(head!=null && "FAILED".equals(result.state()) && !code.equals("ATTEMPT_EXPIRED"))
+            repository.failure(r.instrumentId(),head.revision(),code);
+        return result;
     }
     private void complete(MarketCandidate c,RefreshRequest r,LocalDate start) {
         if(c==null || !r.operationId().equals(c.operationId()) || !r.instrumentId().equals(c.instrumentId()) || !"baostock".equals(c.provider()) || !"RAW".equals(c.priceBasis()) || c.bars()==null || c.bars().isEmpty() || c.calendar()==null)throw invalid("SOURCE_INVALID");

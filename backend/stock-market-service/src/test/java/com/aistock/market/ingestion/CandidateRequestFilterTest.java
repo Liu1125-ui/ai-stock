@@ -24,4 +24,10 @@ class CandidateRequestFilterTest {
         filter.doFilter(small,success,(req,res)->assertEquals("{}",new String(req.getInputStream().readAllBytes())));
         assertEquals(200,success.getStatus());
     }
+    @Test void receiptQueryRequiresServiceIdentity()throws Exception {
+        var f=new CandidateRequestFilter("service-private",64);
+        var q=new MockHttpServletRequest("GET","/internal/v1/market/refresh/op-1");var r=new MockHttpServletResponse();
+        f.doFilter(q,r,(a,b)->fail("receipt endpoint must authenticate"));
+        assertEquals(401,r.getStatus());assertFalse(r.getContentAsString().contains("service-private"));
+    }
 }

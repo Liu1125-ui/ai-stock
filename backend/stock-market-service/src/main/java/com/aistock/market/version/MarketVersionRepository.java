@@ -29,6 +29,7 @@ public class MarketVersionRepository {
     public Publication publish(MarketCandidate c,String requestHash,String contentHash,Instant deadline,java.time.Clock clock) {
         return transaction.execute(status->{
             checkDeadline(deadline,clock);
+            lockReceipt(c,deadline);
             var now=Timestamp.from(Instant.now());
             jdbc.update("INSERT INTO market_ingestion_operation(operation_id,request_hash,instrument_id,provider,state,created_at) VALUES (?,?,?,?,'PENDING',?) ON DUPLICATE KEY UPDATE operation_id=operation_id",
                 c.operationId(),requestHash,c.instrumentId(),c.provider(),now);
@@ -59,12 +60,14 @@ public class MarketVersionRepository {
                 for(var day:c.calendar()) jdbc.update("INSERT INTO market_calendar_day VALUES (?,?,?)",version,day.date(),day.open());
                 jdbc.update("UPDATE market_data_version SET status='AVAILABLE' WHERE version_id=? AND status='STAGING'",version);
             } else version=existing.get(0);
+            var sourceCode=c.provider().equals("baostock")?c.ticker().substring(0,2).toLowerCase()+"."+c.ticker().substring(2):c.ticker().substring(2)+"."+c.ticker().substring(0,2);
+            jdbc.update("INSERT INTO source_code_map VALUES (?,?,?) ON DUPLICATE KEY UPDATE instrument_id=instrument_id",c.provider(),sourceCode,c.instrumentId());
             checkDeadline(deadline,clock);
             if(!version.equals(head.get("version_id"))) revision++;
             jdbc.update("UPDATE instrument_data_head SET version_id=?,revision=?,checked_at=?,last_error_code=NULL WHERE instrument_id=? AND provider=? AND price_basis=?",version,revision,now,c.instrumentId(),c.provider(),c.priceBasis());
-            var sourceCode=c.provider().equals("baostock")?c.ticker().substring(0,2).toLowerCase()+"."+c.ticker().substring(2):c.ticker().substring(2)+"."+c.ticker().substring(0,2);
-            jdbc.update("INSERT INTO source_code_map VALUES (?,?,?) ON DUPLICATE KEY UPDATE instrument_id=instrument_id",c.provider(),sourceCode,c.instrumentId());
             jdbc.update("UPDATE market_ingestion_operation SET state='AVAILABLE',version_id=?,head_revision=?,finished_at=? WHERE operation_id=?",version,revision,now,c.operationId());
+            if(deadline!=null) jdbc.update("UPDATE market_refresh_receipt SET state='AVAILABLE',version_id=?,error_code=NULL,finished_at=? WHERE operation_id=? AND state='RUNNING'",version,Timestamp.from(clock.instant()),c.operationId());
+            checkDeadline(deadline,clock);
             return new Publication(c.operationId(),version,"AVAILABLE",false,revision);
         });
     }
@@ -75,6 +78,15 @@ public class MarketVersionRepository {
             jdbc.update("INSERT INTO market_ingestion_operation(operation_id,request_hash,instrument_id,provider,state,error_code,created_at,finished_at) VALUES (?,?,?,?,'REJECTED',?,?,?) ON DUPLICATE KEY UPDATE operation_id=operation_id",c.operationId(),requestHash,safeInstrument(c.instrumentId()),safeProvider(c.provider()),errorCode,now,now);
             if(safeInstrument(c.instrumentId())!=null && safeProvider(c.provider())!=null) jdbc.update("UPDATE instrument_data_head SET last_error_code=? WHERE instrument_id=? AND provider=? AND price_basis='RAW'",errorCode,c.instrumentId(),c.provider());
         });
+    }
+    private void lockReceipt(MarketCandidate c,Instant deadline) {
+        if(deadline==null)return;
+        var rows=jdbc.queryForList("SELECT instrument_id,lease_until,state FROM market_refresh_receipt WHERE operation_id=? FOR UPDATE",c.operationId());
+        if(rows.isEmpty())throw conflict("REFRESH_OPERATION_CONFLICT");
+        var row=rows.get(0);
+        var stored=((java.time.LocalDateTime)row.get("lease_until")).toInstant(java.time.ZoneOffset.UTC);
+        if(!c.instrumentId().equals(row.get("instrument_id")) || !"RUNNING".equals(row.get("state")) ||
+            !deadline.truncatedTo(java.time.temporal.ChronoUnit.MILLIS).equals(stored))throw conflict("REFRESH_OPERATION_CONFLICT");
     }
     private void checkDeadline(Instant deadline,java.time.Clock clock){if(deadline!=null && !clock.instant().isBefore(deadline))throw new BusinessException("ATTEMPT_EXPIRED","执行期限已过，已有行情保留",HttpStatus.CONFLICT);}
     public JdbcTemplate jdbc(){return jdbc;}
