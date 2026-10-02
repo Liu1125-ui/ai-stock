@@ -33,11 +33,10 @@ import static org.junit.jupiter.api.Assertions.*;
     @Test void expiredLeaseRecoversAndOldTokenCannotFinish() {
         var r=repo();var task=r.create("SH600030",date,"recover",now);var old=r.claim(now);
         assertNull(r.claim(now.plusSeconds(91)));
-        assertEquals("RETRY_WAIT",r.get(task.taskId()).state());
+        assertEquals("RECONCILING",r.get(task.taskId()).state());
         assertFalse(r.finish(old,new MarketRefreshClient.Result(old.attemptId(),"AVAILABLE",UUID.randomUUID().toString(),null),now.plusSeconds(92)));
-        var next=r.claim(now.plusSeconds(152));assertNotNull(next);assertNotEquals(old.attemptId(),next.attemptId());
-        assertTrue(r.finish(next,new MarketRefreshClient.Result(next.attemptId(),"AVAILABLE",UUID.randomUUID().toString(),null),now.plusSeconds(153)));
-        assertEquals("SUCCEEDED",r.get(task.taskId()).state());assertEquals(2,r.attempts(task.taskId()).size());
+        assertNull(r.claim(now.plusSeconds(152)));
+        assertEquals(1,r.attempts(task.taskId()).size());
     }
     @Test void sourceTimeoutBackoffAndInvalidDataStops() {
         var r=repo();var task=r.create("SH600030",date,"retry",now);var claim=r.claim(now);
@@ -58,8 +57,33 @@ import static org.junit.jupiter.api.Assertions.*;
     }
     @Test void dailyPlanDoesNotDuplicateAndCatchesLatestOnly() {
         var r=repo();var ids=List.of("SH600030","SZ000002");
-        r.enqueueDaily(ids,now.minusSeconds(3600));assertEquals(0,r.list().size());
-        r.enqueueDaily(ids,now);r.enqueueDaily(ids,now);assertEquals(2,r.list().size());
-        r.enqueueDaily(ids,now.plus(Duration.ofDays(4)));assertEquals(4,r.list().size());
+        r.enqueueDaily(ids,now.minusSeconds(3600));assertEquals(2,r.list().size());
+        r.enqueueDaily(ids,now);r.enqueueDaily(ids,now);assertEquals(4,r.list().size());
+        r.enqueueDaily(ids,now.plus(Duration.ofDays(4)));assertEquals(6,r.list().size());
+    }
+    @Test void morningRestartCatchesYesterdayNotFutureToday() {
+        var r=repo();var morning=Instant.parse("2026-10-02T01:00:00Z");
+        r.enqueueDaily(List.of("SH600030"),morning);
+        assertEquals(1,r.list().size());assertEquals(LocalDate.of(2026,10,1),r.list().get(0).targetDate());
+        r.enqueueDaily(List.of("SH600030"),morning.plusSeconds(60));assertEquals(1,r.list().size());
+    }
+    @Test void publishedResultRecoveredAfterLostResponseWithoutNewAttempt() {
+        var r=repo();var task=r.create("SH600030",LocalDate.now(ZoneId.of("Asia/Shanghai")),"lost-response",Instant.now());
+        var market=org.mockito.Mockito.mock(MarketRefreshClient.class);var receipt=org.mockito.Mockito.mock(MarketReceiptClient.class);
+        var version=UUID.randomUUID().toString();
+        org.mockito.Mockito.when(market.refresh(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("response lost"));
+        org.mockito.Mockito.when(receipt.get(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString())).thenAnswer(call->com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(call.getArgument(0),"AVAILABLE",version,null),"t"));
+        new TaskWorker(r,market,receipt,"t",false).runOnce();
+        assertEquals("SUCCEEDED",r.get(task.taskId()).state());assertEquals(version,r.get(task.taskId()).versionId());assertEquals(1,r.attempts(task.taskId()).size());
+    }
+    @Test void restartReconcilesOldSuccessfulReceiptAndUnknownNeverRetriesBlindly() {
+        var r=repo();var present=Instant.now();var task=r.create("SH600030",LocalDate.now(ZoneId.of("Asia/Shanghai")),"restart-receipt",present.minusSeconds(120));
+        var old=r.claim(present.minusSeconds(120));var market=org.mockito.Mockito.mock(MarketRefreshClient.class);var receipt=org.mockito.Mockito.mock(MarketReceiptClient.class);
+        org.mockito.Mockito.when(receipt.get(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("temporarily down"));
+        var worker=new TaskWorker(r,market,receipt,"t",false);worker.runOnce();
+        assertEquals("RECONCILING",r.get(task.taskId()).state());assertEquals(1,r.attempts(task.taskId()).size());org.mockito.Mockito.verifyNoInteractions(market);
+        var version=UUID.randomUUID().toString();
+        org.mockito.Mockito.doReturn(com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(old.attemptId(),"AVAILABLE",version,null),"t")).when(receipt).get(old.attemptId(),"t");
+        worker.runOnce();assertEquals("SUCCEEDED",r.get(task.taskId()).state());assertEquals(version,r.get(task.taskId()).versionId());assertEquals(1,r.attempts(task.taskId()).size());assertEquals("SUCCEEDED",r.attempts(task.taskId()).get(0).get("state"));org.mockito.Mockito.verifyNoInteractions(market);
     }
 }
