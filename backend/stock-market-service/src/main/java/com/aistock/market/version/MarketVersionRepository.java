@@ -24,7 +24,11 @@ public class MarketVersionRepository {
         this.jdbc=jdbc;this.transaction=new TransactionTemplate(new DataSourceTransactionManager(java.util.Objects.requireNonNull(jdbc.getDataSource())));
     }
     public Publication publish(MarketCandidate c,String requestHash,String contentHash) {
+        return publish(c,requestHash,contentHash,null,java.time.Clock.systemUTC());
+    }
+    public Publication publish(MarketCandidate c,String requestHash,String contentHash,Instant deadline,java.time.Clock clock) {
         return transaction.execute(status->{
+            checkDeadline(deadline,clock);
             var now=Timestamp.from(Instant.now());
             jdbc.update("INSERT INTO market_ingestion_operation(operation_id,request_hash,instrument_id,provider,state,created_at) VALUES (?,?,?,?,'PENDING',?) ON DUPLICATE KEY UPDATE operation_id=operation_id",
                 c.operationId(),requestHash,c.instrumentId(),c.provider(),now);
@@ -55,6 +59,7 @@ public class MarketVersionRepository {
                 for(var day:c.calendar()) jdbc.update("INSERT INTO market_calendar_day VALUES (?,?,?)",version,day.date(),day.open());
                 jdbc.update("UPDATE market_data_version SET status='AVAILABLE' WHERE version_id=? AND status='STAGING'",version);
             } else version=existing.get(0);
+            checkDeadline(deadline,clock);
             if(!version.equals(head.get("version_id"))) revision++;
             jdbc.update("UPDATE instrument_data_head SET version_id=?,revision=?,checked_at=?,last_error_code=NULL WHERE instrument_id=? AND provider=? AND price_basis=?",version,revision,now,c.instrumentId(),c.provider(),c.priceBasis());
             var sourceCode=c.provider().equals("baostock")?c.ticker().substring(0,2).toLowerCase()+"."+c.ticker().substring(2):c.ticker().substring(2)+"."+c.ticker().substring(0,2);
@@ -71,6 +76,7 @@ public class MarketVersionRepository {
             if(safeInstrument(c.instrumentId())!=null && safeProvider(c.provider())!=null) jdbc.update("UPDATE instrument_data_head SET last_error_code=? WHERE instrument_id=? AND provider=? AND price_basis='RAW'",errorCode,c.instrumentId(),c.provider());
         });
     }
+    private void checkDeadline(Instant deadline,java.time.Clock clock){if(deadline!=null && !clock.instant().isBefore(deadline))throw new BusinessException("ATTEMPT_EXPIRED","执行期限已过，已有行情保留",HttpStatus.CONFLICT);}
     public JdbcTemplate jdbc(){return jdbc;}
     public List<RawBar> bars(String version) {
         return jdbc.query("SELECT * FROM market_daily_bar WHERE version_id=? ORDER BY trade_date",(rs,n)->new RawBar(rs.getDate("trade_date").toLocalDate(),rs.getBigDecimal("open_price"),rs.getBigDecimal("high_price"),rs.getBigDecimal("low_price"),rs.getBigDecimal("close_price"),rs.getBigDecimal("volume_shares"),rs.getBigDecimal("amount_yuan"),rs.getInt("trade_status"),rs.getBigDecimal("source_adjustment_ratio")),version);

@@ -7,3 +7,4 @@ Pre-flight Task3→4：默认worker/计划关闭，验收显式启用；测试�
 Ruling: 本阶段内部运行闭环先落地，管理员任务页面随后实现，原FR-11/13保留。错误成本：本阶段尚不能通过页面管理更新。
 Tasks 1-4 pending.
 Task 1: complete — SDK源码核对query_trade_dates字段；容器RED 4failed/12passed → GREEN16passed。宿主机FastAPI依赖不兼容，测试改用固定容器，未安装新依赖。
+Task 2: complete — 新契约缺失测试RED（编译缺类/重载）→ GREEN市场模块34/34、公共模块6/6；6个刷新MySQL用例覆盖去重、错误、日历和截止事务。

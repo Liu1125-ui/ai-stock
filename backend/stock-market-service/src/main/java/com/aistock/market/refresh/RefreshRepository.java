@@ -1,0 +1,40 @@
+package com.aistock.market.refresh;
+import com.aistock.common.BusinessException;
+import java.time.*;
+import java.sql.Timestamp;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
+@Repository public class RefreshRepository {
+    private final JdbcTemplate jdbc;private final TransactionTemplate tx;
+    public RefreshRepository(JdbcTemplate jdbc){this.jdbc=jdbc;this.tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));}
+    public RefreshResult begin(RefreshRequest r,Clock clock) {
+        return tx.execute(status->{
+            int inserted=jdbc.update("INSERT IGNORE INTO market_refresh_receipt(operation_id,request_hash,instrument_id,target_date,lease_until,state,created_at) VALUES (?,?,?,?,?,'RUNNING',?)",r.operationId(),hash(r),r.instrumentId(),r.targetDate(),Timestamp.from(r.leaseUntil()),Timestamp.from(clock.instant()));
+            var row=jdbc.queryForMap("SELECT * FROM market_refresh_receipt WHERE operation_id=? FOR UPDATE",r.operationId());
+            if(!hash(r).equals(row.get("request_hash")))throw error("REFRESH_OPERATION_CONFLICT");
+            if(!"RUNNING".equals(row.get("state")))return result(row);
+            if(inserted==1)return null;
+            var published=jdbc.queryForList("SELECT version_id FROM market_ingestion_operation WHERE operation_id=? AND state='AVAILABLE'",String.class,r.operationId());
+            if(!published.isEmpty()) {var recovered=new RefreshResult(r.operationId(),"AVAILABLE",published.get(0),null);finish(recovered,clock.instant());return recovered;}
+            if(!clock.instant().isBefore(r.leaseUntil())) {var expired=new RefreshResult(r.operationId(),"FAILED",null,"ATTEMPT_EXPIRED");finish(expired,clock.instant());return expired;}
+            throw error("REFRESH_RUNNING");
+        });
+    }
+    public Head head(String id) {
+        var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate()),id);
+        if(rows.isEmpty())throw new BusinessException("REAL_MARKET_VERSION_REQUIRED","该股票尚无可更新的真实行情版本",HttpStatus.UNPROCESSABLE_ENTITY);
+        return rows.get(0);
+    }
+    public void finish(RefreshResult r,Instant now) {jdbc.update("UPDATE market_refresh_receipt SET state=?,version_id=?,error_code=?,finished_at=? WHERE operation_id=? AND state='RUNNING'",r.state(),r.versionId(),r.errorCode(),Timestamp.from(now),r.operationId());}
+    public void failure(String id,long revision,String error) {jdbc.update("UPDATE instrument_data_head SET last_error_code=? WHERE instrument_id=? AND provider='baostock' AND price_basis='RAW' AND revision=?",error,id,revision);}
+    private RefreshResult result(Map<String,Object> r){return new RefreshResult((String)r.get("operation_id"),(String)r.get("state"),(String)r.get("version_id"),(String)r.get("error_code"));}
+    private String hash(RefreshRequest r) {try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(r.toString().getBytes(StandardCharsets.UTF_8)));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
+    private BusinessException error(String code){return new BusinessException(code,"刷新操作标识已使用，请查询原任务",HttpStatus.CONFLICT);}
+    public record Head(String versionId,long revision,LocalDate start) {}
+}

@@ -18,12 +18,15 @@ public class PublicationService {
     private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();
     public PublicationService(MarketVersionRepository repository,CandidateValidator validator){this.repository=repository;this.validator=validator;}
     public Publication publish(MarketCandidate c) {
+        return publish(c,null,java.time.Clock.systemUTC());
+    }
+    public Publication publish(MarketCandidate c,java.time.Instant deadline,java.time.Clock clock) {
         var requestHash=hash(json(c));
         try {
             validator.validate(c);
-            return repository.publish(c,requestHash,contentHash(c));
+            return repository.publish(c,requestHash,contentHash(c),deadline,clock);
         } catch(BusinessException error) {
-            if(!error.code().equals("MARKET_OPERATION_CONFLICT") && !error.code().equals("MARKET_OPERATION_REJECTED")) repository.reject(c,requestHash,error.code());
+            if(deadline==null && !error.code().equals("MARKET_OPERATION_CONFLICT") && !error.code().equals("MARKET_OPERATION_REJECTED")) repository.reject(c,requestHash,error.code());
             throw error;
         }
     }

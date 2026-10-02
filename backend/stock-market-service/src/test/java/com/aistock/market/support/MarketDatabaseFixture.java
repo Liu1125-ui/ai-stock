@@ -12,7 +12,7 @@ public final class MarketDatabaseFixture {
         jdbc=new JdbcTemplate(source);
         if(!"stock_market_test".equals(jdbc.queryForObject("select database()",String.class))) throw new IllegalStateException("Wrong database");
         Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
-        for(var table:new String[]{"market_ingestion_operation","instrument_data_head","market_calendar_day","market_daily_bar","market_data_version","source_code_map"}) jdbc.update("delete from "+table);
+        for(var table:new String[]{"market_refresh_receipt","market_ingestion_operation","instrument_data_head","market_calendar_day","market_daily_bar","market_data_version","source_code_map"}) jdbc.update("delete from "+table);
         jdbc.update("delete from instrument where demo_only=false");
     }
     public JdbcTemplate jdbc(){return jdbc;}

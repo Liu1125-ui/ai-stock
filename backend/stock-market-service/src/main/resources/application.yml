@@ -20,6 +20,8 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  algorithm:
+    url: ${ALGORITHM_URL:http://127.0.0.1:18090}
   user:
     url: ${USER_SERVICE_URL:}
   internal:
