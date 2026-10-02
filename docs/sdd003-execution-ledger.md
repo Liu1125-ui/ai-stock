@@ -29,4 +29,8 @@ Task 4: complete — fake-SDK RED missing module, 6 local tests GREEN, 12 contai
 Task 5: in progress; BASE follows Task 4 commit.
 
 Task 5: complete — RED task5-red.log (missing chart/store); GREEN task5-core-green.log, typecheck PASS, 14 frontend tests PASS, production build PASS. Home/search, personal watchlist, dated analysis and four linked chart panels implemented; forecast entry explicitly disabled. Bundle warning: analysis async chunk about 551 kB (ECharts), existing full Element Plus index about 1.04 MB; optimization deferred, no functional failure.
-Task 6: in progress; BASE follows Task 5 commit.
+Task 6: started; BASE follows Task 5 commit.
+
+Task 6: complete — independent review found four P2 (metadata status, candidate dates, route identity, request ordering). Added failing regression tests, fixed and reran targeted green. Final full backend 115 tests PASS (task6-backend-post-review.log), frontend 18 tests PASS (task6-review-frontend-green2.log), typecheck/build PASS, Python container 12 tests PASS. Rebuilt market/frontend Compose images, repeated market checks (three versions x421, last 2026-09-24), and verified browser session/watchlist persisted after user-service restart; temporary record removed. No model inference or automated latest publication claimed. Git remote absent; CI file not remotely executed.
+
+2026-10-02 close-out: previous gateway commit blocked by approval-review usage limit, resumed without bypass. Docker initially stopped; restored existing Compose services/test MySQL. Full backend clean verify PASS, frontend 18/build PASS, Python 12 PASS, Compose and historical version checks PASS. Remaining local commits completed; no remote push.

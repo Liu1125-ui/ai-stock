@@ -1,3 +1,5 @@
 # 前端工程
 
-Vue 3、TypeScript、Pinia、Vite、Element Plus。当前仅提供工程联调页面，读取网关的 `/api/v1/system/status` 并展示状态，绝不显示伪造行情或预测。执行 `pnpm install`、`pnpm typecheck`、`pnpm build`；开发时 `pnpm dev` 会把 `/api` 代理至本机 8080 端口。正式业务页面按后续 SDD 加入。
+Vue 3、TypeScript、Pinia、Vite、Element Plus、ECharts。已实现邮箱注册/登录、个人中心、管理员用户管理、首页证券搜索、本人自选和历史行情分析。分析页显示真实已发布版本及 MA/MACD/RSI；预测入口在模型未接通时禁用，不显示伪造结果。
+
+安装 pnpm install；执行 pnpm test、pnpm typecheck、pnpm build。开发运行 pnpm dev，将 /api 代理至本机网关。历史行情默认三个月，半年/一年可切换；行情出错不会清空本人自选记录。

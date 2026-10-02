@@ -10,7 +10,9 @@
 
 **Spec:** [详细设计](../specs/2026-09-30-sdd003-watchlist-market-design.md)。[实际GitHub源码核验](../../sdd003-github-references.md)。
 
-状态：用户要求参考GitHub案例编写，本计划已自查，待审核后实施；产品代码未修改。
+状态：用户已确认，Task1—6已实施并完成本机验证及独立审查；实际证据见执行台账与 verification-sdd003.md。
+
+以下检查项保留最初计划原文；实际执行结果、调整与证据以执行台账和验收记录为准。
 
 ## Global Constraints
 

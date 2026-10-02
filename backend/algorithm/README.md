@@ -1,3 +1,5 @@
-# 算法组件
+# 算法与采集组件
 
-仅提供 FastAPI 进程健康与明确不可用的推理契约。没有已审核权重、预处理器和输入校验时不能生成五日预测。执行 `python -m pip install -r requirements.txt`、`python -m pytest`，启动 `uvicorn app.main:app --port 8090`。
+FastAPI 提供健康检查、受控 Baostock 采集候选入口和未发布模型时的推理拒绝。采集只产出候选，不直接写业务数据库；正式行情版本由 MS-02 校验并发布。Baostock 适配区分空结果、源错误与超时。只读历史 SQLite 准备工具用于初始化三只已核验样本。当前尚无正式模型权重、预处理器和五交易日预测结果。
+
+执行 python -m pip install -r requirements.txt、python -m pytest tests；启动 uvicorn app.main:app --port 8090。真实在线探测和候选导入记录见 docs/verification-sdd003.md。
