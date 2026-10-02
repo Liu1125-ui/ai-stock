@@ -75,4 +75,37 @@ class PublicationMysqlTest {
         var old=candidate("status-older","10",1L);
         s.publish(old);
         assertEquals("DELISTED",f.jdbc().queryForObject("select listing_status from instrument where instrument_id='SH600030'",String.class));
+    }    private MarketCandidate metadata(String op,String name,boolean verified,String status,String fetchedAt) {
+        var b=candidate(op,"10",1L);
+        return new MarketCandidate(op,b.instrumentId(),b.ticker(),name,verified,status,b.provider(),b.priceBasis(),
+            Instant.parse(fetchedAt),b.sourceVersionId(),b.sourcePayloadHash(),b.bars(),b.calendar(),b.expectedRevision());
+    }
+    @Test void unverifiedInitialPricesAreNotMetadataVerification() {
+        var f=new MarketDatabaseFixture();service(f).publish(candidate("metadata-unknown","10",0L));
+        var row=f.jdbc().queryForMap("select metadata_source,metadata_checked_at,name_verified from instrument where instrument_id='SH600030'");
+        assertNull(row.get("metadata_checked_at"));
+        assertNull(row.get("metadata_source"));
+        assertEquals(false,row.get("name_verified"));
+    }
+    @Test void laterUnverifiedPricesCannotAdvanceVerifiedMetadataTime() {
+        var f=new MarketDatabaseFixture();var s=service(f);
+        var original=s.publish(candidate("metadata-seed","10",0L));
+        s.publish(metadata("metadata-confirmed","中信证券",true,"ACTIVE","2026-09-28T08:00:00Z"));
+        var checked=f.jdbc().queryForObject("select metadata_checked_at from instrument where instrument_id='SH600030'",java.time.LocalDateTime.class);
+        s.publish(metadata("metadata-price-only","SH600030",false,"UNKNOWN","2026-09-29T08:00:00Z"));
+        var row=f.jdbc().queryForMap("select display_name,listing_status,metadata_checked_at from instrument where instrument_id='SH600030'");
+        assertEquals("中信证券",row.get("display_name"));
+        assertEquals("ACTIVE",row.get("listing_status"));
+        assertEquals(checked,row.get("metadata_checked_at"));
+        assertEquals(original.versionId(),f.jdbc().queryForObject("select version_id from instrument_data_head",String.class));
+        assertEquals(1,f.jdbc().queryForObject("select count(*) from market_data_version",Integer.class));
+    }
+    @Test void firstVerifiedMetadataCanReplaceLegacyNullTimestamp() {
+        var f=new MarketDatabaseFixture();var s=service(f);s.publish(candidate("metadata-legacy","10",0L));
+        f.jdbc().update("update instrument set metadata_checked_at=NULL,metadata_source=NULL where instrument_id='SH600030'");
+        s.publish(metadata("metadata-first","中信证券",true,"ACTIVE","2026-09-28T08:00:00Z"));
+        var row=f.jdbc().queryForMap("select display_name,name_verified,listing_status,metadata_source,metadata_checked_at from instrument where instrument_id='SH600030'");
+        assertEquals("中信证券",row.get("display_name"));assertEquals(true,row.get("name_verified"));
+        assertEquals("ACTIVE",row.get("listing_status"));assertEquals("baostock",row.get("metadata_source"));
+        assertNotNull(row.get("metadata_checked_at"));
     }}
