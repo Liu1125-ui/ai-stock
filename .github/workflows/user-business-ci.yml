@@ -16,6 +16,8 @@ jobs:
     env:
       AUTH_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_user_test?serverTimezone=UTC
       AUTH_TEST_DB_PASSWORD: isolated-ci-test-password
+      MARKET_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_market_test?serverTimezone=UTC
+      MARKET_TEST_DB_PASSWORD: isolated-ci-test-password
       MAIL_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_notification_test?serverTimezone=UTC
       MAIL_TEST_DB_PASSWORD: isolated-ci-test-password
     steps:
@@ -25,10 +27,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Create notification test database
+      - name: Create service test databases
         env:
           MYSQL_PWD: isolated-ci-test-password
-        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test;'
+        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test;'
       - name: Backend and isolated MySQL tests
         working-directory: backend
         run: mvn -B -Pauth-integration,cli-build clean verify
@@ -43,3 +45,12 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm test
           pnpm build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Python algorithm tests
+        working-directory: backend/algorithm
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest tests -q -p no:cacheprovider
