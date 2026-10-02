@@ -52,3 +52,38 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
         return {"operationId":body.operationId,"state":"SOURCE_INVALID","candidate":None,"errorCode":"SOURCE_INVALID","retryAt":None}
     finally:
         _COLLECT_SLOT.release()
+
+from fastapi import Request
+
+@app.post("/internal/v1/market/forecast-collect")
+async def collect_forecast(request: Request, x_service_token: str | None = Header(default=None)):
+    import json
+    import subprocess
+    import sys
+    from app.forecast.provider import validate_request, ForecastSource
+    configured=os.environ.get('SERVICE_TOKEN','')
+    if not configured:raise HTTPException(status_code=503,detail='INTERNAL_AUTH_NOT_CONFIGURED')
+    if not secrets.compare_digest((x_service_token or '').encode(),configured.encode()):
+        raise HTTPException(status_code=401,detail='INTERNAL_AUTH_REQUIRED')
+    limit=2097152
+    content=bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content)>limit:raise HTTPException(status_code=413,detail='MARKET_PAYLOAD_TOO_LARGE')
+    try:
+        body=json.loads(content);validate_request(body)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        raise HTTPException(status_code=422,detail='FORECAST_REQUEST_INVALID') from None
+    if not _COLLECT_SLOT.acquire(blocking=False):return ForecastSource.error('SOURCE_BUSY')
+    try:
+        output=subprocess.run([sys.executable,'-m','app.forecast.worker'],input=json.dumps(body),
+            text=True,capture_output=True,timeout=25,check=False)
+        lines=[s.split(':',1)[1] for s in output.stdout.splitlines() if s.startswith('AISTOCK_FORECAST:')]
+        if output.returncode!=0 or len(lines)!=1:raise ValueError('Missing worker result')
+        result=json.loads(lines[0])
+        if not isinstance(result,dict) or result.get('state') not in ('AVAILABLE','SOURCE_BUSY','SOURCE_TIMEOUT','SOURCE_UNAVAILABLE','SOURCE_INVALID'):
+            raise ValueError('Invalid worker result')
+        return result
+    except subprocess.TimeoutExpired:return ForecastSource.error('SOURCE_TIMEOUT')
+    except (ValueError,OSError):return ForecastSource.error('SOURCE_INVALID')
+    finally:_COLLECT_SLOT.release()
