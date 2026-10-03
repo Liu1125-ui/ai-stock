@@ -13,11 +13,13 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /** Authenticate before JSON parsing; buffer only the bounded candidate body. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE+10)
 public class CandidateRequestFilter extends OncePerRequestFilter {
+    private static final UrlPathHelper INTERNAL_PATH = new UrlPathHelper();
     private final String token;private final int limit;private final ObjectMapper mapper=new ObjectMapper();
     public CandidateRequestFilter(@Value("${aistock.internal.token:}")String token,
             @Value("${aistock.market.candidate-max-bytes:2097152}")int limit) {
@@ -25,7 +27,7 @@ public class CandidateRequestFilter extends OncePerRequestFilter {
         this.token=token;this.limit=limit;
     }
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !(request.getRequestURI().equals("/internal/v1/market/forecast-raw-window") || request.getRequestURI().equals("/internal/v1/market/forecast-inputs") || request.getRequestURI().equals("/internal/v1/market/forecast-window") || request.getRequestURI().equals("/internal/v1/market/refresh") || request.getRequestURI().startsWith("/internal/v1/market/refresh/") || (request.getRequestURI().equals("/internal/v1/market/versions") && request.getMethod().equals("POST")));
+        return !INTERNAL_PATH.getPathWithinApplication(request).startsWith("/internal/v1/market/");
     }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
         var supplied=request.getHeader("X-Service-Token");

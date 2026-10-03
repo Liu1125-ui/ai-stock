@@ -39,4 +39,14 @@ class CandidateRequestFilterTest {
             assertEquals(401,r.getStatus());
         }
     }
+    @Test void mappedPathVariantsCannotBypassAuthenticationOrBodyLimit()throws Exception {
+        for(var path:new String[]{"/internal/v1/market/forecast-window;x","/internal/v1/market/forecast-inputs;x","/internal/v1/market/forecast-raw-window;x","/internal/v1/market;v/forecast-window","/internal/v1/market/%66orecast-window"}){
+            var f=new CandidateRequestFilter("service-private",64);
+            var q=new MockHttpServletRequest("POST",path);q.setContent(new byte[65]);var r=new MockHttpServletResponse();
+            f.doFilter(q,r,(a,b)->fail("mapped internal routes must not bypass authentication"));
+            assertEquals(401,r.getStatus(),path);
+            q=new MockHttpServletRequest("POST",path);q.addHeader("X-Service-Token","service-private");q.setContent(new byte[65]);r=new MockHttpServletResponse();
+            f.doFilter(q,r,(a,b)->fail("mapped internal routes must not bypass body limit"));assertEquals(413,r.getStatus(),path);
+        }
+    }
 }

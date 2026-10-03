@@ -19,6 +19,8 @@ final class ForecastInputValidator {
   for(var p:c.bars()){
    if(p==null || p.raw()==null || p.raw().date()==null || p.raw().date().isBefore(LocalDate.of(1990,1,1))
     || p.raw().date().isAfter(today) || previous!=null && !p.raw().date().isAfter(previous)
+    || !decimal(p.raw().open(),20,6) || !decimal(p.raw().high(),20,6) || !decimal(p.raw().low(),20,6)
+    || !decimal(p.raw().close(),20,6) || !decimal(p.raw().volumeShares(),20,4) || !decimal(p.raw().amountYuan(),24,6)
     || !decimal(p.backwardClose(),28,12) || p.raw().sourceAdjustmentRatio()!=null)throw error("FORECAST_INPUT_INVALID");
    previous=p.raw().date();
   }
@@ -50,7 +52,7 @@ final class ForecastInputValidator {
   if(!decimal(r,24,12))throw error("FORECAST_INPUT_INVALID");return r;
  }
  static boolean uuid(String value){return value!=null && value.matches("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}");}
- private boolean decimal(BigDecimal v,int precision,int scale){if(v==null || v.signum()<=0)return false;var n=v.stripTrailingZeros();return n.scale()<=scale && n.precision()-n.scale()<=precision-scale;}
+ private boolean decimal(BigDecimal v,int precision,int scale){if(v==null || v.signum()<=0)return false;try{var n=v.stripTrailingZeros();return n.scale()<=scale && (long)n.precision()-n.scale()<=precision-scale;}catch(ArithmeticException e){return false;}}
  private boolean same(BigDecimal a,BigDecimal b){return a==null?b==null:b!=null && a.compareTo(b)==0;}
  static BusinessException error(String code){return new BusinessException(code,"预测输入的版本、来源、历史窗口或交易日历不满足条件",HttpStatus.UNPROCESSABLE_ENTITY);}
 }
