@@ -71,3 +71,25 @@ def test_deeply_nested_json_is_controlled_before_worker(monkeypatch):
     response=client.post('/internal/v1/model-artifacts/validate',content=body,headers=HEADERS)
     assert response.status_code==422 and response.json()=={'detail':'MODEL_REQUEST_INVALID'}
     assert client.get('/health').status_code==200
+
+
+def test_inspection_is_authenticated_and_has_no_prediction_window(monkeypatch):
+    monkeypatch.setenv('SERVICE_TOKEN','private-test')
+    client=TestClient(app)
+    assert client.post('/internal/v1/model-artifacts/inspect',content='{').status_code==401
+    assert client.post('/internal/v1/model-artifacts/inspect',json=REQUEST,headers=HEADERS).status_code==422
+
+
+def test_inspection_safely_loads_actual_fixture_and_never_publishes(monkeypatch,tmp_path):
+    from test_model_artifacts import bundle,ARTIFACT,manifest_hash
+    root,folder,data=bundle.__wrapped__(tmp_path)
+    monkeypatch.setenv('SERVICE_TOKEN','private-test');monkeypatch.setenv('MODEL_ARTIFACT_ROOT',str(root))
+    client=TestClient(app);body={'artifactId':ARTIFACT,'manifestHash':manifest_hash(folder)}
+    response=client.post('/internal/v1/model-artifacts/inspect',json=body,headers=HEADERS)
+    assert response.status_code==200 and response.json()['state']=='AVAILABLE'
+    result=response.json()['result']
+    assert result['inspectionOnly'] is True and result['manifest']==data and 'points' not in result
+    assert client.post('/internal/v1/infer',headers=HEADERS).status_code==503
+    (folder/'checkpoint.pt').write_bytes(b'corrupt')
+    response=client.post('/internal/v1/model-artifacts/inspect',json=body,headers=HEADERS)
+    assert response.json()['state']=='MODEL_CHECKPOINT_HASH_MISMATCH' and response.json()['result'] is None

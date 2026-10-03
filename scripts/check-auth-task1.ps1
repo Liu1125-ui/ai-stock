@@ -11,6 +11,8 @@ $previousSchedulerUrl = $env:SCHEDULER_TEST_DB_URL
 $previousSchedulerPassword = $env:SCHEDULER_TEST_DB_PASSWORD
 $previousMarketUrl = $env:MARKET_TEST_DB_URL
 $previousMarketPassword = $env:MARKET_TEST_DB_PASSWORD
+$previousPredictionUrl = $env:PREDICTION_TEST_DB_URL
+$previousPredictionPassword = $env:PREDICTION_TEST_DB_PASSWORD
 Push-Location (Join-Path $projectRoot 'backend')
 try {
     $env:AUTH_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:13316/stock_user_test?serverTimezone=UTC'
@@ -21,6 +23,8 @@ try {
     $env:MARKET_TEST_DB_PASSWORD = $env:AUTH_TEST_DB_PASSWORD
     $env:SCHEDULER_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:13316/stock_scheduler_test?serverTimezone=UTC'
     $env:SCHEDULER_TEST_DB_PASSWORD = $env:AUTH_TEST_DB_PASSWORD
+    $env:PREDICTION_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:13316/stock_prediction_test?serverTimezone=UTC'
+    $env:PREDICTION_TEST_DB_PASSWORD = $env:AUTH_TEST_DB_PASSWORD
     & mvn -B '-Pauth-integration,cli-build' clean verify
     if ($LASTEXITCODE -ne 0) { throw 'Auth Task1 tests failed; read Maven failure details' }
 } finally {
@@ -32,5 +36,8 @@ try {
     $env:MARKET_TEST_DB_PASSWORD = $previousMarketPassword
     $env:SCHEDULER_TEST_DB_URL = $previousSchedulerUrl
     $env:SCHEDULER_TEST_DB_PASSWORD = $previousSchedulerPassword
+    $env:PREDICTION_TEST_DB_URL = $previousPredictionUrl
+    $env:PREDICTION_TEST_DB_PASSWORD = $previousPredictionPassword
     Pop-Location
 }
+

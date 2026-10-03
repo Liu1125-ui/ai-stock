@@ -1,0 +1,15 @@
+package com.aistock.prediction.modelcatalog;
+import org.flywaydb.core.Flyway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+final class ModelDatabaseFixture {
+    final JdbcTemplate jdbc;
+    ModelDatabaseFixture(){
+        var url=System.getenv("PREDICTION_TEST_DB_URL");var password=System.getenv("PREDICTION_TEST_DB_PASSWORD");
+        if(!"jdbc:mysql://127.0.0.1:13316/stock_prediction_test?serverTimezone=UTC".equals(url)||password==null||password.isBlank())throw new IllegalStateException("Only isolated prediction test DB allowed");
+        var ds=new DriverManagerDataSource(url,"root",password);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");jdbc=new JdbcTemplate(ds);
+        if(!"stock_prediction_test".equals(jdbc.queryForObject("select database()",String.class)))throw new IllegalStateException("Wrong test DB");
+        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        jdbc.update("delete from model_release_event");jdbc.update("delete from model_version");jdbc.update("update model_release_head set current_model_id=null,revision=0");
+    }
+}

@@ -29,3 +29,5 @@ package-transformer-artifacts.py：仅封装已核验三份本机权重，对照
 verify-transformer-artifacts.py：从既有真实历史CSV与行情缓存准备45个回放窗口，加9个MS-02固定输入；在无网络容器对照原225点，核验五日、重复一致与误差容差。历史QA UUID是派生标识，不能冒充正式业务版本；不评估未来准确率。--prepare使用既有研究Python，--verify使用容器/app同构实现。
 
 check-model-artifacts.ps1：通过MS-02取得当前三股FRESH固定窗口，再调用内部候选验收接口，三份权重各输出五点并重复核对；验证清单/检查点/输入/日历回显与五日期，脱敏证据写入忽略runtime/sdd005b/http。仅本机读取服务凭据，不发布模型、不直写库。
+
+模型测试扩展：start-auth-test-db.ps1在同一隔离测试容器增加stock_prediction_test，check-auth-task1.ps1仅注入该库的限定URL/密码并在finally恢复环境，包含MS-03模型登记/事务回归。未接现用stock_prediction。
