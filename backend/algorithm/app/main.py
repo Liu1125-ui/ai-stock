@@ -11,7 +11,7 @@ app = FastAPI(title="AI Stock Algorithm", version="0.1.0")
 
 @app.get("/health")
 def health():
-    return {"status": "UP", "inference": "UNAVAILABLE"}
+    return {"status": "UP", "inference": "UNAVAILABLE", "candidateValidation": "CONFIGURED" if os.environ.get("MODEL_ARTIFACT_ROOT", "") else "NOT_CONFIGURED"}
 
 
 @app.post("/internal/v1/infer")
@@ -99,3 +99,6 @@ def _run_forecast_worker(body):
     except subprocess.TimeoutExpired:return ForecastSource.error('SOURCE_TIMEOUT')
     except (ValueError,OSError):return ForecastSource.error('SOURCE_INVALID')
     finally:_COLLECT_SLOT.release()
+
+from app.inference.http import router as inference_validation_router
+app.include_router(inference_validation_router)

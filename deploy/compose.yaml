@@ -170,6 +170,9 @@ services:
       context: ../backend/algorithm
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      MODEL_ARTIFACT_ROOT: /model-artifacts
+    volumes:
+      - ../runtime/model-artifacts:/model-artifacts:ro
     ports:
       - "127.0.0.1:18090:8090"
 volumes:

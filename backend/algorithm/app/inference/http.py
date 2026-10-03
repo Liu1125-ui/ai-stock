@@ -1,0 +1,39 @@
+"""Authenticated candidate validation; no model publication."""
+import json,os,re,secrets,subprocess,sys,threading
+from fastapi import APIRouter,Header,HTTPException,Request
+from starlette.concurrency import run_in_threadpool
+router=APIRouter();_INFERENCE_SLOT=threading.BoundedSemaphore(1)
+ERRORS={'MODEL_ARTIFACT_NOT_CONFIGURED','MODEL_ARTIFACT_INVALID','MODEL_ARTIFACT_NOT_FOUND','MODEL_REQUEST_INVALID','MODEL_MANIFEST_HASH_MISMATCH','MODEL_MANIFEST_INVALID','MODEL_CHECKPOINT_HASH_MISMATCH','MODEL_CHECKPOINT_INVALID','MODEL_INPUT_INVALID','MODEL_INPUT_INCOMPATIBLE','MODEL_OUTPUT_INVALID','MODEL_VALIDATION_FAILED','MODEL_VALIDATION_TIMEOUT','MODEL_VALIDATION_BUSY','MODEL_WORKER_INVALID'}
+def failure(code):return {'state':code,'result':None}
+
+@router.post('/internal/v1/model-artifacts/validate')
+async def validate_candidate(request:Request,x_service_token:str|None=Header(default=None)):
+    configured=os.environ.get('SERVICE_TOKEN','')
+    if not configured:raise HTTPException(status_code=503,detail='INTERNAL_AUTH_NOT_CONFIGURED')
+    if not secrets.compare_digest((x_service_token or '').encode(),configured.encode()):raise HTTPException(status_code=401,detail='INTERNAL_AUTH_REQUIRED')
+    content=bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content)>1048576:raise HTTPException(status_code=413,detail='MODEL_PAYLOAD_TOO_LARGE')
+    try:
+        body=json.loads(content)
+        if not isinstance(body,dict) or set(body)!={'artifactId','manifestHash','window'} or not isinstance(body['artifactId'],str) or not re.fullmatch(r'transformer-s3-2023-seed(42|43|44)(?:-[a-f0-9]{16})?',body['artifactId']) or not isinstance(body['manifestHash'],str) or not re.fullmatch('[a-f0-9]{64}',body['manifestHash']) or not isinstance(body['window'],dict):raise ValueError('invalid request')
+    except (ValueError,TypeError,KeyError):raise HTTPException(status_code=422,detail='MODEL_REQUEST_INVALID') from None
+    return await run_in_threadpool(run_worker,body)
+
+def run_worker(body):
+    if not os.environ.get('MODEL_ARTIFACT_ROOT',''):return failure('MODEL_ARTIFACT_NOT_CONFIGURED')
+    if not _INFERENCE_SLOT.acquire(blocking=False):return failure('MODEL_VALIDATION_BUSY')
+    try:
+        process=subprocess.run([sys.executable,'-m','app.inference.worker'],input=json.dumps(body,allow_nan=False),text=True,capture_output=True,timeout=45,check=False)
+        lines=[line.split(':',1)[1] for line in process.stdout.splitlines() if line.startswith('AISTOCK_MODEL:')]
+        if process.returncode!=0 or len(lines)!=1:raise ValueError('worker failed')
+        output=json.loads(lines[0]);state=output.get('state') if isinstance(output,dict) else None
+        if state=='AVAILABLE':
+            result=output.get('result');window=body['window']
+            if not isinstance(result,dict) or result.get('validationOnly') is not True or result.get('artifactId')!=body['artifactId'] or result.get('manifestHash')!=body['manifestHash'] or result.get('inputVersionId')!=window.get('inputVersionId') or result.get('inputHash')!=window.get('inputHash') or not isinstance(result.get('points'),list) or len(result['points'])!=5 or [p.get('targetDate') for p in result['points']]!=window.get('targetDates'):raise ValueError('invalid success')
+        elif state not in ERRORS or output.get('result') is not None:raise ValueError('invalid failure')
+        return output
+    except subprocess.TimeoutExpired:return failure('MODEL_VALIDATION_TIMEOUT')
+    except (ValueError,TypeError,KeyError,AttributeError,OSError):return failure('MODEL_WORKER_INVALID')
+    finally:_INFERENCE_SLOT.release()
