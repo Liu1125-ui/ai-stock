@@ -30,4 +30,13 @@ class CandidateRequestFilterTest {
         f.doFilter(q,r,(a,b)->fail("receipt endpoint must authenticate"));
         assertEquals(401,r.getStatus());assertFalse(r.getContentAsString().contains("service-private"));
     }
+    @Test void forecastEndpointsAuthenticateBeforeReadingBody()throws Exception {
+        for(var path:new String[]{"/internal/v1/market/forecast-inputs","/internal/v1/market/forecast-window"}) {
+            var f=new CandidateRequestFilter("service-private",64);
+            var q=new MockHttpServletRequest(path.endsWith("inputs")?"POST":"GET",path);
+            q.setContent("{".getBytes());var r=new MockHttpServletResponse();
+            f.doFilter(q,r,(a,b)->fail("forecast endpoints must authenticate before JSON"));
+            assertEquals(401,r.getStatus());
+        }
+    }
 }

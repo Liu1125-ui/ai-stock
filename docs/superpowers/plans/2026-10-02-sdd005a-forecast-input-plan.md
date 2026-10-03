@@ -69,3 +69,6 @@ assertEquals(5,w.targetDates().size());
 ## 执行记录
 
 基线 f46a7d9。开始前工作树干净。规格自查：输入/未来日历/原始行情边界分别清晰，模型发布在后批；没有改变既有13项业务。三任务顺序依赖与字段契约一致。Ruling：使用固定工作目录与现有功能分支，由本代理直接执行，沿用用户授权；若需调整可回滚本批提交。
+Task 1 complete：7项新增测试RED（路由/模块未实现）→完整Python25项GREEN；提交见本批feat采集记录。首次试用错误镜像名称未运行测试，已修正为本地aistock/algorithm:sdd001后取得真实RED。外部Starlette/AnyIO弃用提示1条保留，非失败。
+Task 2 complete：新增快照服务缺失的编译RED已观察；恢复Docker与隔离测试库后核心11项GREEN，全后端152项GREEN（0失败/错误/跳过，2026-10-03 11:10）。原始行情约束未放宽，快照与日历仅在MS-02事务保存。
+Task 1补充：慢采集阻塞健康路由的测试RED→线程池执行GREEN，全Python26项通过（c16bab7）。
