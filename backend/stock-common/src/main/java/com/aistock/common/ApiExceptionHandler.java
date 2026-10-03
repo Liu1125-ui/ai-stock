@@ -31,6 +31,14 @@ public class ApiExceptionHandler {
                 "接口不存在", TraceIds.normalize(request.getHeader("X-Trace-Id"))));
     }
 
+    @ExceptionHandler(org.springframework.web.servlet.NoHandlerFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoMapping(
+            org.springframework.web.servlet.NoHandlerFoundException error,
+            HttpServletRequest request) {
+        return ResponseEntity.status(404).body(ApiResponse.failure("RESOURCE_NOT_FOUND",
+                "接口不存在", TraceIds.normalize(request.getHeader("X-Trace-Id"))));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception error,
             HttpServletRequest request) {

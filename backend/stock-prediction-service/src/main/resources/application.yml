@@ -9,10 +9,17 @@ spring:
     openfeign:
       client:
         config:
+          stock-user-service:
+            connectTimeout: 2000
+            readTimeout: 5000
           stock-market-service:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  algorithm:
+    url: ${ALGORITHM_URL:http://127.0.0.1:18090}
+  user:
+    url: ${USER_SERVICE_URL:}
   internal:
     token: ${SERVICE_TOKEN:}
   market:

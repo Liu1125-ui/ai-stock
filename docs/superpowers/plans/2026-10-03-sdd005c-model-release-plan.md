@@ -55,3 +55,5 @@ Consumes：Task2稳定版本/head/events/ActionInput接口。Produces：管理�
 基线840b1e1，工作树干净。三任务依赖顺序执行，沿用设计Rulings；若新业务取舍改变既有行为或需付费，才向用户确认。
 
 Task1 complete：inspect缺路由2项RED→GREEN，Python完整46/46；模型登记缺类RED→实现5项真实MySQLGREEN，完整后端162项无失败。登记重复与并发同一UUID、metadata冲突不改原版、极端指标在网络前拒绝、descriptor/依赖失败不入库。只在stock_prediction_test写测试，现用模型库尚未部署。Hash计算先递归排序JSON字段，保证跨重启幂等。
+
+Task2：生命周期与HTTP/网关用例先RED后GREEN；网关无映射路由原500修正为统一404。补充chunked超大体测试原500→413，网关读取最多65537字节而非先缓冲完整体。Task3：前端缺模块RED→23项GREEN，严格构建通过；真实报告转换缺脚本RED→3项GREEN，三个登记数据已生成。完整后端最终回归及部署验收进行中。
