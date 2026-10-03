@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-03T12:10:38.8003379+08:00",
+  "checkedAt": "2026-10-03T12:19:13.4636497+08:00",
   "scope": "SDD-005B_CANDIDATE_RUNTIME",
   "validationOnly": true,
   "published": false,
@@ -9,10 +9,11 @@
     "torch": "2.14.0+cpu"
   },
   "tests": {
-    "passed": 43,
+    "passed": 44,
     "command": "docker compose --env-file .env -f deploy/compose.yaml exec -T algorithm python -m pytest -q -p no:cacheprovider",
     "externalDeprecationWarnings": 1,
-    "failures": 0
+    "failures": 0,
+    "initialPassedBeforeReview": 43
   },
   "artifacts": [
     {
@@ -326,14 +327,31 @@
     "runs": 9,
     "checks": [
       {
-        "manifestHash": "45b43ebd1cf9131eb793e62cb73fe076000457fbc5b121f8ec94ca949be59c7e",
+        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
+        "seed": 42,
+        "validationOnly": true,
         "points": 5,
+        "elapsedMillis": 1659,
+        "targets": [
+          "2026-10-08",
+          "2026-10-09",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ],
+        "manifestHash": "45b43ebd1cf9131eb793e62cb73fe076000457fbc5b121f8ec94ca949be59c7e",
         "clippedFraction": 0.0,
         "inputVersionId": "6f58ff7a-5fce-41b7-a870-65f4d2b6e507",
-        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762",
-        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
+        "instrumentId": "SH600030",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1245,
+        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762"
+      },
+      {
+        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
+        "seed": 43,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1425,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -341,19 +359,19 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SH600030",
-        "seed": 42
-      },
-      {
         "manifestHash": "6894c7d52ba9a3968ef1f85cd0923b3d249a376281f79d752a0fe460d09f97d6",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "6f58ff7a-5fce-41b7-a870-65f4d2b6e507",
-        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d",
-        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
+        "instrumentId": "SH600030",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1164,
+        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d"
+      },
+      {
+        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
+        "seed": 44,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1352,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -361,39 +379,39 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SH600030",
-        "seed": 43
-      },
-      {
         "manifestHash": "4cfb7609234a247d341c5f868bff65b2f7a45509bedd60ad74e7a3bffc458b8c",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "6f58ff7a-5fce-41b7-a870-65f4d2b6e507",
-        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590",
-        "inputHash": "7815c6a23351371d96afbcc27c60db3cc316c075654601a059642342589a9cff",
-        "repeatExactlyEqual": true,
-        "elapsedMillis": 1199,
-        "targets": [
-          "2026-10-08",
-          "2026-10-09",
-          "2026-10-12",
-          "2026-10-13",
-          "2026-10-14"
-        ],
-        "validationOnly": true,
         "instrumentId": "SH600030",
-        "seed": 44
+        "repeatExactlyEqual": true,
+        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590"
       },
       {
+        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "seed": 42,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1367,
+        "targets": [
+          "2026-10-08",
+          "2026-10-09",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ],
         "manifestHash": "45b43ebd1cf9131eb793e62cb73fe076000457fbc5b121f8ec94ca949be59c7e",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "2559db33-790b-4e55-99ba-3fac33f18609",
-        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762",
-        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "instrumentId": "SH600276",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1162,
+        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762"
+      },
+      {
+        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "seed": 43,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1355,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -401,19 +419,19 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SH600276",
-        "seed": 42
-      },
-      {
         "manifestHash": "6894c7d52ba9a3968ef1f85cd0923b3d249a376281f79d752a0fe460d09f97d6",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "2559db33-790b-4e55-99ba-3fac33f18609",
-        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d",
-        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "instrumentId": "SH600276",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1198,
+        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d"
+      },
+      {
+        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "seed": 44,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1304,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -421,19 +439,19 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SH600276",
-        "seed": 43
-      },
-      {
         "manifestHash": "4cfb7609234a247d341c5f868bff65b2f7a45509bedd60ad74e7a3bffc458b8c",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "2559db33-790b-4e55-99ba-3fac33f18609",
-        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590",
-        "inputHash": "6217cf80d7cfe8a4191184adc2bbc8ad4f4e895be1e4815c805ff202295c0ff2",
+        "instrumentId": "SH600276",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1187,
+        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590"
+      },
+      {
+        "inputHash": "9001d7cc5f3123fa54f84ae9e38b3d84eed879af513d504069bc9f9c4cf59fb8",
+        "seed": 42,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1470,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -441,19 +459,19 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SH600276",
-        "seed": 44
-      },
-      {
         "manifestHash": "45b43ebd1cf9131eb793e62cb73fe076000457fbc5b121f8ec94ca949be59c7e",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "631a59a0-c9dd-44e3-ae29-a2d8e22930b7",
-        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762",
-        "inputHash": "9001d7cc5f3123fa54f84ae9e38b3d84eed879af513d504069bc9f9c4cf59fb8",
+        "instrumentId": "SZ000002",
         "repeatExactlyEqual": true,
-        "elapsedMillis": 1178,
+        "artifactId": "transformer-s3-2023-seed42-c698f02e6875e762"
+      },
+      {
+        "inputHash": "9001d7cc5f3123fa54f84ae9e38b3d84eed879af513d504069bc9f9c4cf59fb8",
+        "seed": 43,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1319,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -461,39 +479,19 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
-        "instrumentId": "SZ000002",
-        "seed": 42
-      },
-      {
         "manifestHash": "6894c7d52ba9a3968ef1f85cd0923b3d249a376281f79d752a0fe460d09f97d6",
-        "points": 5,
         "clippedFraction": 0.0,
         "inputVersionId": "631a59a0-c9dd-44e3-ae29-a2d8e22930b7",
-        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d",
-        "inputHash": "9001d7cc5f3123fa54f84ae9e38b3d84eed879af513d504069bc9f9c4cf59fb8",
-        "repeatExactlyEqual": true,
-        "elapsedMillis": 1169,
-        "targets": [
-          "2026-10-08",
-          "2026-10-09",
-          "2026-10-12",
-          "2026-10-13",
-          "2026-10-14"
-        ],
-        "validationOnly": true,
         "instrumentId": "SZ000002",
-        "seed": 43
+        "repeatExactlyEqual": true,
+        "artifactId": "transformer-s3-2023-seed43-9a96167ecb00234d"
       },
       {
-        "manifestHash": "4cfb7609234a247d341c5f868bff65b2f7a45509bedd60ad74e7a3bffc458b8c",
-        "points": 5,
-        "clippedFraction": 0.0,
-        "inputVersionId": "631a59a0-c9dd-44e3-ae29-a2d8e22930b7",
-        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590",
         "inputHash": "9001d7cc5f3123fa54f84ae9e38b3d84eed879af513d504069bc9f9c4cf59fb8",
-        "repeatExactlyEqual": true,
-        "elapsedMillis": 1131,
+        "seed": 44,
+        "validationOnly": true,
+        "points": 5,
+        "elapsedMillis": 1347,
         "targets": [
           "2026-10-08",
           "2026-10-09",
@@ -501,9 +499,12 @@
           "2026-10-13",
           "2026-10-14"
         ],
-        "validationOnly": true,
+        "manifestHash": "4cfb7609234a247d341c5f868bff65b2f7a45509bedd60ad74e7a3bffc458b8c",
+        "clippedFraction": 0.0,
+        "inputVersionId": "631a59a0-c9dd-44e3-ae29-a2d8e22930b7",
         "instrumentId": "SZ000002",
-        "seed": 44
+        "repeatExactlyEqual": true,
+        "artifactId": "transformer-s3-2023-seed44-809fa0c150e41590"
       }
     ],
     "maxClippedFraction": 0.0
@@ -521,7 +522,10 @@
       "candidateValidation": "CONFIGURED"
     },
     "formalInferStatus": 503,
-    "badManifestState": "MODEL_MANIFEST_HASH_MISMATCH"
+    "badManifestState": "MODEL_MANIFEST_HASH_MISMATCH",
+    "deepJsonStatus": 422,
+    "deepJsonDetail": "MODEL_REQUEST_INVALID",
+    "deepJsonHealth": "UP"
   },
   "limits": [
     "Migration equivalence is not prediction accuracy.",
@@ -529,5 +533,18 @@
     "No Java/frontend changes or new broad Java/frontend test claims.",
     "Original research source/checkpoints retained.",
     "No Git remote or remote CI execution."
-  ]
+  ],
+  "finalReview": {
+    "fixCommit": "52fbfa9",
+    "importantFixed": 1,
+    "scope": "f868780..c24234e",
+    "green": "422 MODEL_REQUEST_INVALID before worker; health UP",
+    "finalSuitePassed": 44,
+    "red": "RecursionError from json.loads",
+    "critical": 0,
+    "minor": 0,
+    "reReviewPerformed": false,
+    "important": 1,
+    "regression": "test_deeply_nested_json_is_controlled_before_worker"
+  }
 }
