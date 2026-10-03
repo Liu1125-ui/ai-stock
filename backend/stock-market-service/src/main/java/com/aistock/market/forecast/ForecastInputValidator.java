@@ -19,7 +19,7 @@ final class ForecastInputValidator {
   for(var p:c.bars()){
    if(p==null || p.raw()==null || p.raw().date()==null || p.raw().date().isBefore(LocalDate.of(1990,1,1))
     || p.raw().date().isAfter(today) || previous!=null && !p.raw().date().isAfter(previous)
-    || !decimal(p.backwardClose(),20,6) || p.raw().sourceAdjustmentRatio()!=null)throw error("FORECAST_INPUT_INVALID");
+    || !decimal(p.backwardClose(),28,12) || p.raw().sourceAdjustmentRatio()!=null)throw error("FORECAST_INPUT_INVALID");
    previous=p.raw().date();
   }
   if(c.calendar().isEmpty() || c.calendar().size()>1600)throw error("FORECAST_CALENDAR_INVALID");

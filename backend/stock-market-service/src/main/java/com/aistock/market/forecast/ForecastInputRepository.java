@@ -31,6 +31,10 @@ final class ForecastInputRepository {
    return new ForecastInputService.Publication(saved,contentHash,false);
   });
  }
+ Map<String,Object> rawHead(String instrument){
+  var rows=jdbc.queryForList("SELECT v.* FROM market_data_version v JOIN instrument_data_head h ON h.version_id=v.version_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW'",instrument);
+  if(rows.isEmpty())throw missing();var raw=rows.get(0);compatible(raw,instrument);return raw;
+ }
  Map<String,Object> raw(String id,boolean lock){
   var rows=jdbc.queryForList("SELECT * FROM market_data_version WHERE version_id=?"+(lock?" FOR SHARE":""),id);
   if(rows.isEmpty())throw missing();return rows.get(0);

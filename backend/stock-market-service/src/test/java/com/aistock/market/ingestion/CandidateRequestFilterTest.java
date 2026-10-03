@@ -31,7 +31,7 @@ class CandidateRequestFilterTest {
         assertEquals(401,r.getStatus());assertFalse(r.getContentAsString().contains("service-private"));
     }
     @Test void forecastEndpointsAuthenticateBeforeReadingBody()throws Exception {
-        for(var path:new String[]{"/internal/v1/market/forecast-inputs","/internal/v1/market/forecast-window"}) {
+        for(var path:new String[]{"/internal/v1/market/forecast-inputs","/internal/v1/market/forecast-window","/internal/v1/market/forecast-raw-window"}) {
             var f=new CandidateRequestFilter("service-private",64);
             var q=new MockHttpServletRequest(path.endsWith("inputs")?"POST":"GET",path);
             q.setContent("{".getBytes());var r=new MockHttpServletResponse();

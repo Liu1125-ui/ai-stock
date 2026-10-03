@@ -20,7 +20,7 @@ bars 为按日期排序的一一配对记录：`{raw:RawBar, backwardClose:十�
 
 `POST /internal/v1/market/forecast-inputs` 受内部身份保护，接收上述候选。服务端核对原始 AVAILABLE 版本属于同一证券/Baostock/RAW，候选恰好匹配最后 60 行，日期及全部原始数值一致；禁止未来实际日线，禁止缺失/停牌/非正值/异常VWAP窗口。
 
-采用独立表：forecast_input_version、forecast_input_adjustment、forecast_input_calendar、forecast_input_operation。它们均属于行情库，仅在该库建立 FK。原始版本与 head 不改写。快照包含定义、内容哈希、日历哈希、来源响应哈希与捕获时间。比率由 Java 用 backwardClose/rawClose 得出，正值 DECIMAL(24,12)，HALF_UP 舍入；原始价保留 RAW，用于六列转换。来源后复权收盘价精度核对 DECIMAL(20,6)。保存与操作回执在同一本地事务完成；同操作不同内容冲突，同内容重用快照；失败不影响旧快照/head。
+采用独立表：forecast_input_version、forecast_input_adjustment、forecast_input_calendar、forecast_input_operation。它们均属于行情库，仅在该库建立 FK。原始版本与 head 不改写。快照包含定义、内容哈希、日历哈希、来源响应哈希与捕获时间。比率由 Java 用 backwardClose/rawClose 得出，正值 DECIMAL(24,12)，HALF_UP 舍入；原始价保留 RAW，用于六列转换。来源后复权收盘价精度核对 DECIMAL(28,12)。保存与操作回执在同一本地事务完成；同操作不同内容冲突，同内容重用快照；失败不影响旧快照/head。
 
 完整日历必须覆盖60行输入全部日期，历史开市日期与这60行逐一相同；起点之后至少五个开市日。未来日历是预告安排，可至捕获日之后，但不代表存在未来价格。日历与转换均随 inputVersionId 冻结，calendarHash 是该日历清单版本标识；不把原始行情的历史日历字段扩展为未来行情。
 
@@ -31,3 +31,6 @@ bars 为按日期排序的一一配对记录：`{raw:RawBar, backwardClose:十�
 ## 验收
 
 真实三股来源配对和未来日历入库；60行/五点日期正确；因子缺失/错日期/RAW数值差异/未来价格/缺日历/停牌窗口拒绝；并发同内容去重、同操作冲突、原始head切换仍可读固定旧快照；内部未认证/畸形/超大请求受控拒绝；既有全部回归通过。只保存候选与输入，不声称正式模型已发布、未来准确性已评价或公司行为点时语义全部通过。
+
+## 实施补充（2026-10-03）
+内部准备端增加GET /internal/v1/market/forecast-raw-window?instrumentId=，认证后读取当前Baostock RAW版本末60行与版本/哈希，返回不含技术指标的原始数字字符串。既有/api日线仍须Cookie登录。

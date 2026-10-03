@@ -32,6 +32,23 @@ class ForecastInputMysqlTest {
  }
  private ForecastInputService service(MarketDatabaseFixture f){return new ForecastInputService(new MarketVersionRepository(f.jdbc()),NOW,20);}
  private void code(String expected,Runnable action){assertEquals(expected,assertThrows(BusinessException.class,action::run).code());}
+ @Test void sourcePreparationReadsCurrentRawHeadWithExactlySixtyFrozenRows(){
+  var f=new MarketDatabaseFixture();var first=raw(f,"raw-1","10",0L);var s=service(f);
+  var w=s.rawWindow("SH600030");assertEquals(first,w.versionId());assertEquals(60,w.bars().size());
+  assertEquals("10",w.bars().get(59).close());assertNull(w.bars().get(0).sourceAdjustmentRatio());
+  code("RESOURCE_NOT_FOUND",()->s.rawWindow("SZ000002"));
+  var second=raw(f,"raw-2","11",1L);assertEquals(second,s.rawWindow("SH600030").versionId());
+  assertEquals(first,w.versionId());assertEquals("10",w.bars().get(59).close());
+  f.jdbc().update("update market_data_version set status='UNAVAILABLE' where version_id=?",second);
+  code("MARKET_VERSION_UNAVAILABLE",()->s.rawWindow("SH600030"));
+ }
+ @Test void sourceAdjustedPrecisionIsPreservedInsteadOfRejectedOrRounded(){
+  var f=new MarketDatabaseFixture();var v=raw(f,"raw-precision","10",0L);var s=service(f);var c=candidate("input-precision",v);
+  var exact=new BigDecimal("129.1391766600");var pairs=c.bars().stream().map(b->new ForecastCandidate.PairedBar(b.raw(),exact)).toList();
+  var p=s.publish(new ForecastCandidate(c.operationId(),c.instrumentId(),v,c.provider(),c.definition(),c.fetchedAt(),c.sourcePayloadHash(),pairs,c.calendar()));
+  assertEquals(0,exact.compareTo(f.jdbc().queryForObject("select backward_close from forecast_input_adjustment limit 1",BigDecimal.class)));
+  assertEquals("12.913917666",s.window("SH600030",p.inputVersionId(),60,5).bars().get(0).sourceAdjustmentRatio());
+ }
  @Test void publishesFrozenSixtyBarsAndFiveTradingDaysWithoutChangingRawHead(){
   var f=new MarketDatabaseFixture();var v=raw(f,"raw-1","10",0L);var s=service(f);var p=s.publish(candidate("input-1",v));
   var w=s.window("SH600030",p.inputVersionId(),60,5);

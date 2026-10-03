@@ -5,6 +5,8 @@ import org.springframework.web.bind.annotation.*;
 public class ForecastInputController {
  private final ForecastInputService service;
  public ForecastInputController(ForecastInputService service){this.service=service;}
+ @GetMapping("/internal/v1/market/forecast-raw-window")
+ public ApiResponse<ForecastInputService.RawWindow> rawWindow(@RequestParam String instrumentId,@RequestHeader(value="X-Trace-Id",required=false)String trace){return ApiResponse.success(service.rawWindow(instrumentId),TraceIds.normalize(trace));}
  @PostMapping("/internal/v1/market/forecast-inputs")
  public ApiResponse<ForecastInputService.Publication> publish(@RequestBody ForecastCandidate candidate,@RequestHeader(value="X-Trace-Id",required=false)String trace){return ApiResponse.success(service.publish(candidate),TraceIds.normalize(trace));}
  @GetMapping("/internal/v1/market/forecast-window")

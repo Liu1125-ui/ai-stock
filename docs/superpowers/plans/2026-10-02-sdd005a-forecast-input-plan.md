@@ -72,3 +72,6 @@ assertEquals(5,w.targetDates().size());
 Task 1 complete：7项新增测试RED（路由/模块未实现）→完整Python25项GREEN；提交见本批feat采集记录。首次试用错误镜像名称未运行测试，已修正为本地aistock/algorithm:sdd001后取得真实RED。外部Starlette/AnyIO弃用提示1条保留，非失败。
 Task 2 complete：新增快照服务缺失的编译RED已观察；恢复Docker与隔离测试库后核心11项GREEN，全后端152项GREEN（0失败/错误/跳过，2026-10-03 11:10）。原始行情约束未放宽，快照与日历仅在MS-02事务保存。
 Task 1补充：慢采集阻塞健康路由的测试RED→线程池执行GREEN，全Python26项通过（c16bab7）。
+Task 3 Ruling：实测发现既有日线是用户Cookie接口，计划误认为有内部读取；新增受服务凭据保护的forecast-raw-window读取当前head最后60行，不绕过用户认证，也避免默认三个月不足60行。代价为新增一项内部API与回归测试。PowerShell Data关键字解析RED已修为ReadApiData，语法GREEN。
+Task 3 Ruling：真实源后复权close最多含10位小数，V5的20,6不适配；扩至28,12，新增V6保留已执行V5校验和，不舍弃来源精度。精度测试确认FORECAST_INPUT_INVALID RED。代价为一项兼容字段扩展迁移。
+Task 3 实测：三股真实发布各60行，源日历125天；默认查询FRESH；两轮同前缀重放返回相同inputVersionId和replayed=true；RAW版本/revision2/各424行均未变。精度与内部读取13项定向通过；Python26项通过。全后端最终回归执行中，完成后记录统计；之后一次独立审查。

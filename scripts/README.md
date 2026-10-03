@@ -21,3 +21,5 @@ check-market-source.ps1：有界调用Python在线Baostock采集，报告状态�
 refresh-market.ps1：本机服务身份读取忽略.env，通过MS-04内部接口提交/查询行情任务、查看尝试、重试失败任务或取消等待任务；不直写行情或调度库，不输出凭证。参数Action为Submit/List/Get/Retry/Cancel，默认三只已发布股票，可指定InstrumentIds与TargetDate。同一KeyPrefix重复提交复用既有任务。
 
 SDD-004数据库测试新增stock_scheduler_test；check-auth-task1.ps1以auth-integration,cli-build运行全部后端真实MySQL测试。自动更新需在核验来源后显式设置MARKET_WORKER_ENABLED、MARKET_PLAN_ENABLED；MARKET_PLAN_INSTRUMENTS决定股票列表，本机已开启三股计划，提交的示例默认关闭。
+
+prepare-forecast-input.ps1：以忽略.env中的内部服务凭据读取forecast-raw-window当前RAW版本末60行，采集同来源未复权/后复权配对及未来日历，经MS-02校验发布独立快照并复读核验。输出至忽略runtime/sdd005a/live/<KeyPrefix>，不打印凭据、不改RAW head。首次执行可指定-KeyPrefix；再次带同前缀及-ReuseSaved重放已保存候选，验证幂等，避免重复外部查询。默认三股与40自然日日历，仅作为预测输入准备；不发布模型或生成预测。
