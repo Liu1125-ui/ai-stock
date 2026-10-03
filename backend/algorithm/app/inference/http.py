@@ -18,7 +18,7 @@ async def validate_candidate(request:Request,x_service_token:str|None=Header(def
     try:
         body=json.loads(content)
         if not isinstance(body,dict) or set(body)!={'artifactId','manifestHash','window'} or not isinstance(body['artifactId'],str) or not re.fullmatch(r'transformer-s3-2023-seed(42|43|44)(?:-[a-f0-9]{16})?',body['artifactId']) or not isinstance(body['manifestHash'],str) or not re.fullmatch('[a-f0-9]{64}',body['manifestHash']) or not isinstance(body['window'],dict):raise ValueError('invalid request')
-    except (ValueError,TypeError,KeyError):raise HTTPException(status_code=422,detail='MODEL_REQUEST_INVALID') from None
+    except (ValueError,TypeError,KeyError,RecursionError):raise HTTPException(status_code=422,detail='MODEL_REQUEST_INVALID') from None
     return await run_in_threadpool(run_worker,body)
 
 def run_worker(body):

@@ -57,3 +57,17 @@ def test_candidate_validation_does_not_publish_model(monkeypatch):
     assert client.get('/health').json()['candidateValidation']=='CONFIGURED'
     r=client.post('/internal/v1/infer',headers=HEADERS)
     assert r.status_code==503 and r.json()['detail']=='PUBLISHED_MODEL_NOT_CONFIGURED'
+
+
+def test_deeply_nested_json_is_controlled_before_worker(monkeypatch):
+    from app.inference import http
+    monkeypatch.setenv('SERVICE_TOKEN','private-test')
+    def forbidden_worker(body):
+        raise AssertionError('Rejected JSON must not start a worker')
+    monkeypatch.setattr(http,'run_worker',forbidden_worker)
+    body='{"artifactId":"transformer-s3-2023-seed42","manifestHash":"'+('a'*64)+'","window":{"extra":'+('['*10000)+'0'+(']'*10000)+'}}'
+    assert len(body.encode())<1048576
+    client=TestClient(app)
+    response=client.post('/internal/v1/model-artifacts/validate',content=body,headers=HEADERS)
+    assert response.status_code==422 and response.json()=={'detail':'MODEL_REQUEST_INVALID'}
+    assert client.get('/health').status_code==200
