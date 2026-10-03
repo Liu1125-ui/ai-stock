@@ -31,3 +31,6 @@ verify-transformer-artifacts.py：从既有真实历史CSV与行情缓存准备4
 check-model-artifacts.ps1：通过MS-02取得当前三股FRESH固定窗口，再调用内部候选验收接口，三份权重各输出五点并重复核对；验证清单/检查点/输入/日历回显与五日期，脱敏证据写入忽略runtime/sdd005b/http。仅本机读取服务凭据，不发布模型、不直写库。
 
 模型测试扩展：start-auth-test-db.ps1在同一隔离测试容器增加stock_prediction_test，check-auth-task1.ps1仅注入该库的限定URL/密码并在finally恢复环境，包含MS-03模型登记/事务回归。未接现用stock_prediction。
+
+prepare-model-registrations.py：只读三个原S3_one_year研究报告与sealed catalog，核验seed/epoch/训练截止/实验策略一致，提取2024验证与2025/2026回顾指标为有界十进制字符串并保存原文件SHA256；输出忽略runtime/sdd005c/candidates，不训练或选择新模型。test_prepare_model_registrations.py采用虚构数值仅验证转换/防错，不是实验结果。
+register-model-candidates.ps1：通过本机MS-03受认证内部接口导入三份PENDING；逐字段核对评价并重放同一UUID和registrationHash，重启后对照本机摘要，不直写库、不发布、不创建管理员、不打印凭据。首次运行先执行prepare脚本；已被人工审核发布后不继续用本批PENDING专用验收脚本。
