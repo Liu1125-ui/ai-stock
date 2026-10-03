@@ -25,3 +25,7 @@ SDD-004数据库测试新增stock_scheduler_test；check-auth-task1.ps1以auth-i
 prepare-forecast-input.ps1：以忽略.env中的内部服务凭据读取forecast-raw-window当前RAW版本末60行，采集同来源未复权/后复权配对及未来日历，经MS-02校验发布独立快照并复读核验。输出至忽略runtime/sdd005a/live/<KeyPrefix>，不打印凭据、不改RAW head。首次执行可指定-KeyPrefix；再次带同前缀及-ReuseSaved重放已保存候选，验证幂等，避免重复外部查询。默认三股与40自然日日历，仅作为预测输入准备；不发布模型或生成预测。
 
 package-transformer-artifacts.py：仅封装已核验三份本机权重，对照原核验SHA256，安全重载并生成包含配置/缩放/运行实现哈希的不可变候选包；不覆盖旧包、不自动发布。使用既有模型Python运行，输出忽略runtime/model-artifacts供只读挂载。
+
+verify-transformer-artifacts.py：从既有真实历史CSV与行情缓存准备45个回放窗口，加9个MS-02固定输入；在无网络容器对照原225点，核验五日、重复一致与误差容差。历史QA UUID是派生标识，不能冒充正式业务版本；不评估未来准确率。--prepare使用既有研究Python，--verify使用容器/app同构实现。
+
+check-model-artifacts.ps1：通过MS-02取得当前三股FRESH固定窗口，再调用内部候选验收接口，三份权重各输出五点并重复核对；验证清单/检查点/输入/日历回显与五日期，脱敏证据写入忽略runtime/sdd005b/http。仅本机读取服务凭据，不发布模型、不直写库。
