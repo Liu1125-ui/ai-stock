@@ -23,3 +23,5 @@ refresh-market.ps1：本机服务身份读取忽略.env，通过MS-04内部接�
 SDD-004数据库测试新增stock_scheduler_test；check-auth-task1.ps1以auth-integration,cli-build运行全部后端真实MySQL测试。自动更新需在核验来源后显式设置MARKET_WORKER_ENABLED、MARKET_PLAN_ENABLED；MARKET_PLAN_INSTRUMENTS决定股票列表，本机已开启三股计划，提交的示例默认关闭。
 
 prepare-forecast-input.ps1：以忽略.env中的内部服务凭据读取forecast-raw-window当前RAW版本末60行，采集同来源未复权/后复权配对及未来日历，经MS-02校验发布独立快照并复读核验。输出至忽略runtime/sdd005a/live/<KeyPrefix>，不打印凭据、不改RAW head。首次执行可指定-KeyPrefix；再次带同前缀及-ReuseSaved重放已保存候选，验证幂等，避免重复外部查询。默认三股与40自然日日历，仅作为预测输入准备；不发布模型或生成预测。
+
+package-transformer-artifacts.py：仅封装已核验三份本机权重，对照原核验SHA256，安全重载并生成包含配置/缩放/运行实现哈希的不可变候选包；不覆盖旧包、不自动发布。使用既有模型Python运行，输出忽略runtime/model-artifacts供只读挂载。
