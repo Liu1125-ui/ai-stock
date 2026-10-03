@@ -30,14 +30,14 @@
 **Consumes:** 已核验 Baostock query_history_k_data_plus/query_trade_dates。
 **Produces:** ForecastSource.collect(request) 返回 `{state,candidate,errorCode}`；`AISTOCK_FORECAST:`唯一工作器标记。
 
-- [ ] 先测试新HTTP路由未认证畸形请求401、SDK配对价与单位、部分/错配来源拒绝、未来日历连续、超时与单槽失败。
+- [x] 先测试新HTTP路由未认证畸形请求401、SDK配对价与单位、部分/错配来源拒绝、未来日历连续、超时与单槽失败。
 ```python
 r=TestClient(app).post('/internal/v1/market/forecast-collect',content='{')
 assert r.status_code == 401
 ```
-- [ ] Docker内pytest观察RED，记录runtime/sdd005a。
-- [ ] 实现只读候选/认证/限额/进程边界，保留旧采集路由。
-- [ ] 全Python测试GREEN；小步提交此功能。
+- [x] Docker内pytest观察RED，记录runtime/sdd005a。
+- [x] 实现只读候选/认证/限额/进程边界，保留旧采集路由。
+- [x] 全Python测试GREEN；小步提交此功能。
 
 ## Task 2：不可变快照与查询
 
@@ -45,15 +45,15 @@ assert r.status_code == 401
 **Consumes:** Task1候选，已有MarketVersionRepository及RawBar/TradingDay。
 **Produces:** publish(candidate) 返回Publication(inputVersionId,inputHash,replayed)；window(instrumentId,inputVersionId,window,horizon) 返回Window，内部路由遵循规格。
 
-- [ ] 编写真实MySQL测试发布60行/五目标日、拒绝错配/未来价/缺日历/缺因子、重放与并发去重、head更新不改固定快照、默认STALE拒绝；增加新路由过滤测试。
+- [x] 编写真实MySQL测试发布60行/五目标日、拒绝错配/未来价/缺日历/缺因子、重放与并发去重、head更新不改固定快照、默认STALE拒绝；增加新路由过滤测试。
 ```java
 var w=service.window("SH600030",publication.inputVersionId(),60,5);
 assertEquals(60,w.bars().size());
 assertEquals(5,w.targetDates().size());
 ```
-- [ ] RED应因新增服务不存在而失败编译、过滤测试因路由未覆盖失败；不是因数据库误配置。
-- [ ] 实现迁移、验证、事务存储与新鲜度；更新测试清理顺序仅针对隔离库。
-- [ ] 定向及全后端GREEN；小步提交。
+- [x] RED应因新增服务不存在而失败编译、过滤测试因路由未覆盖失败；不是因数据库误配置。
+- [x] 实现迁移、验证、事务存储与新鲜度；更新测试清理顺序仅针对隔离库。
+- [x] 定向及全后端GREEN；小步提交。
 
 ## Task 3：真实联调、审查与文档
 
@@ -61,10 +61,10 @@ assertEquals(5,w.targetDates().size());
 **Consumes:** 实际MS-02当前版本日线内部读取/固定版本ID，Task1候选，Task2发布与查询。
 **Produces:** 三股真实快照/五交易日查询证据；不生成模型预测。
 
-- [ ] 脚本只在本机安全读取忽略的SERVICE_TOKEN，禁止打印；选固定RAW head的60行边界，调用源候选、发布、查询，保存不含凭据证据。
-- [ ] 编译/打包，仅重建MS-02及algorithm；三股逐项验证五交易日，重复请求复用，RAW head不变。
-- [ ] 运行全后端与Python回归；读证据、做一次独立审查，重要问题TDD修复。
-- [ ] 文档明确输入已接通/模型尚未发布，记录统计与局限；小步提交，保留现有分支/无remote状态。
+- [x] 脚本只在本机安全读取忽略的SERVICE_TOKEN，禁止打印；选固定RAW head的60行边界，调用源候选、发布、查询，保存不含凭据证据。
+- [x] 编译/打包，仅重建MS-02及algorithm；三股逐项验证五交易日，重复请求复用，RAW head不变。
+- [x] 运行全后端与Python回归；读证据、做一次独立审查，重要问题TDD修复。
+- [x] 文档明确输入已接通/模型尚未发布，记录统计与局限；小步提交，保留现有分支/无remote状态。
 
 ## 执行记录
 
@@ -75,3 +75,6 @@ Task 1补充：慢采集阻塞健康路由的测试RED→线程池执行GREEN，
 Task 3 Ruling：实测发现既有日线是用户Cookie接口，计划误认为有内部读取；新增受服务凭据保护的forecast-raw-window读取当前head最后60行，不绕过用户认证，也避免默认三个月不足60行。代价为新增一项内部API与回归测试。PowerShell Data关键字解析RED已修为ReadApiData，语法GREEN。
 Task 3 Ruling：真实源后复权close最多含10位小数，V5的20,6不适配；扩至28,12，新增V6保留已执行V5校验和，不舍弃来源精度。精度测试确认FORECAST_INPUT_INVALID RED。代价为一项兼容字段扩展迁移。
 Task 3 实测：三股真实发布各60行，源日历125天；默认查询FRESH；两轮同前缀重放返回相同inputVersionId和replayed=true；RAW版本/revision2/各424行均未变。精度与内部读取13项定向通过；Python26项通过。全后端最终回归执行中，完成后记录统计；之后一次独立审查。
+Task 3 回归完成：2026-10-03全后端154/154，Python26/26（外部弃用提示1条）；实际内部身份缺失401，正式infer503未发布。真实证据与验收文档已保存；一次独立审查正在执行。
+Final review：Critical路径变体鉴权绕过和Important哈希前指数展开按实际影响接受，一轮修复，相关测试RED→GREEN，定向7项通过。Final minor (deferred)：SDK退出错误诊断未实现，子进程退出降低影响，已登记审查文档。Final Ruling：模型/未来准确性、因子全量点时语义、源长期可用性均未核验；本批只交付输入，代价为后续仍需业务实现及扩展实验，不作这些完成声明。完整回归与部署复核执行中。
+Task 3 complete：真实三股快照/重复执行/RAW保留均通过；一次独立审查重要项完成一轮TDD修复，全后端157/157、Python26/26，实际鉴权/体积/指数与三股重放再次通过。Final fixed：路径变体鉴权与哈希前指数展开均RED→GREEN，suite157/157。Ruling：按用户固定目录与自主推进授权保留当前分支，正常checkout无工作树清理、无remote不push、不合并；代价为将来需要另行整合版本。运行证据保留用户项目runtime与提交文档，不清除其他计划数据。
