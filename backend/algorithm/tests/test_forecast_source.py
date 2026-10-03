@@ -78,3 +78,23 @@ def test_source_timeout_and_busy_are_not_success(monkeypatch):
     assert main._COLLECT_SLOT.acquire(blocking=False)
     try:assert client.post('/internal/v1/market/forecast-collect',json=REQUEST,headers=h).json()['state']=='SOURCE_BUSY'
     finally:main._COLLECT_SLOT.release()
+
+def test_slow_source_does_not_block_health_on_same_event_loop(monkeypatch):
+    import asyncio
+    import httpx
+    import time
+    monkeypatch.setenv('SERVICE_TOKEN','private-test')
+    def slow(*args,**kwargs):
+        time.sleep(1)
+        return subprocess.CompletedProcess('worker',0,'AISTOCK_FORECAST:{"state":"SOURCE_INVALID","candidate":null,"errorCode":"SOURCE_INVALID"}\n','')
+    monkeypatch.setattr(subprocess,'run',slow)
+    async def exercise():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+            started=time.monotonic()
+            task=asyncio.create_task(client.post('/internal/v1/market/forecast-collect',json=REQUEST,headers={'X-Service-Token':'private-test'}))
+            await asyncio.sleep(.02)
+            healthy=await client.get('/health')
+            elapsed=time.monotonic()-started
+            await task
+            assert healthy.status_code==200 and elapsed<.5
+    asyncio.run(exercise())

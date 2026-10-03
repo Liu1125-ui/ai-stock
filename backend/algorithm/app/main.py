@@ -74,6 +74,16 @@ async def collect_forecast(request: Request, x_service_token: str | None = Heade
         body=json.loads(content);validate_request(body)
     except (ValueError,TypeError,KeyError,AttributeError):
         raise HTTPException(status_code=422,detail='FORECAST_REQUEST_INVALID') from None
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_run_forecast_worker,body)
+
+
+def _run_forecast_worker(body):
+    import json
+    import subprocess
+    import sys
+    from app.forecast.provider import ForecastSource
+    # The worker thread owns the slot until the child exits, including client cancellation.
     if not _COLLECT_SLOT.acquire(blocking=False):return ForecastSource.error('SOURCE_BUSY')
     try:
         output=subprocess.run([sys.executable,'-m','app.forecast.worker'],input=json.dumps(body),
@@ -83,6 +93,8 @@ async def collect_forecast(request: Request, x_service_token: str | None = Heade
         result=json.loads(lines[0])
         if not isinstance(result,dict) or result.get('state') not in ('AVAILABLE','SOURCE_BUSY','SOURCE_TIMEOUT','SOURCE_UNAVAILABLE','SOURCE_INVALID'):
             raise ValueError('Invalid worker result')
+        if result['state']=='AVAILABLE' and not isinstance(result.get('candidate'),dict):raise ValueError('Missing candidate')
+        if result['state']!='AVAILABLE' and result.get('candidate') is not None:raise ValueError('Failed result contains candidate')
         return result
     except subprocess.TimeoutExpired:return ForecastSource.error('SOURCE_TIMEOUT')
     except (ValueError,OSError):return ForecastSource.error('SOURCE_INVALID')
