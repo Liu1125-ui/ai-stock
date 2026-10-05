@@ -2,7 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest'
 import {createPinia,setActivePinia} from 'pinia'
 import {useAuthStore} from './auth'
 import * as api from '../api/auth'
-vi.mock('../api/auth',()=>({me:vi.fn(),login:vi.fn(),logout:vi.fn()}))
+vi.mock('../api/auth',()=>({me:vi.fn(),login:vi.fn(),logout:vi.fn(),invalidateAuthenticatedRequests:vi.fn()}))
 beforeEach(()=>{setActivePinia(createPinia());vi.resetAllMocks()})
 it('uses server identity and clears profile after logout',async()=>{
  vi.mocked(api.me).mockResolvedValue({userId:'one',email:'member@example.com',nickname:'测试',role:'USER',status:'ENABLED',emailVerified:true,experimentAllowed:false,revision:0})

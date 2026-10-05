@@ -38,3 +38,14 @@ it('signals expired protected identity but does not redirect for login failure',
   expect(onExpired).toHaveBeenCalledTimes(1)
  }finally{window.removeEventListener('aistock:auth-required',onExpired)}
 })
+it('does not replay a delayed denial under a newly logged in account',async()=>{
+ const {request,refreshCsrf}=await import('./auth');let release!:(r:Response)=>void;let attempts=0
+ const fetcher=vi.fn().mockImplementation((url:string)=>{if(url==='/api/v1/auth/csrf')return Promise.resolve(response({token:'fixture-csrf'}));if(url==='/api/v1/predictions'){attempts++;return attempts===1?new Promise<Response>(resolve=>{release=resolve}):Promise.resolve(response({predictionId:'wrong-account'}))}return Promise.resolve(response(null))})
+ vi.stubGlobal('fetch',fetcher);await refreshCsrf();const old=request('/predictions','POST',{operationId:'original-request'}).then(()=>({code:'unexpected-success'}),error=>error)
+ await logout();await login('second@example.com','fixture-password');release(new Response(JSON.stringify({code:'ACCESS_DENIED',message:'拒绝',data:null}),{status:403}));expect((await old).code).toBe('AUTH_CONTEXT_CHANGED');expect(attempts).toBe(1)
+})
+it('does not submit an old write after account changes while waiting for csrf',async()=>{
+ const {createPinia,setActivePinia}=await import('pinia');const {useAuthStore}=await import('../stores/auth');const {request}=await import('./auth');setActivePinia(createPinia());const store=useAuthStore();store.profile={userId:'first',role:'USER'} as never;let release!:(r:Response)=>void;let writes=0
+ vi.stubGlobal('fetch',vi.fn().mockImplementation((url:string)=>url==='/api/v1/auth/csrf'?new Promise<Response>(resolve=>{release=resolve}):(writes++,Promise.resolve(response(null)))))
+ const old=request('/predictions','POST',{operationId:'original-request'}).then(()=>({code:'unexpected-success'}),error=>error);store.profile={userId:'second',role:'USER'} as never;release(response({token:'late-csrf'}));expect((await old).code).toBe('AUTH_CONTEXT_CHANGED');expect(writes).toBe(0)
+})
