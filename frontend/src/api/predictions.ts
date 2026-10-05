@@ -1,0 +1,12 @@
+import {request} from './auth'
+export interface PublishedModel{modelId:string;artifactId:string;window:number;horizon:number;instruments:string[];recommended:boolean;featureDefinition:string;trainingCutoff:string}
+export interface PredictionInput{operationId:string;modelId:string;instrumentId:string;horizon:number}
+export interface PredictionPoint{step:number;targetDate:string;ratio:string;referencePrice:string}
+export interface PredictionRecord{predictionId:string;operationId:string;modelId:string;instrumentId:string;horizon:number;state:'RUNNING'|'SUCCEEDED'|'FAILED';errorCode:string|null;hidden:boolean;createdAt:string;expiresAt:string;modelSnapshot:{artifactId:string;manifestHash:string;checkpointHash:string;revision:number;manifest:{trainingCutoff:string}};snapshot:null|{input:{inputVersionId:string;rawVersionId:string;inputHash:string;rawContentHash:string;originDate:string;originRawClose:string};prediction:{points:PredictionPoint[];publicationRevision:number;referenceBasis:string}}}
+export interface PredictionHistory{items:PredictionRecord[];total:number;page:number;size:number}
+export const publishedModels=()=>request<{items:PublishedModel[];headRevision:number}>('/models')
+export const createPrediction=(body:PredictionInput)=>request<PredictionRecord>('/predictions','POST',body)
+export const prediction=(id:string)=>request<PredictionRecord>('/predictions/'+encodeURIComponent(id))
+export const predictionHistory=(page=1)=>request<PredictionHistory>('/predictions?page='+page)
+export const hidePrediction=(id:string)=>request<PredictionRecord>('/predictions/'+encodeURIComponent(id)+'/hide','POST',{})
+export function predictionFailure(code:string|null){const labels:Record<string,string>={MODEL_NOT_PUBLISHED:'模型尚未发布或已下线',MODEL_INPUT_NOT_CURRENT:'行情版本已更新，请重新发起预测',PREDICTION_INTERRUPTED:'处理已中断或超时，请重新发起',MODEL_VALIDATION_BUSY:'模型正在处理其他请求，请稍后重新发起',SOURCE_BUSY:'数据采集正在进行，请稍后再试',PREDICTION_RESULT_INVALID:'结果校验未通过，请稍后重新发起'};return labels[code||'']||'预测未完成，原行情和历史结果仍可查看'}

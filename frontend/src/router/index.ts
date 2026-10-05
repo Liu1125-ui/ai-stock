@@ -5,6 +5,8 @@ export const router = createRouter({
   routes: [
     { path: '/', component: () => import('../pages/market/MarketHomePage.vue'),meta:{requiresAuth:true} },
     { path:'/market/:id',component:()=>import('../pages/market/MarketAnalysisPage.vue'),meta:{requiresAuth:true} },
+    { path:'/market/:id/predict',component:()=>import('../pages/prediction/PredictionPage.vue'),meta:{requiresAuth:true} },
+    { path:'/predictions',component:()=>import('../pages/prediction-history/HistoryPage.vue'),meta:{requiresAuth:true} },
     { path:'/watchlist',component:()=>import('../pages/watchlist/WatchlistPage.vue'),meta:{requiresAuth:true} },
     { path:'/diagnostics',component:()=>import('../pages/EngineeringPage.vue'),meta:{requiresAuth:true} },
     { path:'/login',component:()=>import('../pages/auth/LoginPage.vue') },

@@ -16,7 +16,7 @@ export async function request<T>(path:string,method='GET',body?:unknown,retried=
  try{payload=await response.json()}catch{throw new ApiError('INVALID_RESPONSE','服务响应异常，请稍后重试',response.status)}
  if(!response.ok){
   if(response.status===403&&payload.code==='ACCESS_DENIED'&&method!=='GET'&&!retried){resetCsrf();await refreshCsrf();return request<T>(path,method,body,true)}
-  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/instruments')))window.dispatchEvent(new Event('aistock:auth-required'))}
+  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/instruments')||path.startsWith('/predictions')||path==='/models'))window.dispatchEvent(new Event('aistock:auth-required'))}
   throw new ApiError(payload.code,payload.message||'操作未完成',response.status)
  }
  return payload.data
