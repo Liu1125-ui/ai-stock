@@ -10,6 +10,10 @@ spring:
     openfeign:
       client:
         config:
+          forecast-public:
+            connectTimeout: 2000
+            readTimeout: 185000
+            followRedirects: false
           stock-prediction-service:
             connectTimeout: 2000
             readTimeout: 20000

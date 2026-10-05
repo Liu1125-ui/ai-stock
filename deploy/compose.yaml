@@ -86,6 +86,7 @@ services:
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MARKET_URL: ""
       ALGORITHM_URL: http://algorithm:8090
+      FORECAST_MARKET_URL: http://stock-market-service:8080
     ports:
       - "127.0.0.1:18083:8080"
     depends_on:

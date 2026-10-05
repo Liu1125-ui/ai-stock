@@ -16,6 +16,8 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  forecast:
+    market-url: ${FORECAST_MARKET_URL:http://127.0.0.1:18082}
   algorithm:
     url: ${ALGORITHM_URL:http://127.0.0.1:18090}
   user:

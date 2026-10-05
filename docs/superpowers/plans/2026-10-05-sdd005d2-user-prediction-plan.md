@@ -40,3 +40,8 @@ await wrapper.get('[data-test="predict"]').trigger('click');expect(createPredict
 ## Pre-flight
 
 基线ac1aeb1工作树干净。已核对MS03身份/Origin/CSRF、MS02forecast接口、D1固定输入/发布校验、原需求FR05/06及同步不进训练队列。新表仅stock_prediction，本地REF无跨库FK。模型版本从本库读取，不信任客户端hash；原预测HTTP D1支持五日。重复请求先查记录再查发布状态，保证下线后的旧成功仍可读；当前只支持模型实际60/5槽，不把未来周期写死全部系统。
+
+Task1：缺forecast类RED；真实数据库与依赖8 GREEN；所选股票错配补充RED（错误SUCCEEDED）→绑定请求股票后GREEN。全后端191项，失败/错误/跳过均0。网关精确预测路由缺类RED→GREEN，独立185秒Feign/190秒Nginx。代码与准备链完成，实际部署待Task2统一验收。
+Task2：页面缺文件RED→两项GREEN；历史旧详情响应覆盖新选择RED→选择序号校验GREEN。完整前端27项GREEN，严格构建发现恢复变量never类型→改为显式返回Input|null后构建GREEN，原包体积提示仍TODO03。未自动发布候选。
+Ruling: 同步预测首次输入准备由固定HTTP地址调用MS02，独立FORECAST_MARKET_URL配置 — 既有MARKET_URL为空用于Feign注册发现，不能错误当成有效HTTP基础地址 — 代价是Compose多一个受信服务地址，必须一并维护。
+Ruling: 网络结果未知保留原请求，确定4xx拒绝释放选择 — 避免重复执行与界面卡死 — 代价是用户需要再点击重试或重新选择。

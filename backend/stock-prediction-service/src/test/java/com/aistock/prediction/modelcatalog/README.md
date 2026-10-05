@@ -3,3 +3,5 @@
 作用：验证不可变候选、真实MySQL事务/CAS/重放，以及管理员权限和依赖故障边界。方法：只允许stock_prediction_test临时数据库，清理限于该库；合成fixture仅用于行为测试，不作预测准确率证据。
 
 AlgorithmArtifactInspectorTest通过本机临时HttpServer发送响应头后停顿，验证整个响应截止与128KiB限额；只用合成协议数据，不读取研究权重或访问业务库。
+
+预测回归：ForecastMysqlTest验证同用户并发重放/冲突/到期旧写/隐藏及错误股票拒绝；ForecastHttpTest使用隔离测试会话，验证Origin/CSRF和ADMIN也不得访问他人普通历史；ForecastDependencyTest本机HTTP fixture验证缺输入自动准备、重定向/超大体拒绝。全部fixture只用于工程协议，不是预测效果证据。
