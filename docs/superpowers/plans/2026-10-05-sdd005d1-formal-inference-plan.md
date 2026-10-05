@@ -58,3 +58,7 @@ result.update(formalInference=True,validationOnly=False,modelId=body['modelId'],
 基线2b4c988，管理员真实初始化已完成ADMIN/ENABLED；工作树干净。Task1输出字段与Task2字典核验同名；输入Window由已有MS02提供，无新增表/跨库写。沿用spec Rulings；保留计划和运行证据，不删除原文件。
 
 Task1：两项接口先404 RED→GREEN，完整后端179项失败0/错误0/跳过0。Task2：10项正式协议原503 RED→GREEN，完整算法56项通过；生成fixture及模拟业务依赖明确标记，不当真实效果。当前正准备部署和实际未发布拒绝核验。
+
+Task2部署核验：实际配置环境旧测试2项RED，显式隔离未配置状态并增加配置健康声明测试后57项GREEN。三只真实股票当前RAW版本均重新生成60条/5目标日FRESH快照；真实3个PENDING publication409，infer均MODEL_NOT_PUBLISHED/result=null，额外window422，无身份畸形JSON401，网关内部路径404。证据runtime/sdd005d1/http-probes.json。提交c8c7f79。
+Ruling: 旧快照不替代新RAW头，使用既有采集脚本补齐新版本输入 — 行情与输入必须同版本 — 代价是每次新RAW头需准备输入，D2自动化处理。
+Ruling: 测试显式配置/清理authority环境 — 未配置503契约仍有效，配置后需逐次查发布状态 — 代价是健康声明仅表示检查能力，不表示已有可用模型。
