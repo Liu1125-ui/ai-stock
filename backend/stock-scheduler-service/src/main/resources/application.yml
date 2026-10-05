@@ -27,10 +27,13 @@ spring:
 aistock:
   market:
     url: ${MARKET_URL:}
+  prediction:
+    url: ${PREDICTION_URL:http://127.0.0.1:18083}
   internal:
     token: ${SERVICE_TOKEN:}
   scheduler:
     worker-enabled: ${MARKET_WORKER_ENABLED:false}
+    verification-plan-enabled: ${PREDICTION_VERIFY_PLAN_ENABLED:false}
     plan-enabled: ${MARKET_PLAN_ENABLED:false}
     instruments: ${MARKET_PLAN_INSTRUMENTS:}
 server:
