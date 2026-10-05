@@ -51,5 +51,25 @@ class ModelReleaseMysqlTest {
         var f=new ModelDatabaseFixture();var v=ModelCatalogMysqlTest.service(f).register(ModelCatalogMysqlTest.candidate(42));var repo=new ModelRepository(f.jdbc,ModelCatalogMysqlTest.MAPPER);var s=release(repo,ModelCatalogMysqlTest::inspect);var pool=Executors.newFixedThreadPool(2);var head=repo.head();
         try{var outcomes=pool.invokeAll(List.of(()->attempt(s,v,input(v,head)),()->attempt(s,v,input(v,head))));var codes=List.of(outcomes.get(0).get(),outcomes.get(1).get());assertTrue(codes.contains("OK"));assertTrue(codes.contains("MODEL_REVISION_CONFLICT"));assertEquals(2,repo.events(v.modelId()).size());}finally{pool.shutdownNow();}
     }
+    @Test void mysqlJsonFloatRoundTripDoesNotPretendTheHashedArtifactChanged(){
+        var f=new ModelDatabaseFixture();var source=ModelCatalogMysqlTest.manifest(ModelCatalogMysqlTest.candidate(43).artifactId());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)source).putArray("mean").add(235.00608825683594).add(237.90721130371094);
+        var repo=new ModelRepository(f.jdbc,ModelCatalogMysqlTest.MAPPER);
+        var catalog=new ModelCatalogService(repo,(id,h)->source.deepCopy(),ModelCatalogMysqlTest.NOW,ModelCatalogMysqlTest.MAPPER);
+        var registered=catalog.register(ModelCatalogMysqlTest.candidate(43));
+        var stored=repo.find(registered.modelId(),false);
+        assertFalse(source.equals(stored.manifest()),"Real MySQL JSON must reproduce the observed numeric round-trip difference");
+        var result=release(repo,(id,h)->source.deepCopy()).mutate(ADMIN,registered.modelId(),"publish",input(stored,repo.head()));
+        assertEquals("PUBLISHED",result.model().state());assertEquals(2,repo.events(registered.modelId()).size());
+    }
+    @Test void genuineFloatingMetadataChangesStillBlockPublication(){
+        var f=new ModelDatabaseFixture();var source=ModelCatalogMysqlTest.manifest(ModelCatalogMysqlTest.candidate(43).artifactId());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)source).putArray("mean").add(235.00608825683594);
+        var repo=new ModelRepository(f.jdbc,ModelCatalogMysqlTest.MAPPER);
+        var registered=new ModelCatalogService(repo,(id,h)->source.deepCopy(),ModelCatalogMysqlTest.NOW,ModelCatalogMysqlTest.MAPPER).register(ModelCatalogMysqlTest.candidate(43));
+        var changed=source.deepCopy();((com.fasterxml.jackson.databind.node.ArrayNode)changed.get("mean")).set(0,com.fasterxml.jackson.databind.node.DoubleNode.valueOf(235.00608825683594+0.001));
+        ModelCatalogMysqlTest.code("MODEL_ARTIFACT_CHANGED",()->release(repo,(id,h)->changed).mutate(ADMIN,registered.modelId(),"publish",input(registered,repo.head())));
+        assertEquals("PENDING",repo.find(registered.modelId(),false).state());assertEquals(1,repo.events(registered.modelId()).size());
+    }
     private String attempt(ModelReleaseService s,Version v,ActionInput i){try{s.mutate(ADMIN,v.modelId(),"publish",i);return "OK";}catch(BusinessException e){return e.code();}}
 }

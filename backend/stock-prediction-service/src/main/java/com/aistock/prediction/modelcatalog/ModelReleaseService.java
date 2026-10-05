@@ -16,7 +16,7 @@ public final class ModelReleaseService {
         var requestHash=digest(mapper,Map.of("modelId",modelId,"action",action,"input",input));
         var previous=repo.operation(input.operationId());if(previous!=null)return replay(previous,actor,requestHash);
         var before=repo.find(modelId,false);
-        if(inspect){var manifest=inspector.inspect(before.artifactId(),before.manifestHash());checkManifest(before.artifactId(),manifest);if(!before.manifest().equals(manifest))throw conflict("MODEL_ARTIFACT_CHANGED");}
+        if(inspect){var manifest=inspector.inspect(before.artifactId(),before.manifestHash());checkManifest(before.artifactId(),manifest);if(!before.manifest().equals(ModelReleaseService::compareManifestValue,manifest))throw conflict("MODEL_ARTIFACT_CHANGED");}
         return repo.locked(head->{
             var operation=repo.operation(input.operationId());if(operation!=null)return replay(operation,actor,requestHash);
             var version=repo.find(modelId,true);
@@ -34,6 +34,19 @@ public final class ModelReleaseService {
             var newHead=new Head(SCOPE,current,Math.addExact(head.revision(),1));var eventId=UUID.randomUUID();var result=new ActionResult(changed,newHead,eventId);
             repo.state(modelId,state,ever,changed.revision());repo.head(newHead);repo.event(new Event(eventId,input.operationId(),actor.userId(),modelId,action.toUpperCase(Locale.ROOT),input.reason().strip(),clock.instant()),requestHash,result);return result;
         });
+    }
+    private static int compareManifestValue(com.fasterxml.jackson.databind.JsonNode stored,com.fasterxml.jackson.databind.JsonNode inspected){
+        if(stored.equals(inspected))return 0;
+        // The inspector verifies the exact immutable manifest hash. MySQL JSON
+        // double serialization can move a parsed floating value by one ULP.
+        // Keep integer, string and structural equality strict; allow only that
+        // single representational step, never a business-level epsilon.
+        if(stored.isFloatingPointNumber()&&inspected.isFloatingPointNumber()){
+            double a=stored.doubleValue(),b=inspected.doubleValue();
+            if(Double.isFinite(a)&&Double.isFinite(b)&&a!=0&&b!=0
+                &&Math.abs(a-b)<=Math.ulp(Math.max(Math.abs(a),Math.abs(b))))return 0;
+        }
+        return 1;
     }
     private ActionResult replay(Operation operation,Actor actor,String hash){if(!actor.userId().equals(operation.actorId())||!hash.equals(operation.requestHash()))throw conflict("MODEL_OPERATION_CONFLICT");return operation.result();}
     public static void requireAdmin(Actor actor){if(actor==null||actor.userId()==null||!"ADMIN".equals(actor.role()))throw new BusinessException("ACCESS_DENIED","需要管理员权限",HttpStatus.FORBIDDEN);}
