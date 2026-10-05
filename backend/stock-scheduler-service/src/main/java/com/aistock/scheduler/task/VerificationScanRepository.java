@@ -1,6 +1,6 @@
 package com.aistock.scheduler.task;
 import java.time.*;import java.sql.Timestamp;import java.util.*;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.jdbc.datasource.DataSourceTransactionManager;import org.springframework.transaction.support.TransactionTemplate;import org.springframework.stereotype.Repository;
-@Repository public final class VerificationScanRepository {
+@Repository public class VerificationScanRepository {
  private final JdbcTemplate jdbc;private final TaskRepository tasks;private final TransactionTemplate tx;
  public VerificationScanRepository(JdbcTemplate jdbc,TaskRepository tasks){this.jdbc=jdbc;this.tasks=tasks;tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));tx.setTimeout(5);}
  public Cursor cursor(LocalDate cutoff,Instant now){return tx.execute(t->{jdbc.update("insert into verification_scan(plan_id,cutoff_date,revision,updated_at) values(1,?,0,?) on duplicate key update plan_id=plan_id",cutoff,Timestamp.from(now));var row=locked();if(row.cutoffDate().isBefore(cutoff)){jdbc.update("update verification_scan set cutoff_date=?,after_id=null,revision=revision+1,updated_at=? where plan_id=1",cutoff,Timestamp.from(now));return locked();}return row;});}
