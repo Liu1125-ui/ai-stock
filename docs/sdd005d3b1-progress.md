@@ -15,3 +15,8 @@ Ruling: 不再次独立审查 — 执行技能仅一轮审查与一次修复，�
 运行探针首次失败anonymousList经前端网关404；直连MS03同路由401且健康UP。定位ProxyHeaderPolicy精确白名单未包含新用户验证路径。新增VerificationProxyTest两项，RED为预期200实际404，其他拒绝写/内部测试通过；仅增加GET的两个UUID路径，Cookie/page透传与伪造头过滤回归GREEN。完整网关18项/common2项verify通过。
 Ruling: 本切片补网关部署范围 — 公共API需穿过现有精确白名单，初始计划遗漏路由层，实际逐层探针证明 — 成本是需重新核验网关和完整回归，不放开任意predictions后缀。
 Ruling: 运行实证新缺陷按诊断和TDD修复，不再派审 — 不是重复审查或算法改动，根因与新增回归已明确 — 仍等待运行探针再次通过才宣称已接通。
+
+Task 3: complete — 最终全量243项clean verify无失败/错误/跳过，前端40项与构建GREEN；MS03/frontend/gateway实际部署，UP/401/404/资源一致/原快照模型不变/当前验证版本0探针通过。浏览器正向与图形未观察，自动D3B2及未来实际评价仍待验收。
+Ruling: 使用固定项目内tracked文档记录计划/测试/审查，Windows PowerShell显式运行命令 — 延续现有SDD记账，未运行技能Bash workspace/task-start/task-done包装脚本 — 成本是没有包装脚本自动brief/ledger，实际命令和RED/GREEN证据已逐项保存。
+Ruling: 按收尾技能保留当前分支，无merge/push — 固定目录与连续自主工作已授权，无remote，用户未要求集成 — 成本是正式远程CI仍未完成。
+Final: 本切片所有任务完成，无延期Minor；13业务/五服务/双角色不改。D3B2是明确后续，不冒称自动验证或整个系统完成。
