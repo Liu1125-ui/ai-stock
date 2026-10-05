@@ -3,3 +3,4 @@ Ruling: D3B分本人页面与自动调度两独立切片 — 权限与展示可�
 Ruling: 保留固定目录和现有codex分支 — 用户指定E:\aiStock且既有工作连续 — 不合并push，无remote。
 Preflight: clean HEAD9b76cf6；Task1/2契约匹配current指针与十进制字符串，D3A只读当前接口不用于绕过用户身份。
 UI指导：Time-Series Forecast搜索匹配，采用预测虚线/实际实线+表格；没有校准区间不添加置信带。
+Task 1: complete — 缺VerificationQueryRepository编译RED；4项MySQL与1项完整安全过滤链测试GREEN。后台查询短只读一致事务、本人归属先检查、current指针独立读取、失败保留和过期只标记；HTTP附加覆盖不是先前RED实证。
