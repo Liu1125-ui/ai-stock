@@ -1,6 +1,10 @@
 # 工程实施状态
 
-## 当前状态：2026-10-05 SDD-005D2用户预测与本人历史
+## 最新联调：2026-10-05 seed43真实审核发布
+
+用户已实际审核发布seed43，数据库PUBLISHED/revision1，正式publication200/OK；其余seed42/44待审核。发布前MySQL JSON浮点往返误判已修复，见model-publication-roundtrip-fix-20261005.md。使用中信证券真实FRESH输入及原权重调用正式infer200/AVAILABLE，formalInference=true、validationOnly=false，输入身份和五目标日期检查通过，目标为10月8、9、12、13、14日。见[evidence](evidence/seed43-published-real-inference-20261005.json)。这是正式内部推理验收，不创建用户预测记录，不证明未来误差；用户页面生成/历史一致性仍待验收。下方旧状态记录保留各阶段当时结论。
+
+## 上一记录：2026-10-05 SDD-005D2用户预测与本人历史
 
 已接通用户五交易日请求、输入缺失自动准备、不可变数值/输入/模型快照、本人分页历史/详情/隐藏；行情页预测入口和导航已部署。请求重放、单用户并发、180秒到期旧写保护、本人访问与Origin/CSRF均有测试。后端累计193项，前端最终32项及严格构建通过；唯一审查两Important经三项RED→GREEN修复。
 
