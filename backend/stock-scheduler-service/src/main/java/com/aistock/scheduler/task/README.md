@@ -13,3 +13,6 @@ DailyVerificationPlan每60秒读取最多50条已到期预测，VerificationScan
 D3B3新增RevisionVerificationPlan：按持久RAW发布事件逐证券分页重核，含current已完整结果。RevisionScanRepository保存active事件、固定截止、页游标，创建本页任务与CAS同事务；失败/重启可续，事件完成才推进序号。任务key包含事件序号，以支持RAW头回切；实际证据采集最新有效头并记真实版本。网络在事务外。PREDICTION_REVISION_PLAN_ENABLED与共享MARKET_WORKER_ENABLED应同时true。HTTP专用REVISION_MARKET_URL直连已知内部行情服务；不把Feign空URL配置用于Java HttpClient。
 
 内部POST /internal/v1/tasks/verification-rechecks使用requestId UUID独立幂等键，用于同RAW因子变更；普通用户无入口，管理员UI尚未接入。新operation重新采集，相同证据去重，新证据保存版本，原预测不改写。真实未来误差仍依赖目标行情，不能声称RAW事件可自动发现全部因子修订。
+
+## 跨日修复决定
+active事件每个持久轮次固定cutoff；跨北京时间20点或跨日后仅前进cutoff，清空after并增加revision，重新扫描当前到期范围。提交时再次检查cutoff，旧页不得完成事件。事件HTTP返回后重新读取clock。任务key改为raw-加SHA256(predictionId,eventId,rawVersionId,ruleVersion,实际dueThrough)，同轮重复去重，新截止不冲突，长度68。保留MS03的due不回退保护；未完成事件不会只核对过时前缀而永久完成。

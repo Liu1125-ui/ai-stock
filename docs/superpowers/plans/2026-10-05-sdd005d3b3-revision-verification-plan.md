@@ -32,3 +32,6 @@ Interfaces: one pending active event with fixed cutoff; affected Page; existing 
 - [ ] Full backend cleanverify; unchanged frontend test/build evidence retained; one final reviewer, ONE Critical/Important TDD fix pass.
 - [ ] Enable real revision flag, deploy market/prediction/scheduler; check V8/V4 health/auth/public404, backfilled real events empty affected, controlled sameRAW SKIPPED/replay/restart/unchanged versions/snapshot/models.
 - [ ] Evidence, ledger/status documents and local commit. Real due-day accuracy remains open.
+
+## 跨日修复决定
+active事件每个持久轮次固定cutoff；跨北京时间20点或跨日后仅前进cutoff，清空after并增加revision，重新扫描当前到期范围。提交时再次检查cutoff，旧页不得完成事件。事件HTTP返回后重新读取clock。任务key改为raw-加SHA256(predictionId,eventId,rawVersionId,ruleVersion,实际dueThrough)，同轮重复去重，新截止不冲突，长度68。保留MS03的due不回退保护；未完成事件不会只核对过时前缀而永久完成。

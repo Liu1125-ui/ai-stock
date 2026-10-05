@@ -13,3 +13,6 @@ MS04持久一个active事件、其股票/RAW、固定cutoff、after预测和revi
 独立PREDICTION_REVISION_PLAN_ENABLED默认false，完成运行验收后启用；共享MARKET_WORKER_ENABLED必须true。分钟轮询每次最多一事件的一页50预测，HTTP2s连接/10s完整响应/128KiB限长禁止重定向。无未来数据，20点cutoff沿用本阶段默认。真实预测首目标10月8日，当前只能验空范围、SKIPPED与保留，不证明未来准确率。
 
 备选：仅完成行情任务后内存通知会丢重启和手工发布；逐预测轮询head易重复/难追踪，故用持久事件与分页。用户已授权常规自主细节与下一步，固定目录不新增worktree，不push/merge。自查：事件序号提交顺序、任务去重与页游标同事务、current完整包含、回切重复事件以及固定due截止均明确。
+
+## 跨日修复决定
+active事件每个持久轮次固定cutoff；跨北京时间20点或跨日后仅前进cutoff，清空after并增加revision，重新扫描当前到期范围。提交时再次检查cutoff，旧页不得完成事件。事件HTTP返回后重新读取clock。任务key改为raw-加SHA256(predictionId,eventId,rawVersionId,ruleVersion,实际dueThrough)，同轮重复去重，新截止不冲突，长度68。保留MS03的due不回退保护；未完成事件不会只核对过时前缀而永久完成。
