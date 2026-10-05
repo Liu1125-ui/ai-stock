@@ -13,3 +13,5 @@
 执行截止从请求开始90秒，HTTP阶段与数据库短事务使用剩余预算，最终发布检查截止；120秒租约用于恢复，不能替代执行预算。读取完整日历并重算calendarHash，来源修改日历必须生成新的固定证据。
 
 D3B1新增VerificationQueryRepository与VerificationHistoryController：可信用户会话只读本人验证列表/详情，ADMIN不扩大普通业务读取权限；隐藏不取消归属。20条分页、固定current指针、未采集点PENDING/WAITING、执行过期只标记，不改库。保存证据和十进制字符串直接返回，跨预测版本404。自动任务仍属D3B2。
+
+D3B2到期发现：内部身份保护的GET /internal/v1/prediction-verifications/due，最多50条UUID keyset；仅成功固定快照，隐藏/下线仍可验证，当前指针已5有效点排除。北京时间20点截止，第一目标未来不入队，证据截止最多原点90日。只查本库，不生成数据。MS02受控来源错误保留到验证回执，RAW不一致不误当网络故障。
