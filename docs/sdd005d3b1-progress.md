@@ -11,3 +11,7 @@ Reviewer verification_user_ui_review：Critical0/Important1/Minor0。刷新与�
 新增两项回归RED（8项中2失败/6通过，runtime/sdd005d3b1-review-red.log）；一次修复让load捕获selection、只在选择未变化时重置详情，历史选择持续有效；新列表不含所选历史时保留明确选项。最终前端40项及类型构建GREEN。后端未改，最近完整241项GREEN继续有效，不重复跑未受影响套件。
 Ruling: 允许刷新期间选择历史版本，后发选择优先 — 不限制既有交互，统一排序防止异步覆盖 — 成本是刷新列表可能保留不在当前页的历史选择，界面新增明确已选选项。
 Ruling: 不再次独立审查 — 执行技能仅一轮审查与一次修复，已补RED→GREEN和完整前端回归 — 若运行态发现新问题仍须独立实证修复，不冒称全部视觉验收。
+## 部署实证补充修复
+运行探针首次失败anonymousList经前端网关404；直连MS03同路由401且健康UP。定位ProxyHeaderPolicy精确白名单未包含新用户验证路径。新增VerificationProxyTest两项，RED为预期200实际404，其他拒绝写/内部测试通过；仅增加GET的两个UUID路径，Cookie/page透传与伪造头过滤回归GREEN。完整网关18项/common2项verify通过。
+Ruling: 本切片补网关部署范围 — 公共API需穿过现有精确白名单，初始计划遗漏路由层，实际逐层探针证明 — 成本是需重新核验网关和完整回归，不放开任意predictions后缀。
+Ruling: 运行实证新缺陷按诊断和TDD修复，不再派审 — 不是重复审查或算法改动，根因与新增回归已明确 — 仍等待运行探针再次通过才宣称已接通。
