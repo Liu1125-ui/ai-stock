@@ -30,6 +30,13 @@ def authority(monkeypatch,bundle,window,mode='published'):
                 if mode=='wrong_model':published['modelId']='44444444-4444-4444-4444-444444444444'
                 if mode=='wrong_hash':published['manifestHash']='0'*64
                 self.reply(200,{'code':'OK','data':published})
+            elif self.path.startswith('/internal/v1/market/forecast-raw-window?'):
+                query=parse_qs(urlparse(self.path).query)
+                assert query['instrumentId']==[packet['instrumentId']]
+                head={'instrumentId':packet['instrumentId'],'state':'AVAILABLE','provider':'baostock','priceBasis':'RAW','versionId':window['rawVersionId'],'rawContentHash':window['rawContentHash']}
+                if mode=='new_raw':head['versionId']='55555555-5555-5555-5555-555555555555'
+                if mode=='new_hash':head['rawContentHash']='d'*64
+                self.reply(200,{'code':'OK','data':head})
             else:
                 query=parse_qs(urlparse(self.path).query)
                 assert query['instrumentId']==[packet['instrumentId']] and query['inputVersionId']==[packet['inputVersionId']]
@@ -65,7 +72,7 @@ def test_formal_uses_authoritative_fixed_window_and_returns_five_points(monkeypa
         assert result['modelId']==MODEL and result['publicationRevision']==1 and result['inputVersionId']==window['inputVersionId']
         assert len(result['points'])==5 and result['points'][0]['referencePrice']=='10.200000'
         assert [p['targetDate'] for p in result['points']]==window['targetDates']
-        assert len(hits)==2
+        assert len(hits)==3
 
 @pytest.mark.parametrize('mode,expected',[('pending','MODEL_NOT_PUBLISHED'),('wrong_model','MODEL_PUBLICATION_MISMATCH'),('wrong_hash','MODEL_PUBLICATION_MISMATCH'),('stale','MODEL_INPUT_NOT_CURRENT'),('wrong_input','MODEL_INPUT_INCOMPATIBLE'),('redirect','MODEL_PUBLICATION_UNAVAILABLE'),('oversized','MODEL_PUBLICATION_UNAVAILABLE')])
 def test_formal_business_validation_failures_never_have_points(monkeypatch,bundle,window,mode,expected):
@@ -79,3 +86,10 @@ def test_formal_authority_failure_is_controlled(monkeypatch,bundle,window):
         monkeypatch.setenv('PREDICTION_MODEL_AUTHORITY_URL','http://127.0.0.1:1')
         result=TestClient(app).post('/internal/v1/infer',json=packet,headers=HEADERS).json()
         assert result['state']=='MODEL_PUBLICATION_UNAVAILABLE' and result['result'] is None and hits==[]
+
+
+@pytest.mark.parametrize('mode',['new_raw','new_hash'])
+def test_formal_rejects_same_day_input_after_raw_head_changes(monkeypatch,bundle,window,mode):
+    with authority(monkeypatch,bundle,window,mode) as (packet,hits):
+        result=TestClient(app).post('/internal/v1/infer',json=packet,headers=HEADERS).json()
+        assert result['state']=='MODEL_INPUT_NOT_CURRENT' and result['result'] is None

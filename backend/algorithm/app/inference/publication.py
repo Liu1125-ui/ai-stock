@@ -45,4 +45,12 @@ def fetch_window(body):
     if data.get('instrumentId')!=body['instrumentId'] or data.get('inputVersionId')!=body['inputVersionId']:
         raise PublicationFailure('MODEL_INPUT_INCOMPATIBLE')
     if data.get('freshness')!='FRESH':raise PublicationFailure('MODEL_INPUT_NOT_CURRENT')
+    # Date freshness does not detect revisions with the same last trading date.
+    head=read_business(os.environ.get('MARKET_INPUT_AUTHORITY_URL',''),'/internal/v1/market/forecast-raw-window?instrumentId='+body['instrumentId'],'MODEL_INPUT_UNAVAILABLE')
+    if (head.get('instrumentId')!=body['instrumentId'] or head.get('state')!='AVAILABLE'
+            or head.get('provider')!='baostock' or head.get('priceBasis')!='RAW'):
+        raise PublicationFailure('MODEL_INPUT_INCOMPATIBLE')
+    if (not isinstance(data.get('rawVersionId'),str) or not isinstance(data.get('rawContentHash'),str)
+            or head.get('versionId')!=data['rawVersionId'] or head.get('rawContentHash')!=data['rawContentHash']):
+        raise PublicationFailure('MODEL_INPUT_NOT_CURRENT')
     return data

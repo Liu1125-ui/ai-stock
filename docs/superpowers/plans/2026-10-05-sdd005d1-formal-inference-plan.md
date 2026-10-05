@@ -62,3 +62,6 @@ Task1：两项接口先404 RED→GREEN，完整后端179项失败0/错误0/跳�
 Task2部署核验：实际配置环境旧测试2项RED，显式隔离未配置状态并增加配置健康声明测试后57项GREEN。三只真实股票当前RAW版本均重新生成60条/5目标日FRESH快照；真实3个PENDING publication409，infer均MODEL_NOT_PUBLISHED/result=null，额外window422，无身份畸形JSON401，网关内部路径404。证据runtime/sdd005d1/http-probes.json。提交c8c7f79。
 Ruling: 旧快照不替代新RAW头，使用既有采集脚本补齐新版本输入 — 行情与输入必须同版本 — 代价是每次新RAW头需准备输入，D2自动化处理。
 Ruling: 测试显式配置/清理authority环境 — 未配置503契约仍有效，配置后需逐次查发布状态 — 代价是健康声明仅表示检查能力，不表示已有可用模型。
+
+最终独立审查1项Important：同日期RAW换头时旧输入仍FRESH。先补两项测试，旧实现返回AVAILABLE，均RED；正式fetch_window追加当前RAW版本/内容哈希检查，59项全套GREEN。候选历史验收保持。无Critical/Minor，不重复审查。
+Ruling: 当前RAW头一致性以开始时读取为准，读取后更新不暗换已固定输入 — 跨服务不作分布式事务，结果保留版本 — 代价是执行中可能出现更新，下一请求需重新准备并核验。
