@@ -52,6 +52,7 @@ def test_slow_model_worker_keeps_health_responsive(monkeypatch):
     asyncio.run(run())
 
 def test_candidate_validation_does_not_publish_model(monkeypatch):
+    monkeypatch.delenv('PREDICTION_MODEL_AUTHORITY_URL',raising=False)
     monkeypatch.setenv('SERVICE_TOKEN','private-test');monkeypatch.setenv('MODEL_ARTIFACT_ROOT','/models')
     client=TestClient(app)
     assert client.get('/health').json()['candidateValidation']=='CONFIGURED'
@@ -81,6 +82,7 @@ def test_inspection_is_authenticated_and_has_no_prediction_window(monkeypatch):
 
 
 def test_inspection_safely_loads_actual_fixture_and_never_publishes(monkeypatch,tmp_path):
+    monkeypatch.delenv('PREDICTION_MODEL_AUTHORITY_URL',raising=False)
     from test_model_artifacts import bundle,ARTIFACT,manifest_hash
     root,folder,data=bundle.__wrapped__(tmp_path)
     monkeypatch.setenv('SERVICE_TOKEN','private-test');monkeypatch.setenv('MODEL_ARTIFACT_ROOT',str(root))

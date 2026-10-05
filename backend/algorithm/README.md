@@ -1,7 +1,9 @@
 # 算法与采集组件
 
-FastAPI 提供健康检查、受控 Baostock 采集候选入口和未发布模型时的推理拒绝。采集只产出候选，不直接写业务数据库；正式行情版本由 MS-02 校验并发布。Baostock 适配区分空结果、源错误与超时。只读历史 SQLite 准备工具用于初始化三只已核验样本。当前尚无正式模型权重、预处理器和五交易日预测结果。
+作用：内部行情采集、候选检查/迁移验收和受控正式五日推理。采集仅产候选，行情归MS-02、发布归MS-03，算法不写业务库。
 
-执行 python -m pip install -r requirements.txt、python -m pytest tests；启动 uvicorn app.main:app --port 8090。真实在线探测和候选导入记录见 docs/verification-sdd003.md。
+实现方法：FastAPI先验证SERVICE_TOKEN并限制请求，阻塞工作在独立线程/有界子进程内完成。正式infer只接受模型/制品/输入编号，经MS-03核验真实PUBLISHED状态，向MS-02读canonical固定FRESH窗口；安全加载原Transformer，输出五点/完整版本/回显。研究validate仍明确validationOnly，正式formalInference不表示未来准确性已证明。
 
-SDD-005B候选推理：官方torch2.14.0+cpu与numpy2.5.3，模型挂载/runtime候选到/model-artifacts只读；接口/internal/v1/model-artifacts/validate只供内部迁移验收。验证历史窗口可STALE，但用户新预测必须由MS-03额外核对发布/FRESH。当前没有正式模型发布。
+MODEL_ARTIFACT_ROOT只读挂载。PREDICTION_MODEL_AUTHORITY_URL与MARKET_INPUT_AUTHORITY_URL由受信部署配置指定，拒绝重定向，响应64KiB，socket3秒，模型工作总45秒共享单槽。未发布、数据过期或服务异常返回受控失败，不改旧模型/行情。
+
+测试：python -m pytest -q；生成fixture只验证协议/计算，不作为实验效果。真实研究/历史回放保留此前证据。用户任务/数值持久化/预测页面由下一子步完成，原候选未自动发布。代码由Codex生成，无核实CodeArts差异。

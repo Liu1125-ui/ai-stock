@@ -3,3 +3,5 @@
 http.py先认证与限1MiB，再在线程池占单槽45秒子进程；worker.py安全封装错误和五点结果。健康的CONFIGURED仅说明已配置候选根目录，不代表模型已发布或所有候选可用；/infer仍拒绝未发布。
 
 inspect内部接口：只接受artifactId/manifestHash，沿用认证、1MiB与单槽工作子进程，安全strict重载返回元数据供MS-03登记/发布复核；不修改manifest或权重，不代表发布或生成预测。
+
+SDD-005D1：publication.py经固定业务地址读取MS-03已发布descriptor及MS-02固定输入；拒绝重定向、64KiB以上响应及STALE/UNKNOWN。正式infer只接受modelId/artifactId/manifestHash/instrumentId/inputVersionId，不接受调用方价格或发布声明。原engine和制品不改，worker核对checkpointHash并返回formalInference/modelId/publicationRevision；共享有界槽及45秒进程期限，业务服务失效时不产生假曲线。

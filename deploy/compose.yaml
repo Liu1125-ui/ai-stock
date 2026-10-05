@@ -172,6 +172,8 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MODEL_ARTIFACT_ROOT: /model-artifacts
+      PREDICTION_MODEL_AUTHORITY_URL: http://stock-prediction-service:8080
+      MARKET_INPUT_AUTHORITY_URL: http://stock-market-service:8080
     volumes:
       - ../runtime/model-artifacts:/model-artifacts:ro
     ports:
