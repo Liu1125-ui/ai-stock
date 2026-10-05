@@ -31,6 +31,7 @@ class ModelHttpTest {
         @Bean static org.springframework.context.support.PropertySourcesPlaceholderConfigurer properties(){var p=new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();var props=new java.util.Properties();props.setProperty("aistock.internal.token",SERVICE);p.setProperties(props);return p;}
     }
     @Autowired WebApplicationContext context;@Autowired ModelCatalogService catalog;@Autowired ObjectMapper mapper;
+    @BeforeEach void cleanIsolatedModels(){new ModelDatabaseFixture();}
     private MockMvc mvc(){return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
     private MockCookie cookie(String token){return new MockCookie("AISTOCK_SESSION",token);}
     @Test void publicRequiresSessionAndForgedRoleCannotReadAdmin()throws Exception{
@@ -47,6 +48,25 @@ class ModelHttpTest {
         mvc().perform(post(uri).cookie(cookie("admin-session"),csrf).header("Origin","http://127.0.0.1:15173").header("X-XSRF-TOKEN",csrf.getValue()).contentType("application/json").content("{\"actorId\":\"forged\"}")).andExpect(status().isBadRequest());
         var action=new ModelRecords.ActionInput(UUID.randomUUID(),v.revision(),catalog.head().revision(),"已查看真实误差与基线并确认回顾性实验局限",true);
         mvc().perform(post(uri).cookie(cookie("admin-session"),csrf).header("Origin","http://127.0.0.1:15173").header("X-XSRF-TOKEN",csrf.getValue()).contentType("application/json").content(mapper.writeValueAsString(action))).andExpect(status().isOk()).andExpect(jsonPath("$.data.model.state").value("PUBLISHED"));
+    }
+    @Test void publicationRequiresServiceIdentityAndRejectsPendingOrMissing()throws Exception{
+        var v=catalog.register(ModelCatalogMysqlTest.candidate(42));var uri="/internal/v1/models/"+v.modelId()+"/publication";
+        mvc().perform(get(uri).cookie(cookie("admin-session"))).andExpect(status().isUnauthorized());
+        mvc().perform(get(uri+";x").header("X-Service-Token",SERVICE)).andExpect(status().is4xxClientError());
+        mvc().perform(get(uri).header("X-Service-Token",SERVICE)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MODEL_NOT_PUBLISHED"));
+        mvc().perform(get("/internal/v1/models/"+UUID.randomUUID()+"/publication").header("X-Service-Token",SERVICE)).andExpect(status().isNotFound());
+    }
+    @Test void publicationDescriptorReflectsPublishedVersionAndRejectsOffline()throws Exception{
+        var v=catalog.register(ModelCatalogMysqlTest.candidate(42));var repo=context.getBean(ModelRepository.class);var release=context.getBean(ModelReleaseService.class);
+        var actor=new ModelRecords.Actor(UUID.randomUUID(),"ADMIN");
+        var a=new ModelRecords.ActionInput(UUID.randomUUID(),v.revision(),repo.head().revision(),"已核对模型版本与回顾性局限用于隔离测试",true);
+        var published=release.mutate(actor,v.modelId(),"publish",a);var uri="/internal/v1/models/"+v.modelId()+"/publication";
+        mvc().perform(get(uri).header("X-Service-Token",SERVICE)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.modelId").value(v.modelId().toString())).andExpect(jsonPath("$.data.artifactId").value(v.artifactId()))
+            .andExpect(jsonPath("$.data.manifestHash").value(v.manifestHash())).andExpect(jsonPath("$.data.checkpointHash").value(v.checkpointHash()))
+            .andExpect(jsonPath("$.data.publicationRevision").value(1));
+        release.mutate(actor,v.modelId(),"offline",new ModelRecords.ActionInput(UUID.randomUUID(),published.model().revision(),repo.head().revision(),"已结束本机隔离契约测试并下线该版本",false));
+        mvc().perform(get(uri).header("X-Service-Token",SERVICE)).andExpect(status().isConflict()).andExpect(jsonPath("$.data").isEmpty());
     }
     @Test void internalRegistrationAuthenticatesBeforeBodyAndBoundsSize()throws Exception{
         mvc().perform(post("/internal/v1/models/candidates").contentType("application/json").content("{")).andExpect(status().isUnauthorized());

@@ -13,6 +13,7 @@ public final class ModelRecords {
     public static final String SCOPE="TRANSFORMER_60_5_V1";
     public static final String ID="transformer-s3-2023-seed(42|43|44)(?:-[a-f0-9]{16})?";
     public record Evaluation(String sourceHash,String scope,int seed,int validationYear,String validationMae,String validationBaselineMae,String mae2025,String mae2026,String direction2026){}
+    public record PublicationDescriptor(UUID modelId,String artifactId,String manifestHash,String checkpointHash,long publicationRevision){}
     public record Registration(String artifactId,String manifestHash,Evaluation evaluation){}
     public record Version(UUID modelId,String artifactId,String manifestHash,String checkpointHash,String state,long revision,boolean everPublished,String registrationHash,JsonNode manifest,Evaluation evaluation,Instant createdAt){}
     public record Head(String scope,UUID currentModelId,long revision){}

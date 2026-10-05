@@ -56,3 +56,5 @@ result.update(formalInference=True,validationOnly=False,modelId=body['modelId'],
 ## Pre-flight与执行记录
 
 基线2b4c988，管理员真实初始化已完成ADMIN/ENABLED；工作树干净。Task1输出字段与Task2字典核验同名；输入Window由已有MS02提供，无新增表/跨库写。沿用spec Rulings；保留计划和运行证据，不删除原文件。
+
+Task1：两项接口先404 RED→GREEN，完整后端179项失败0/错误0/跳过0。Task2：10项正式协议原503 RED→GREEN，完整算法56项通过；生成fixture及模拟业务依赖明确标记，不当真实效果。当前正准备部署和实际未发布拒绝核验。
