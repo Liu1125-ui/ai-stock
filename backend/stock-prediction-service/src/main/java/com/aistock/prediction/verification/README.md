@@ -1,11 +1,11 @@
-# 预测验证计算
+# 预测事后验证
 
-作用：对不可变成功预测与同源配对实际证据计算五日误差、方向命中及朴素基线。
+作用：对本库不可变成功预测获取MS-02固定真实证据，计算五日误差、方向命中及独立朴素基线，保存可追溯验证版本。
 
-实现：VerificationRecords定义只读证据/输出；Validator检查股票、起点、五日期、正式标记与数值；Calculator用BigDecimal同批RAW/后复权因子换算起点股本口径，比较前统一6位。零样本指标null，缺失/停牌/未到期不纳入分母。比例MAE不是准确率，不混用股票原始价格误差。版本规则origin-share-close-v1。
+实现：内部接口在JSON解析前核对SERVICE_TOKEN，4KiB严格请求、128KiB完整依赖响应、禁重定向、完整正文截止。短事务领取与发布，网络不在事务内；同操作重放、参数冲突、同证据去重。版本与结果只追加，失败/过期保留旧结果；当前指针不允许旧操作或较早截止日回退。隐藏预测和后来下线的模型不影响原成功预测验证资格。无到期点返回SKIPPED_NOT_DUE，不采集或创建评价。
 
-状态：只有纯计算模块；真实证据发布、追加验证版本持久化、MS-04任务及用户页面尚未接通，不代表FR-06完成。
+算法：同批RAW/后复权因子换算起点股本口径，比较统一6位，除法18位HALF_UP；归一化分母使用原始P0。输出十进制字符串，包含带符号误差、绝对误差、方向和基线。仅VERIFIED进入分母；零样本指标null。规则origin-share-close-v1。
 
-验证：VerificationCalculatorTest为手算fixture，包含除权、部分到期、缺失、精度和拒绝异常；源采集与未来真实评价需后续独立验收。
+验证：VerificationCalculatorTest手算、VerificationMysqlTest隔离stock_prediction_test、VerificationHttpTest认证/正文、VerificationMarketClientTest固定证据读取和依赖故障。真实部署/外部源另见docs/verification-sdd005d3a.md；测试fixture不证明真实预测准确度。
 
-精度：归一化分母保留原始P0，6位起点只参与价格/方向比较；RMSE开根前保留平方小量，输出18位。步长检查完整整数范围。当前带符号误差单独输出待后续契约补齐，绝对误差与固定两价格已提供。
+阶段：D3A内部采集与存储；MS-04自动调度及本人验证页面归D3B，尚未实现，不能宣称FR-06完整验收。

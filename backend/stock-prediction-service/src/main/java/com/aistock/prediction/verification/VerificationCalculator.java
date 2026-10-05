@@ -28,7 +28,7 @@ public final class VerificationCalculator {
    var error=predicted.subtract(actual).abs();var normalized=divide(error,fixed.origin());var baseline=divide(origin.subtract(actual).abs(),fixed.origin());
    int predictedDirection=predicted.compareTo(origin),actualDirection=actual.compareTo(origin);boolean hit=predictedDirection==actualDirection;
    valid++;if(hit)hits++;priceSum=priceSum.add(error);priceSquared=priceSquared.add(error.multiply(error));ratioSum=ratioSum.add(normalized);ratioSquared=ratioSquared.add(normalized.multiply(normalized));baseSum=baseSum.add(baseline);baseSquared=baseSquared.add(baseline.multiply(baseline));
-   points.add(new Point(i+1,date,PointState.VERIFIED,predicted,actual,error,normalized,predictedDirection,actualDirection,hit,baseline));
+   points.add(new Point(i+1,date,PointState.VERIFIED,predicted,actual,predicted.subtract(actual),error,normalized,predictedDirection,actualDirection,hit,baseline));
   }
   Metrics metrics;
   if(valid==0)metrics=new Metrics(null,null,null,null,null,null,null,null);
@@ -38,7 +38,7 @@ public final class VerificationCalculator {
   }
   return new Result(RULE,evidence.versionId(),valid==5?"COMPLETE":valid==0?"PENDING":"PARTIAL",due,valid,due-valid,evidence.originRawClose().compareTo(fixed.origin())!=0,points,metrics);
  }
- private Point empty(int index,java.time.LocalDate date,PointState state,BigDecimal predicted){return new Point(index+1,date,state,predicted,null,null,null,null,null,null,null);}
+ private Point empty(int index,java.time.LocalDate date,PointState state,BigDecimal predicted){return new Point(index+1,date,state,predicted,null,null,null,null,null,null,null,null);}
  private BigDecimal divide(BigDecimal a,BigDecimal b){return a.divide(b,SCALE,ROUND);}
  private BigDecimal rmse(BigDecimal squares,BigDecimal count){return squares.divide(count,new MathContext(50,ROUND)).sqrt(ROOT).setScale(SCALE,ROUND);}
 }

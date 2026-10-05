@@ -24,6 +24,12 @@ class VerificationCalculatorTest {
   var s=snapshot("100");((com.fasterxml.jackson.databind.node.ObjectNode)s.get("prediction").get("points").get(0)).put("step",4294967297L);
   assertThrows(BusinessException.class,()->new VerificationCalculator().calculate(s,evidence(dates.get(0),List.of(day(0,"100","100")),"100","100")));
  }
+ @Test void signedErrorsAndWirePricesPreserveExactDecimals()throws Exception{
+  var r=calculate("100",evidence(dates.get(0),List.of(day(0,"102","102")),"100","100"));
+  var json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).valueToTree(r);
+  assertEquals("-2.000000",json.path("points").get(0).path("signedError").asText());
+  assertTrue(json.path("points").get(0).path("actualPrice").isTextual());assertTrue(json.path("metrics").path("ratioMae").isTextual());
+ }
  private final ObjectMapper mapper=new ObjectMapper();
  private final LocalDate origin=LocalDate.parse("2026-09-30");
  private final List<LocalDate> dates=List.of("2026-10-08","2026-10-09","2026-10-12","2026-10-13","2026-10-14").stream().map(LocalDate::parse).toList();
