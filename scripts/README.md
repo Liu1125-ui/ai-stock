@@ -34,3 +34,5 @@ check-model-artifacts.ps1：通过MS-02取得当前三股FRESH固定窗口，再
 
 prepare-model-registrations.py：只读三个原S3_one_year研究报告与sealed catalog，核验seed/epoch/训练截止/实验策略一致，提取2024验证与2025/2026回顾指标为有界十进制字符串并保存原文件SHA256；输出忽略runtime/sdd005c/candidates，不训练或选择新模型。test_prepare_model_registrations.py采用虚构数值仅验证转换/防错，不是实验结果。
 register-model-candidates.ps1：通过本机MS-03受认证内部接口导入三份PENDING；逐字段核对评价并重放同一UUID和registrationHash，重启后对照本机摘要，不直写库、不发布、不创建管理员、不打印凭据。首次运行先执行prepare脚本；已被人工审核发布后不继续用本批PENDING专用验收脚本。
+
+初始化管理员.cmd：打开现有init-admin.ps1的交互入口，邮箱与昵称由本机输入，密码使用SecureString隐藏输入；通过临时非Web初始化容器运行，不将凭据写入命令参数或文件；本机可信初始化不属于普通用户邮箱验证码注册流程。初始化工具拒绝已注册邮箱或已经存在管理员；窗口保留受控完成/失败提示。
