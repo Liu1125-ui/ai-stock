@@ -39,6 +39,16 @@ class ModelProxyTest {
         }).andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("MODEL_PAYLOAD_TOO_LARGE"));
         assertTrue(reads.get()<=65537);verifyNoInteractions(prediction);
     }
+    @Test void plainTextCorsDenialRemains403()throws Exception{
+        var prediction=mock(PredictionPublicClient.class);
+        var upstream=feign.Response.builder().status(403).reason("Forbidden").headers(Map.of()).request(feign.Request.create(feign.Request.HttpMethod.POST,"http://prediction/api/v1/admin/models",Map.of(),new byte[0],java.nio.charset.StandardCharsets.UTF_8,null)).body("Invalid CORS request",java.nio.charset.StandardCharsets.UTF_8).build();
+        var denied=feign.FeignException.errorStatus("model",upstream);
+        when(prediction.post(anyString(),anyMap(),any())).thenThrow(denied);when(prediction.options(anyString(),anyMap())).thenThrow(denied);
+        var mvc=MockMvcBuilders.standaloneSetup(new ModelApiProxyController(prediction,new ObjectMapper())).setControllerAdvice(new ApiExceptionHandler()).build();
+        var path="/api/v1/admin/models/00000000-0000-0000-0000-000000000001/publish";
+        mvc.perform(post(path).header("Origin","https://untrusted.example").contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED")).andExpect(header().string("Cache-Control","no-store"));
+    }
     @Test void unavailablePredictionGetsControlledFailure()throws Exception{
         var prediction=mock(PredictionPublicClient.class);when(prediction.get(anyString(),anyMap())).thenThrow(new IllegalStateException("private transport detail"));
         var mvc=MockMvcBuilders.standaloneSetup(new ModelApiProxyController(prediction,new ObjectMapper())).setControllerAdvice(new ApiExceptionHandler()).build();

@@ -21,9 +21,14 @@ public class ModelApiProxyController {
             var response=switch(method){case "GET"->client.get(relative,headers);case "POST"->client.post(relative,headers,body==null?new byte[0]:body);case "OPTIONS"->client.options(relative,headers);default->throw new IllegalStateException("Unsupported model method");};
             return ResponseEntity.status(response.getStatusCode()).headers(ProxyHeaderPolicy.response(response.getHeaders())).body(response.getBody());
         }catch(feign.FeignException e){
-            if(e.status()>=400&&e.status()<500){try{var n=mapper.readTree(e.contentUTF8());if(n.hasNonNull("code")&&n.hasNonNull("message")&&n.path("data").isNull())return ResponseEntity.status(e.status()).contentType(MediaType.APPLICATION_JSON).header("Cache-Control","no-store").body(mapper.writeValueAsBytes(ApiResponse.failure(n.path("code").asText(),n.path("message").asText(),TraceIds.normalize(request.getHeader("X-Trace-Id")))));}catch(java.io.IOException ignored){}}
+            if(e.status()>=400&&e.status()<500){try{var n=mapper.readTree(e.contentUTF8());if(n.hasNonNull("code")&&n.hasNonNull("message")&&n.path("data").isNull())return ResponseEntity.status(e.status()).contentType(MediaType.APPLICATION_JSON).header("Cache-Control","no-store").body(mapper.writeValueAsBytes(ApiResponse.failure(n.path("code").asText(),n.path("message").asText(),TraceIds.normalize(request.getHeader("X-Trace-Id")))));}catch(java.io.IOException ignored){}
+                if(e.status()==403)return forbidden(request);}
             throw unavailable();
         }catch(RuntimeException e){throw unavailable();}
+    }
+    private ResponseEntity<byte[]> forbidden(HttpServletRequest request){
+        try{return ResponseEntity.status(403).contentType(MediaType.APPLICATION_JSON).header("Cache-Control","no-store").body(mapper.writeValueAsBytes(ApiResponse.failure("ACCESS_DENIED","请求来源或访问权限不允许",TraceIds.normalize(request.getHeader("X-Trace-Id")))));}
+        catch(java.io.IOException e){throw unavailable();}
     }
     private BusinessException unavailable(){return new BusinessException("PREDICTION_SERVICE_UNAVAILABLE","模型服务暂不可用，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);}
 }

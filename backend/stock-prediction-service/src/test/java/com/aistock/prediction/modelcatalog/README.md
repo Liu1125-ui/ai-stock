@@ -1,3 +1,5 @@
 # 模型登记与发布测试
 
 作用：验证不可变候选、真实MySQL事务/CAS/重放，以及管理员权限和依赖故障边界。方法：只允许stock_prediction_test临时数据库，清理限于该库；合成fixture仅用于行为测试，不作预测准确率证据。
+
+AlgorithmArtifactInspectorTest通过本机临时HttpServer发送响应头后停顿，验证整个响应截止与128KiB限额；只用合成协议数据，不读取研究权重或访问业务库。
