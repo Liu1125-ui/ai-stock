@@ -9,15 +9,16 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 @Tag("mysql") class TaskMysqlTest {
+    JdbcTemplate jdbc;
     private final Instant now=Instant.parse("2026-10-02T12:01:00Z");
     private final LocalDate date=LocalDate.of(2026,10,2);
-    private TaskRepository repo() {
+    TaskRepository repo() {
         var url=System.getenv("SCHEDULER_TEST_DB_URL");var secret=System.getenv("SCHEDULER_TEST_DB_PASSWORD");
         if(!"jdbc:mysql://127.0.0.1:13316/stock_scheduler_test?serverTimezone=UTC".equals(url)||secret==null||secret.isBlank())throw new IllegalStateException("isolated scheduler test database required");
         var ds=new DriverManagerDataSource(url,"root",secret);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
-        var jdbc=new JdbcTemplate(ds);assertEquals("stock_scheduler_test",jdbc.queryForObject("select database()",String.class));
-        jdbc.update("delete from task_attempt");jdbc.update("delete from scheduled_task");jdbc.update("delete from market_update_plan");return new TaskRepository(jdbc);
+        jdbc=new JdbcTemplate(ds);assertEquals("stock_scheduler_test",jdbc.queryForObject("select database()",String.class));
+        jdbc.update("delete from task_attempt");jdbc.update("delete from scheduled_task");jdbc.update("delete from market_update_plan");jdbc.update("delete from verification_scan");return new TaskRepository(jdbc);
     }
     @Test void keyReplayAndConflict() {
         var r=repo();var first=r.create("SH600030",date,"key-1",now);
@@ -73,14 +74,14 @@ import static org.junit.jupiter.api.Assertions.*;
         var version=UUID.randomUUID().toString();
         org.mockito.Mockito.when(market.refresh(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("response lost"));
         org.mockito.Mockito.when(receipt.get(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString())).thenAnswer(call->com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(call.getArgument(0),"AVAILABLE",version,null),"t"));
-        new TaskWorker(r,market,receipt,"t",false).runOnce();
+        new TaskWorker(r,market,receipt,org.mockito.Mockito.mock(PredictionTaskClient.class),"t",false).runOnce();
         assertEquals("SUCCEEDED",r.get(task.taskId()).state());assertEquals(version,r.get(task.taskId()).versionId());assertEquals(1,r.attempts(task.taskId()).size());
     }
     @Test void restartReconcilesOldSuccessfulReceiptAndUnknownNeverRetriesBlindly() {
         var r=repo();var present=Instant.now();var task=r.create("SH600030",LocalDate.now(ZoneId.of("Asia/Shanghai")),"restart-receipt",present.minusSeconds(120));
         var old=r.claim(present.minusSeconds(120));var market=org.mockito.Mockito.mock(MarketRefreshClient.class);var receipt=org.mockito.Mockito.mock(MarketReceiptClient.class);
         org.mockito.Mockito.when(receipt.get(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("temporarily down"));
-        var worker=new TaskWorker(r,market,receipt,"t",false);worker.runOnce();
+        var worker=new TaskWorker(r,market,receipt,org.mockito.Mockito.mock(PredictionTaskClient.class),"t",false);worker.runOnce();
         assertEquals("RECONCILING",r.get(task.taskId()).state());assertEquals(1,r.attempts(task.taskId()).size());org.mockito.Mockito.verifyNoInteractions(market);
         var version=UUID.randomUUID().toString();
         org.mockito.Mockito.doReturn(com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(old.attemptId(),"AVAILABLE",version,null),"t")).when(receipt).get(old.attemptId(),"t");

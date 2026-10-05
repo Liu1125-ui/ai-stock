@@ -3,3 +3,6 @@ Ruling: 连续自主执行已授权，不重复要求审阅普通细节；保留
 Ruling: 本轮每日自动验证和恢复；RAW事件及同RAW因子修订专项重核归D3B3 — 普通到期闭环可独立验收，不在一个切片混合事件扫描 — FR06保持部分完成，不冒称已发现全部修订。
 Preflight: Task1产出page字段与Task2/3消费一致；旧MarketRefresh结果由类型隔离，PREDICTION_VERIFY不用行情刷新endpoint。当前成功真实预测五目标未来，仅空扫描及真实SKIPPED可验收，不造历史用户预测。
 Task 1: complete — 缺due repository/controller编译RED；3项隔离MySQL到期/分页/90日界限与1项HTTP身份前置GREEN。RAW不一致错误新增回归RED为预期REALIZATION_RAW_MISMATCH实际VERIFICATION_SOURCE_UNAVAILABLE，保留受控白名单后客户端4项GREEN。日志runtime/sdd005d3b2-due-*.log与source-*.log。
+Task 2: complete — typed任务与HTTP缺类RED；最终调度服务26项verify通过（旧行情9项、内部身份2项、工程1项、验证任务5项、HTTP4项、扫描5项）。V3迁移在隔离MySQL通过。一次中途失败是Mockito对已设throw方法再次when导致测试设桩自身抛错，改doReturn；不是应用异常，记录runtime/sdd005d3b2-task-green.log。内部创建接口沿用前置身份与正文界限。
+Task 3: 扫描缺类RED后5项GREEN；游标与本页创建任务同事务、并发CAS、失败不推进、重启及日期变化通过。附加404租约前后、无效分页覆盖是新增保护，不冒称原先RED。完整回归/唯一审查/真实部署待执行。
+Ruling: Windows延续tracked文档ledger及显式PowerShell命令，不运行技能Bash记账包装脚本 — 固定目录的SDD证据可保留 — 不声称自动brief工具已执行。
