@@ -1,6 +1,10 @@
 # 工程实施状态
 
-## 最新联调：2026-10-05 seed43真实审核发布
+## 最新用户预测核验：2026-10-05
+
+用户实际在页面发起中信证券五日预测，业务库1条SUCCEEDED且未隐藏，使用已发布seed43。九项检查通过：成功/证券/模型/正式标志/五目标日期/输入版本/模型哈希/原点/价格换算；与先前相同输入正式推理五点完全一致。Nginx记录POST预测200及本人历史GET?page=1为200，第一次403后重新请求成功，不冒充未授权发布。依据[evidence](evidence/first-user-prediction-20261005.json)。页面实际登录生成、持久化及列表请求已获证据；未观察浏览器图形排版或本人详情响应正文，不能声称全部视觉验收。目标日尚未到来，预测准确性及事后验证未验收。下一步按D3A计划实现真实验证证据与内部评价。
+
+## 上一联调：2026-10-05 seed43真实审核发布
 
 用户已实际审核发布seed43，数据库PUBLISHED/revision1，正式publication200/OK；其余seed42/44待审核。发布前MySQL JSON浮点往返误判已修复，见model-publication-roundtrip-fix-20261005.md。使用中信证券真实FRESH输入及原权重调用正式infer200/AVAILABLE，formalInference=true、validationOnly=false，输入身份和五目标日期检查通过，目标为10月8、9、12、13、14日。见[evidence](evidence/seed43-published-real-inference-20261005.json)。这是正式内部推理验收，不创建用户预测记录，不证明未来误差；用户页面生成/历史一致性仍待验收。下方旧状态记录保留各阶段当时结论。
 
