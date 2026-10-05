@@ -72,7 +72,15 @@ public class MarketVersionRepository {
             var sourceCode=c.provider().equals("baostock")?c.ticker().substring(0,2).toLowerCase()+"."+c.ticker().substring(2):c.ticker().substring(2)+"."+c.ticker().substring(0,2);
             jdbc.update("INSERT INTO source_code_map VALUES (?,?,?) ON DUPLICATE KEY UPDATE instrument_id=instrument_id",c.provider(),sourceCode,c.instrumentId());
             checkDeadline(deadline,clock);
-            if(!version.equals(head.get("version_id"))) revision++;
+            if(!version.equals(head.get("version_id"))) {
+                revision++;
+                if("baostock".equals(c.provider()) && "RAW".equals(c.priceBasis())) {
+                    long sequence=java.util.Objects.requireNonNull(jdbc.queryForObject("select last_id from market_revision_sequence where singleton_id=1 for update",Long.class));
+                    long event=Math.addExact(sequence,1);
+                    jdbc.update("insert into market_revision_event(event_id,instrument_id,raw_version_id,created_at) values(?,?,?,?)",event,c.instrumentId(),version,now);
+                    jdbc.update("update market_revision_sequence set last_id=? where singleton_id=1",event);
+                }
+            }
             jdbc.update("UPDATE instrument_data_head SET version_id=?,revision=?,checked_at=?,last_error_code=NULL WHERE instrument_id=? AND provider=? AND price_basis=?",version,revision,now,c.instrumentId(),c.provider(),c.priceBasis());
             jdbc.update("UPDATE market_ingestion_operation SET state='AVAILABLE',version_id=?,head_revision=?,finished_at=? WHERE operation_id=?",version,revision,now,c.operationId());
             if(deadline!=null) jdbc.update("UPDATE market_refresh_receipt SET state='AVAILABLE',version_id=?,error_code=NULL,finished_at=? WHERE operation_id=? AND state='RUNNING'",version,Timestamp.from(clock.instant()),c.operationId());

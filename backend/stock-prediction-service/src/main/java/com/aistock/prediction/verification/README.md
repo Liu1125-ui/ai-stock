@@ -15,3 +15,6 @@
 D3B1新增VerificationQueryRepository与VerificationHistoryController：可信用户会话只读本人验证列表/详情，ADMIN不扩大普通业务读取权限；隐藏不取消归属。20条分页、固定current指针、未采集点PENDING/WAITING、执行过期只标记，不改库。保存证据和十进制字符串直接返回，跨预测版本404。自动任务仍属D3B2。
 
 D3B2到期发现：内部身份保护的GET /internal/v1/prediction-verifications/due，最多50条UUID keyset；仅成功固定快照，隐藏/下线仍可验证，当前指针已5有效点排除。北京时间20点截止，第一目标未来不入队，证据截止最多原点90日。只查本库，不生成数据。MS02受控来源错误保留到验证回执，RAW不一致不误当网络故障。
+
+## 行情修订影响范围
+/internal/v1/prediction-verifications/affected按证券查询成功且首目标已到期的预测，含hidden与current已完整结果；有界UUID分页，仍限制origin+90和截止日。只查询MS03本库，不改写原预测。
