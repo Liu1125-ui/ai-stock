@@ -4,3 +4,5 @@ Ruling: 使用tracked ledger和显式PowerShell检查，不运行Bash包装工�
 Preflight: Task1 event items及affected DuePage由Task2消费，字段一致；不修改既有verify body，事件key加入eventId应对RAW回切。现有任务claim无需新增字段，任务key保留触发身份，实际证据记最新有效RAW。
 
 Task 1: complete — 缺RevisionEventRepository编译RED，事件去重/回切/失败与范围完整hidden/分页GREEN，含旧发布/日扫描回归。隔离MySQL V8成功；日志runtime/d3b3-task1-red.log和green.log。
+
+Task 2: complete — 缺类/方法编译RED；5项持久扫描、2项HTTP契约及旧worker/分页/Spring上下文回归GREEN。一次Mockito throw后when重设桩触发测试自身异常，改doReturn；不是生产异常。检查发现Feign MARKET_URL在Compose刻意为空，新增专用REVISION_MARKET_URL，不改变既有发现方式。全量回归将额外核验事件插入后的事务回滚。
