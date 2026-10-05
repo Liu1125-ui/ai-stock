@@ -22,22 +22,22 @@ No future fabricated data; immutable forecast/evidence; internal service identit
 Files: verification/VerificationDueRepository.java, VerificationDueController.java, Configuration.java; HttpVerificationMarketClient.java; tests VerificationDueMysqlTest.java, DueHttpTest.java, VerificationMarketClientTest.java; README.
 Consumes: own forecast_request, verification_head/current version; trusted internal identity.
 Produces: DuePage(cutoffDate,items[predictionId,instrumentId,dueThrough,ruleVersion],nextCursor); exact endpoint above.
-- [ ] Write failing due-filter/keyset/limit/hidden/complete/future tests and controlled RAW mismatch error test.
-- [ ] Run RED; implement bounded own-DB discovery and controlled error whitelist.
-- [ ] Run targeted GREEN; commit.
+- [x] Write failing due-filter/keyset/limit/hidden/complete/future tests and controlled RAW mismatch error test.
+- [x] Run RED; implement bounded own-DB discovery and controlled error whitelist.
+- [x] Run targeted GREEN; commit.
 
 ### Task 2: Persistent typed tasks, transport and worker
 Files: scheduler task package PredictionTaskClient/HttpPredictionTaskClient/PredictionTaskHttp/TaskConfiguration; TaskRepository/TaskWorker/TaskController, V3; TaskVerificationMysqlTest/PredictionTaskClientTest/TaskSecurityTest; README.
 Consumes: Task1 exact page; existing verify operation and receipt endpoints.
 Produces: PREDICTION_VERIFY claim/execution/recovery; verified-version or SKIPPED state; service-only manual task create.
-- [ ] Write RED typed dedup/state/lease/retry/lost-reply/restart tests and bounded HTTP/identity tests.
-- [ ] Implement migration, typed records, separate dispatch and receipt recovery, no network in DB transactions.
-- [ ] GREEN all scheduler including old market task tests; commit.
+- [x] Write RED typed dedup/state/lease/retry/lost-reply/restart tests and bounded HTTP/identity tests.
+- [x] Implement migration, typed records, separate dispatch and receipt recovery, no network in DB transactions.
+- [x] GREEN all scheduler including old market task tests; commit.
 
 ### Task 3: Durable daily plan and deployment
 Files: VerificationScanRepository/DailyVerificationPlan, config/compose/.env.example; scan tests, docs proof/progress/status and existing frontend pending hint.
 Consumes: bounded due page and createVerification; produces persisted cursor+task atomic CAS.
-- [ ] RED repeated page/restart/day-change/concurrent CAS/failure-not-advance tests.
-- [ ] Implement 50/page persistent scan and configurable flag; update frontend hint only when deployed enabled.
-- [ ] Full backend/frontend regressions/build; one fresh final reviewer, one Critical/Important TDD fix pass.
-- [ ] Deploy prediction/scheduler/frontend with real daily plan enabled; check auth/gateway, V3, actual not-due skips/dedup/restart, forecast/model unchanged; write proof and commit.
+- [x] RED repeated page/restart/day-change/concurrent CAS/failure-not-advance tests.
+- [x] Implement 50/page persistent scan and configurable flag; update frontend hint only when deployed enabled.
+- [x] Full backend/frontend regressions/build; one fresh final reviewer, one Critical/Important TDD fix pass.
+- [x] Deploy prediction/scheduler/frontend with real daily plan enabled; check auth/gateway, V3, actual not-due skips/dedup/restart, forecast/model unchanged; write proof and commit.
