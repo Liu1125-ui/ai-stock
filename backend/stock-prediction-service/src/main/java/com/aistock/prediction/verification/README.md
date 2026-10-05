@@ -9,3 +9,5 @@
 验证：VerificationCalculatorTest手算、VerificationMysqlTest隔离stock_prediction_test、VerificationHttpTest认证/正文、VerificationMarketClientTest固定证据读取和依赖故障。真实部署/外部源另见docs/verification-sdd005d3a.md；测试fixture不证明真实预测准确度。
 
 阶段：D3A内部采集与存储；MS-04自动调度及本人验证页面归D3B，尚未实现，不能宣称FR-06完整验收。
+
+执行截止从请求开始90秒，HTTP阶段与数据库短事务使用剩余预算，最终发布检查截止；120秒租约用于恢复，不能替代执行预算。读取完整日历并重算calendarHash，来源修改日历必须生成新的固定证据。

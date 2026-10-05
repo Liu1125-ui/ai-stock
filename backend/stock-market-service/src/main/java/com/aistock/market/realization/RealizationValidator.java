@@ -31,7 +31,7 @@ public final class RealizationValidator {
   var origin=paired.get(r.originDate());if(origin==null||origin.raw().tradeStatus()!=1)throw error("REALIZATION_ORIGIN_MISSING");
   var observations=new ArrayList<Day>();
   for(var date:r.targetDates()){if(date.isAfter(r.dueThrough()))continue;var p=paired.get(date);String state=!Boolean.TRUE.equals(days.get(date))?"CALENDAR_CHANGED":p==null?"MISSING":p.raw().tradeStatus()==0?"SUSPENDED":"VERIFIED";observations.add(new Day(date,state,p==null?null:decimal(p.raw().close()),p==null?null:decimal(p.backwardClose())));}
-  return new Evidence(null,r.instrumentId(),"baostock",DEFINITION,r.originDate(),r.targetDates(),r.dueThrough(),h.versionId(),h.contentHash(),c.sourcePayloadHash(),null,null,c.fetchedAt(),decimal(origin.raw().close()),decimal(origin.backwardClose()),observations);
+  return new Evidence(null,r.instrumentId(),"baostock",DEFINITION,r.originDate(),r.targetDates(),r.dueThrough(),h.versionId(),h.contentHash(),c.sourcePayloadHash(),null,null,c.fetchedAt(),decimal(origin.raw().close()),decimal(origin.backwardClose()),observations,c.calendar());
  }
  private void positive(BigDecimal n){if(n==null||n.signum()<=0||n.precision()>28||n.scale()>12||n.precision()-n.scale()>16)throw error("REALIZATION_SOURCE_INVALID");}
  private boolean same(BigDecimal a,BigDecimal b){return a!=null&&b!=null&&a.compareTo(b)==0;}
