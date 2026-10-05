@@ -1,6 +1,12 @@
 # 工程实施状态
 
-## 最新开发：2026-10-05 事后验证纯计算
+## 最新开发：2026-10-05 事后验证内部证据与存储
+
+D3A Task1/2/3内部实现与验收完成：MS-02保存同批RAW/后复权/完整日历证据，MS-03读取固定成功快照计算误差并追加验证版本；操作幂等、参数冲突、内容去重、90秒执行预算、过期/失败保留、旧指针不回退、服务身份前置均有回归。signedError及十进制字符串已补齐。唯一审查两Important和并发实证均一次修复，最终后端236项、Python采集8项、实际跨服务读取额外1项通过。
+
+已部署行情/预测新JAR，健康UP、V7/V4迁移、未授权401和网关内部404通过。真实历史五开市日证据采集/哈希/Java消费成功；当前真实用户预测尚无到期点，SKIPPED_NOT_DUE、null验证版本且快照不变。历史采集不代表未来准确度。D3B统一调度和本人页面尚未接通，FR-06未全验收。详见[核验](verification-sdd005d3a.md)、[审查修复](sdd005d3a-review-and-fixes.md)及[evidence](evidence/sdd005d3a-20261005.json)。当前分支保留，无remote不push，CodeArts来源仍未核实。
+
+## 历史记录：2026-10-05 事后验证纯计算
 
 已实现verification不可变记录类型、严格输入校验和独立BigDecimal计算，涵盖起点股本口径、比例/价格MAE及RMSE、上/下/平方向、同日期朴素基线和部分验证计数。12项计算测试、预测服务51项完整回归及打包通过；唯一审查三个Important完成一次RED→GREEN修复，单独signed daily error字段为延期Minor，须在输出契约接入前补齐。见[sdd005d3a-progress](sdd005d3a-progress.md)与[evidence](evidence/sdd005d3-calculator-20261005.json)。只完成D3A Task 2计算主体，Task 1真实证据、Task 3追加存储、MS-04调度和页面未实现；未部署、不修改既有真实预测、不宣称FR-06或未来准确性验证完成。
 

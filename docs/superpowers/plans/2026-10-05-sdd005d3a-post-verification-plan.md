@@ -1,6 +1,6 @@
 # SDD-005D3A 真实验证证据与内部评价实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 对固定成功预测形成可追溯、不可覆盖的真实事后验证版本，不调用模型重新预测。
 
@@ -41,13 +41,13 @@ Files:
 
 Interfaces: POST /internal/v1/market/realizations/prepare；GET固定version；GET operations回执，字段以spec为准。复用ForecastSource已有operationId/instrumentId/rawVersionId/start/end/calendarThrough协议；新服务校验实际证据，不走60行ForecastInputValidator。
 
-- [ ] 写RED：RAW配对身份/日期/数值不一致、缺起点、零因子、未来值、停牌/休市、日历不完整、不同stock/hash均拒绝或准确分点。
-- [ ] 写隔离MySQL RED：同操作重放/参数冲突、同内容去重、不可变旧证据、过期不发布、源失败保留旧版本。
-- [ ] 运行测试确认预期失败；记录命令及失败原因，不因测试库连接错误算RED。
-- [ ] 最小实现schema/校验/有界采集/事务发布回执；网络不在事务内，数据内聚归属MS-02。
-- [ ] 对未知源字段、超大正文、redirect、响应体停顿、未知operation、认证前坏JSON做HTTP边界测试。
-- [ ] 跑受影响模块和Python既有采集测试（如果修改采集代码则完整算法测试）；明确fixture不是实际外部源。
-- [ ] 自查变更和秘密排除，仅git add本任务文件并commit。
+- [x] 写RED：RAW配对身份/日期/数值不一致、缺起点、零因子、未来值、停牌/休市、日历不完整、不同stock/hash均拒绝或准确分点。
+- [x] 写隔离MySQL RED：同操作重放/参数冲突、同内容去重、不可变旧证据、过期不发布、源失败保留旧版本。
+- [x] 运行测试确认预期失败；记录命令及失败原因，不因测试库连接错误算RED。
+- [x] 最小实现schema/校验/有界采集/事务发布回执；网络不在事务内，数据内聚归属MS-02。
+- [x] 对未知源字段、超大正文、redirect、响应体停顿、未知operation、认证前坏JSON做HTTP边界测试。
+- [x] 跑受影响模块和Python既有采集测试（如果修改采集代码则完整算法测试）；明确fixture不是实际外部源。
+- [x] 自查变更和秘密排除，仅git add本任务文件并commit。
 
 ## Task 2：MS-03纯评价计算
 
@@ -74,15 +74,15 @@ Files:
 
 Interfaces: POST /internal/v1/predictions/{id}/verify；GET /internal/v1/prediction-verifications/operations/{operationId}。只接受operationId/dueThrough/leaseUntil；预测及价格由本库成功快照取得，客户端不提交实际价格、userId、ruleVersion或模型发布标记。
 
-- [ ] 隔离库RED：非成功拒绝；已下线模型/隐藏预测允许验证；同操作唯一执行、参数冲突、同证据不重复计数。
-- [ ] RED：新证据追加旧记录保留；旧dueThrough/旧租约不能回退指针；重启查询回执；源超时保留上次结果；没有目标到期返回SKIPPED_NOT_DUE、null版本、不采集。
-- [ ] HTTP RED：未授权/伪身份/坏JSON先认证、超大请求、错股票/日期/源/哈希、deadline正文停顿、redirect、外部失败不得产生成功评价。
-- [ ] 实现短事务claim/finalize与固定证据读取、数学调用；网络在事务外；不能对原forecast_request.snapshot执行UPDATE。
-- [ ] 运行后端受影响模块回归；完成后scripts/check-auth-task1.ps1完整核验，确保D2权限/幂等及MS-02旧行情未退化。
-- [ ] 一次新独立只读最终审查：executing-plans要求的reviewer；Critical/Important只做一次TDD修复，不为文档或每个类反复派代理。
-- [ ] 构建部署先验证jar再重建容器，实际健康/迁移/认证拒绝/内部网关404；模拟成功只放测试库，不向业务库伪造预测。
-- [ ] 如管理员已发布，用实际登录用户生成预测核验D2；目标日未到只验跳过/待验证，未来价格不能造。若尚无真实预测，明确保留该验收未完成。
-- [ ] 保存verification-sdd005d3a.md及证据JSON、implementation-status/pending-items更新，逐功能提交；无remote不push，不声称远程CI。
+- [x] 隔离库RED：非成功拒绝；已下线模型/隐藏预测允许验证；同操作唯一执行、参数冲突、同证据不重复计数。
+- [x] RED：新证据追加旧记录保留；旧dueThrough/旧租约不能回退指针；重启查询回执；源超时保留上次结果；没有目标到期返回SKIPPED_NOT_DUE、null版本、不采集。
+- [x] HTTP RED：未授权/伪身份/坏JSON先认证、超大请求、错股票/日期/源/哈希、deadline正文停顿、redirect、外部失败不得产生成功评价。
+- [x] 实现短事务claim/finalize与固定证据读取、数学调用；网络在事务外；不能对原forecast_request.snapshot执行UPDATE。
+- [x] 运行后端受影响模块回归；完成后scripts/check-auth-task1.ps1完整核验，确保D2权限/幂等及MS-02旧行情未退化。
+- [x] 一次新独立只读最终审查：executing-plans要求的reviewer；Critical/Important只做一次TDD修复，不为文档或每个类反复派代理。
+- [x] 构建部署先验证jar再重建容器，实际健康/迁移/认证拒绝/内部网关404；模拟成功只放测试库，不向业务库伪造预测。
+- [x] 如管理员已发布，用实际登录用户生成预测核验D2；目标日未到只验跳过/待验证，未来价格不能造。若尚无真实预测，明确保留该验收未完成。
+- [x] 保存verification-sdd005d3a.md及证据JSON、implementation-status/pending-items更新，逐功能提交；无remote不push，不声称远程CI。
 
 ## 完成定义与D3B交接
 
@@ -90,4 +90,6 @@ D3A测试与实际内部边界通过后才算内部验证实现完成。仍待D3
 
 ## 执行状态
 
-2026-10-05已先执行Task 2纯评价计算，最终12项计算测试及预测服务51项回归通过，一次独立审查三个Important完成RED→GREEN修复、一Minor延期。Ruling与剩余任务见docs/sdd005d3a-progress.md。Task 1/3尚未实施，FR-06未完成；D2已另有真实用户预测保存和历史列表证据，不把它作为事后准确性验收。
+2026-10-05 Task1/2/3完成内部实现、一次独立审查与一次修复、236项完整后端回归和部署。Python既有采集8项、实际MS-02→MS-03只读契约探针1项通过。当前用户预测无到期点，真实调用SKIPPED_NOT_DUE且无评价版本；历史五开市日只用于真实证据采集/读取，不伪造用户预测或未来准确度。
+
+Ruling及RED/GREEN日志见docs/sdd005d3a-progress.md，正式证据见docs/verification-sdd005d3a.md。测试类命名按实际职责使用VerificationMarketClientTest；未修改Python，回归其既有采集器。D3B及FR-06全业务仍待实施与到期验收。
