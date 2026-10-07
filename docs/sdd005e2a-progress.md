@@ -4,3 +4,7 @@ Ruling: tracked ledger and PowerShell commands replace unavailable Bash workspac
 Task1: RED pending; exact evidence matching lives in HTTP client, AnalysisFacts independently checks valid shape/order/range/values.
 
 Task1: complete — compile RED for missing controller/facts, then 5 focused tests GREEN (internal auth, missing/RSI boundaries/order, HTTP identity/version/range/redirect/size); runtime/e2a-task1-*.log. Ruling: BoundedAnalysisHttp uses existing bounded forecast transport pattern, separate provider-specific errors and 512KiB evidence limit.
+
+Task2: persistence RED→GREEN, shared-kind lease and E1 compatibility covered. Ruling: reuse same MaasClient bean with explicit generateAnalysis(facts) rather than construct a second configuration bean; separate system prompt preserved, one HTTP transport and same secrets/budget.
+
+Task2: complete — focused persistence/security/client/template suite GREEN, own/admin isolation, CSRF/body, replay before dependency, cache and frozen failure preserve result. Logs runtime/e2a-task2-*.log. V6 only isolated DB so far.
