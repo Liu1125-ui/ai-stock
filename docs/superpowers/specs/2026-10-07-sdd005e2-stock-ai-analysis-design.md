@@ -1,4 +1,4 @@
-﻿# SDD005E2 单股AI行情分析设计
+# SDD005E2 单股AI行情分析设计
 
 日期：2026-10-07。状态：设计草案，尚未编码或验收。
 依据：需求分析正文V1.9的FR-02/FR-09、现有MarketAnalysisPage与SDD005E1。保持13项业务、五业务服务、ADMIN/USER，代码由Codex实现，不冒称CodeArts产出。
@@ -29,15 +29,15 @@ E2b必须验证所选预测属于当前用户、股票一致、成功且未隐�
 
 ## 4 服务与接口边界
 
-MS02拥有行情，MS03拥有分析记录，无跨库联表或外键。新增GET /internal/market/analysis-evidence/{instrumentId}?from=YYYY-MM-DD&to=YYYY-MM-DD&versionId=UUID，由X-Service-Token认证，复用MarketQueryService.daily固定版本取数；匿名与错误内部令牌均拒绝。响应为统一ApiResponse，提供同现有DailyResponse字段。MS03设置完整响应截止与大小上限、禁重定向，仅访问配置的MS02地址；用户不能指定URL。
+MS02拥有行情，MS03拥有分析记录，无跨库联表或外键。新增GET /internal/v1/market/analysis-evidence/{instrumentId}?from=YYYY-MM-DD&to=YYYY-MM-DD&versionId=UUID，由X-Service-Token认证，复用MarketQueryService.daily固定版本取数；匿名与错误内部令牌均拒绝。响应为统一ApiResponse，提供同现有DailyResponse字段。MS03设置完整响应截止与大小上限、禁重定向，仅访问配置的MS02地址；用户不能指定URL。
 
-MS03公开接口：POST /api/v1/stock-analyses，body为operationId、instrumentId、from、to、marketVersionId；GET /api/v1/stock-analyses?instrumentId=...&from=...&to=...&page=1；GET /api/v1/stock-analyses/{analysisId}。列表默认最近10条，分页上限20。服务端从会话取userId，GET只查本人，POST有CSRF及Origin校验，网关仅透传既有会话与追踪信息。
+MS03公开接口：POST /api/v1/stock-analyses，body为operationId、instrumentId、from、to、marketVersionId；GET /api/v1/stock-analyses?instrumentId=...&from=...&to=...&page=1；GET /api/v1/stock-analyses/{analysisId}。列表每页10条，页码接受1至10000（当前可配置版本策略）。服务端从会话取userId，GET只查本人，POST有CSRF及Origin校验，网关仅透传既有会话与追踪信息。
 
 POST返回operationId、state(RUNNING/SUCCEEDED/FAILED)、analysisId和安全errorCode。相同操作号相同请求回放已有状态；相同操作号不同条件返回409。输入JSON额外字段拒绝，股票及UUID、日期、范围上限明确校验。内部行情接口不接收用户自定义提示词。
 
 ## 5 MaaS与结果核验
 
-复用既有Huawei客户端的TLS、35秒截止、128KiB响应上限、错误分类和密钥配置。分析采用独立提示版本grounded-stock-analysis-v1，不能修改grounded-prediction-v2的预测解释语义。拟扩展客户端明确的提示配置接口，保留旧generate(facts)兼容入口，新增分析配置时有独立回归。
+复用既有Huawei客户端的TLS、35秒截止、128KiB响应上限、错误分类和密钥配置。分析采用独立提示版本grounded-stock-analysis-v1，不能修改grounded-prediction-v2的预测解释语义。实现采用同一MaasClient的generateAnalysis(facts)明确入口，保留旧generate(facts)与预测提示，复用同一有界HTTP传输；通过独立分析与E1回归核验。
 
 固定三段overview/readout/risk。关键数字、日期、股票代码、方向与指标关系使用服务端事实占位符；程序校验结构、引用、数字与不支持的判断，纯文本渲染。正文不堆模型编号，依据面板保存数据来源、范围、截止日期、RAW口径、公式版本、提示版本、文本模型、上下文hash。自然语言质量人工按案例检查，不能以模板通过宣称完全消除幻觉。
 
@@ -45,7 +45,7 @@ POST返回operationId、state(RUNNING/SUCCEEDED/FAILED)、analysisId和安全err
 
 ## 6 存储与并发
 
-MS03新增迁移V6。stock_analysis_result保存analysis_id、user_id、instrument_id、range_from/to、market_version_id、context_hash、context_json、paragraphs_json、prompt_version、model、created_at；成功结果不可覆盖。
+MS03新增迁移V6。stock_analysis_result保存analysis_id、user_id、instrument_id、range_from/to、market_version_id、context_hash、context_json、paragraphs_json、created_at（提示版本与文本模型随不可变context_json保存，避免重复字段不一致）；成功结果不可覆盖。
 
 stock_analysis_operation保存operation_id、user_id、request_hash、context_hash、固定context_json、state、analysis_id、error_code、created_at、lease_until、finished_at。跨库市场版本只作为引用UUID，不建立外键。user_id来自已验证会话。
 
@@ -72,4 +72,4 @@ MS02 quotation/新增内部Evidence控制器及契约测试，复用统一计算
 
 ## 9 自查结论
 
-与FR-02/FR-09一致，阶段分工未删除既有业务；已补内部取数认证、固定行情版本、RAW口径、用户隔离、共享并发控制、收费调用边界与来源核验。E2a不冒称已实现开放问答或预测融合解释。该设计涉及新接口和存储，在编码前需完成设计审阅，再细化实施计划。
+与FR-02/FR-09一致，阶段分工未删除既有业务；已补内部取数认证、固定行情版本、RAW口径、用户隔离、共享并发控制、收费调用边界与来源核验。E2a不冒称已实现开放问答或预测融合解释。用户已确认设计与实施计划；实际实施状态与测试结果见sdd005e2a-progress.md及verification-sdd005e2a.md。

@@ -1,11 +1,11 @@
-﻿# SDD005E2a 单股AI行情分析实施计划
+# SDD005E2a 单股AI行情分析实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
 **Goal:** 在现有单股详情页实现有数据依据、可保存、可重读的AI行情与指标分析。
 **Architecture:** MS02通过服务认证提供固定版本指标证据，MS03整理事实、持久化操作与调用MaaS，网关转发本人接口，Vue页面按股票和范围展示。与预测解释共享一个调用槽，不跨库取数。
 **Tech Stack:** Spring Boot/MySQL/Flyway/JUnit5、Vue3/TypeScript/Vitest、已有Huawei MaaS客户端。
-**Spec:** docs/superpowers/specs/2026-10-07-sdd005e2-stock-ai-analysis-design.md（用户已确认；本计划待审阅）。
+**Spec:** docs/superpowers/specs/2026-10-07-sdd005e2-stock-ai-analysis-design.md（用户已确认；用户已确认本计划）。
 **Execution:** 本会话直接实施，不新建子对话；固定现有项目分支、顺序执行数据库测试，不并行清理测试数据。无remote不push。
 
 ## Global Constraints
@@ -124,3 +124,7 @@ expect(api.generateAnalysis).toHaveBeenCalledTimes(1);
 ## 自查
 
 四项任务分别覆盖证据、持久编排、界面和真实验收；所有审查重点有相应测试。内部路径按已有v1前缀统一；股票分析不复用预测专用提示；跨kind共享同一数据库槽并覆盖迁移旧活动槽。设计要求的E2b保留为下一阶段，不标E2a完成整个FR09。
+
+## 执行结束说明
+
+Task1至Task4已按实施台账与核验文件完成；原清单保留计划文字，不把未逐条独立复现的故障形式标为全部实证。最终接口实现与原计划的细化差异：复用既有内部认证过滤器；同一MaasClient bean通过generateAnalysis固定选择E2提示；providerModel/prompt保存在固定context_json。运行发现的Nginx预算遗漏追加RED→GREEN修复。真实旧预测保留以快照哈希核验，未再次付费复测修复后的慢POST。
