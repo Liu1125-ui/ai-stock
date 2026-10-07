@@ -2,3 +2,5 @@
 Ruling: 用户下一步及常规自主决定授权，inline固定项目分支，不重复设计批准；无remote不push。保持13业务/五服务/双角色。
 Ruling: tracked ledger和显式PowerShell代替技能Bash包装，不声称运行自动brief。V2 URL/model已用户确认，API Key待本机隐藏配置；官方主文档通过agent-reach Exa读取，示例中的verify=false不采用。
 Preflight: Task1事实/模板契约供Task2服务保存、Task3纯文本展示；只做已有成功预测解释，不冒称FR09开放问答或持仓分析已实现。
+
+Task 1: complete — 缺facts/template编译RED，4项模板/独立数字/引用/形状/确定性GREEN，日志runtime/e1-task1-*.log。Key已由用户本机配置，仅检查存在/启用bool不输出。
