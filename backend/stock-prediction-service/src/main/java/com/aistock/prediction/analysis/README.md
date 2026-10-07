@@ -4,3 +4,5 @@
 证据取数5秒完整截止、512KiB上限；指标不足不补零，RAW及陈旧限制显式引用。当前E2a不包含开放问答和持仓分析。
 
 AnalysisRepository保存本人固定快照与尝试；AnalysisService先回放旧操作再取新证据；AnalysisController拒绝未知字段并从会话取身份。V6新增结果/尝试表，MaaS共享槽位于maas目录。
+
+AnalysisPredictionSource：本服务数据库按本人和股票筛选候选，校验五点并固定当前验证；AnalysisPredictionFacts：复用既有解释事实，PRED_命名隔离历史与预测，保存各自版本并计算缓存hash。不触发训练、预测或验证任务。

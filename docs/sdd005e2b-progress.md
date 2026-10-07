@@ -1,0 +1,10 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-10-07-sdd005e2b-prediction-reference-plan.md
+User approved spec and plan; inline execution, BASE03339da, fixed existing branch, no remote.
+Ruling: existing project and tracked ledger/PowerShell wrappers used as in E2a; no Bash wrapper fabricated. Isolated tests sequential.
+Pre-flight Task1→2: Reference includes immutable record/current verification; combine returns existing AnalysisFacts.Facts. Task2→3: nullable predictionId in input, receipt and context; original request must survive selection changes. Task3→4: only affected services rebuilt, production volume retained.
+Ruling: source MySQL test lives in modelcatalog to reuse package-private ModelDatabaseFixture; no production test hook.
+Task1: tests written; RED pending.
+
+Task1: compile RED observed missing AnalysisPredictionSource/AnalysisPredictionFacts; implementations now written, GREEN pending.
+Task1 fixture correction: FAILED/RUNNING must have null snapshot under existing CHECK; Jackson withObject uses JSON Pointer. Initial GREEN failed due fixture, corrected without changing production constraints.
+Task1: complete — three focused tests GREEN, runtime/e2b-task1-green.log. Source candidates filter before pagination; distinct origin/sequence and zero-sample facts covered.
