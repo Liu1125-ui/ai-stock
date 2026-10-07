@@ -8,7 +8,7 @@ import java.security.MessageDigest;
 
 /** Joins separate historical and predictive evidence without inventing actual returns. */
 public final class AnalysisPredictionFacts {
- public static final String PROMPT="grounded-stock-analysis-prediction-v1";
+ public static final String PROMPT="grounded-stock-analysis-prediction-v2";
  private AnalysisPredictionFacts(){}
  public static AnalysisFacts.Facts combine(AnalysisFacts.Facts market,UUID id,AnalysisPredictionSource.Reference reference,String provider,ObjectMapper mapper){try{
   var record=reference.record();if(!id.equals(record.predictionId())||!record.instrumentId().equals(market.context().path("instrumentId").asText()))throw AnalysisFacts.invalid();
