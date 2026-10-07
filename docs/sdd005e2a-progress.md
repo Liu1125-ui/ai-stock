@@ -10,3 +10,7 @@ Task2: persistence RED→GREEN, shared-kind lease and E1 compatibility covered. 
 Task2: complete — focused persistence/security/client/template suite GREEN, own/admin isolation, CSRF/body, replay before dependency, cache and frozen failure preserve result. Logs runtime/e2a-task2-*.log. V6 only isolated DB so far.
 
 Task3: UI RED missing component →53 frontend tests GREEN; parent route test stubs separately-tested panel to keep isolated Pinia context. Production type/build GREEN. Gateway analysis route uses explicit query/body allowlist, no identity header forwarding. Added recovery receipt includes original version/range so resumed operation cannot substitute a new market version.
+
+Final independent review: Critical0/Important1/Minor1. Single fix pass: unsupported crossover literal RED (valid refs with 金叉) and malformed POST date RED (expected400/actual500). Added E2-only unsupported-event/real-time checks and safe date conversion; E1 prompt contract unchanged. Focus GREEN and final regression pending.
+
+Review fix focus: 13/0/0/0 GREEN, runtime/e2a-review-green.log. Final full backend now running serially; UI code unchanged since53 tests/build.
