@@ -1,0 +1,6 @@
+﻿# SDD ledger — plan: docs/superpowers/plans/2026-10-07-sdd005e2-stock-ai-analysis-plan.md
+Design and plan explicitly approved by user. Native inline execution, fixed codex/sdd004-market-refresh branch, no remote. Base116a36e.
+Ruling: tracked ledger and PowerShell commands replace unavailable Bash workspace wrappers, consistent with E1 workflow; no fabricated invocation. CandidateRequestFilter already authenticates /internal/v1/market/*, reuse it rather than duplicate auth.
+Task1: RED pending; exact evidence matching lives in HTTP client, AnalysisFacts independently checks valid shape/order/range/values.
+
+Task1: complete — compile RED for missing controller/facts, then 5 focused tests GREEN (internal auth, missing/RSI boundaries/order, HTTP identity/version/range/redirect/size); runtime/e2a-task1-*.log. Ruling: BoundedAnalysisHttp uses existing bounded forecast transport pattern, separate provider-specific errors and 512KiB evidence limit.
