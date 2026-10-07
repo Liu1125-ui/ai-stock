@@ -8,3 +8,5 @@ Task1: tests written; RED pending.
 Task1: compile RED observed missing AnalysisPredictionSource/AnalysisPredictionFacts; implementations now written, GREEN pending.
 Task1 fixture correction: FAILED/RUNNING must have null snapshot under existing CHECK; Jackson withObject uses JSON Pointer. Initial GREEN failed due fixture, corrected without changing production constraints.
 Task1: complete — three focused tests GREEN, runtime/e2b-task1-green.log. Source candidates filter before pagination; distinct origin/sequence and zero-sample facts covered.
+Task2: initial compile RED (six-field input/new source constructor); current focus GREEN. Added full HTTP candidate/nullable legacy/selection success/hidden replay tests before final task gate.
+Task2: complete — focus GREEN including actual HTTP selection, candidate ownership, legacy five fields and hidden-record original replay; profile and missing-ref regression passed. No real provider calls.
