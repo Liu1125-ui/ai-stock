@@ -80,6 +80,10 @@ services:
       args:
         MODULE: stock-prediction-service
     environment:
+      MAAS_ENABLED: ${MAAS_ENABLED:-false}
+      MAAS_CHAT_URL: ${MAAS_CHAT_URL:-}
+      MAAS_MODEL: ${MAAS_MODEL:-}
+      MAAS_API_KEY: ${MAAS_API_KEY:-}
       SPRING_PROFILES_ACTIVE: compose
       SERVER_PORT: "8080"
       PREDICTION_DB_PASSWORD: ${PREDICTION_DB_PASSWORD}

@@ -4,3 +4,5 @@ Ruling: tracked ledger和显式PowerShell代替技能Bash包装，不声称运�
 Preflight: Task1事实/模板契约供Task2服务保存、Task3纯文本展示；只做已有成功预测解释，不冒称FR09开放问答或持仓分析已实现。
 
 Task 1: complete — 缺facts/template编译RED，4项模板/独立数字/引用/形状/确定性GREEN，日志runtime/e1-task1-*.log。Key已由用户本机配置，仅检查存在/启用bool不输出。
+
+Task 2: implementation + focused GREEN — 9 tests, runtime/e1-task2-green.log. UUID FK charset and JDBC DATETIME mapping fixed based on failures. Temporary isolated MySQL recreated its schemas after restart; production volume untouched. Full security/regression and real provider checks remain pending.
