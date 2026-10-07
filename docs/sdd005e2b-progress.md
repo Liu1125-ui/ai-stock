@@ -10,3 +10,5 @@ Task1 fixture correction: FAILED/RUNNING must have null snapshot under existing 
 Task1: complete — three focused tests GREEN, runtime/e2b-task1-green.log. Source candidates filter before pagination; distinct origin/sequence and zero-sample facts covered.
 Task2: initial compile RED (six-field input/new source constructor); current focus GREEN. Added full HTTP candidate/nullable legacy/selection success/hidden replay tests before final task gate.
 Task2: complete — focus GREEN including actual HTTP selection, candidate ownership, legacy five fields and hidden-record original replay; profile and missing-ref regression passed. No real provider calls.
+Task3: UI RED4/9 missing selector and gateway RED404 observed. UI58 focus GREEN. Ruling: original-prediction link requires HistoryPage deep-link support; added UUID-only query opening via existing owned endpoint, RED1/4 observed. No new privilege.
+Task3: complete — UI60 GREEN, type/build pass; gateway2 GREEN. Deep-link valid/invalid and stale selection guards tested. Final whole-branch review and full regression pending.
