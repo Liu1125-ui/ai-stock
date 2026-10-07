@@ -15,7 +15,7 @@ it('does not show the prior stock name when a new route fails',async()=>{
  vi.mocked(api.daily).mockResolvedValue({instrumentId:'SH600030',state:'EMPTY',versionId:null,provider:null,priceBasis:'RAW',lastTradeDate:null,fetchedAt:null,checkedThrough:null,requestedRange:{from:'2026-07-01',to:'2026-09-30'},actualRange:null,quality:'UNKNOWN',freshness:'UNKNOWN',lastUpdateError:null,formulaVersion:'tech-v1',missingTradingDates:[],explanation:'无日线',bars:[]})
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:MarketAnalysisPage}]})
  await router.push('/market/SH600030');await router.isReady()
- const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true}}})
+ const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
  try{
   await flushPromises();expect(wrapper.find('h1').text()).toBe('旧股票名称')
   await router.push('/market/SZ000002');await flushPromises()

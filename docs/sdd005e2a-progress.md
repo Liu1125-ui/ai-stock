@@ -8,3 +8,5 @@ Task1: complete — compile RED for missing controller/facts, then 5 focused tes
 Task2: persistence RED→GREEN, shared-kind lease and E1 compatibility covered. Ruling: reuse same MaasClient bean with explicit generateAnalysis(facts) rather than construct a second configuration bean; separate system prompt preserved, one HTTP transport and same secrets/budget.
 
 Task2: complete — focused persistence/security/client/template suite GREEN, own/admin isolation, CSRF/body, replay before dependency, cache and frozen failure preserve result. Logs runtime/e2a-task2-*.log. V6 only isolated DB so far.
+
+Task3: UI RED missing component →53 frontend tests GREEN; parent route test stubs separately-tested panel to keep isolated Pinia context. Production type/build GREEN. Gateway analysis route uses explicit query/body allowlist, no identity header forwarding. Added recovery receipt includes original version/range so resumed operation cannot substitute a new market version.
