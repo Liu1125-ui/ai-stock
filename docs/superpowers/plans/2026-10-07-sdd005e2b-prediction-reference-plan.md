@@ -5,7 +5,7 @@
 **Goal:** 单股行情分析可主动引用本人已有五日预测与固定验证版本，保留纯行情模式。
 **Architecture:** MS03本地读取本人预测/验证，合成固定事实后复用E2a共享槽、MaaS客户端与结果存储；Vue主动选择，网关精确增加候选GET。
 **Tech Stack:** Spring Boot/MySQL/JUnit5、Vue3/TypeScript/Vitest、既有华为MaaS。
-**Spec:** docs/superpowers/specs/2026-10-07-sdd005e2b-prediction-reference-design.md，用户以“下一步”确认继续该设计。本计划待审阅。
+**Spec:** docs/superpowers/specs/2026-10-07-sdd005e2b-prediction-reference-design.md，用户以“下一步”确认继续该设计。用户已确认本计划，在当前会话直接执行。
 **Execution:** 当前会话直接顺序执行，保持codex/sdd004-market-refresh，不新建工作树或子对话；无remote不push。生产卷与现有用户保留。
 
 ## Global Constraints

@@ -1,6 +1,6 @@
 # SDD005E2b 行情分析引用本人五日预测
 
-日期：2026-10-07。状态：待用户审阅的细化设计；尚未编码。依据已确认E2总设计和E2a真实验收。维持13业务、五业务服务、ADMIN/USER；不训练新模型，不重新预测，不增加开放问答。
+日期：2026-10-07。状态：用户已确认设计和计划，功能已实现部署；真实综合生成成功验收待追加授权调用。依据已确认E2总设计和E2a真实验收。维持13业务、五业务服务、ADMIN/USER；不训练新模型，不重新预测，不增加开放问答。
 
 ## 目标与方案取舍
 
@@ -32,7 +32,7 @@ POST /api/v1/stock-analyses保留既有五字段，新增可选predictionId（�
 
 新增GET /api/v1/stock-analyses/prediction-options?instrumentId=SH600030&page=1，会话认证，按本人和股票在数据库过滤后分页，每页10条，页码1至10000。只返回选择所需ID、原点日、生成时间、模型标识和目标期摘要，不扫描所有个人记录后在浏览器过滤。网关只追加这个明确GET路径，不扩展任意内部访问。
 
-不改写旧result或operation，不新增业务数据库。预测引用及验证版本写入不可变context_json，操作回执从已存context读取原predictionId。请求hash包含规范化predictionId；纯行情请求保持原hash规则以兼容E2a已保存操作。新增预测上下文hash包含行情事实、提示版本、文本模型、预测ID/完整输入和模型依据以及验证版本。无预测保持grounded-stock-analysis-v1；带预测使用grounded-stock-analysis-prediction-v1。
+不改写旧result或operation，不新增业务数据库。预测引用及验证版本写入不可变context_json，操作回执从已存context读取原predictionId。请求hash包含规范化predictionId；纯行情请求保持原hash规则以兼容E2a已保存操作。新增预测上下文hash包含行情事实、提示版本、文本模型、预测ID/完整输入和模型依据以及验证版本。无预测保持grounded-stock-analysis-v1；带预测原计划使用grounded-stock-analysis-prediction-v1；首次真实结构被拒后，完整JSON示例修正采用grounded-stock-analysis-prediction-v2，旧操作不改写。
 
 新操作按权限固定预测/验证依据后整理完整事实再领取共享MaaS槽；同op重放在依赖读取之前返回已保存状态，不能因最新验证变化重新调用或产生参数冲突。相同op不同predictionId冲突409；新op同固定上下文复用本人成功结果。验证更新只影响用户显式生成的新分析，旧结果标明原版本。
 
@@ -56,4 +56,4 @@ AnalysisInput/Controller/Service/Repository/API类型、Panel、网关白名单�
 
 ## 自查
 
-预测是一项主要业务，此轮AI只解释已保存预测，Transformer继续负责时序预测；验证负责事后评价，MaaS不改写数值。已明确自选预测、权限、时间与口径、缓存和恢复边界。待审阅后细化实施计划，不将设计稿计入已实现业务。
+预测是一项主要业务，此轮AI只解释已保存预测，Transformer继续负责时序预测；验证负责事后评价，MaaS不改写数值。已明确自选预测、权限、时间与口径、缓存和恢复边界。实施与运行验收详见verification-sdd005e2b.md；不将未完成的真实生成验收或整个FR09标为完成。

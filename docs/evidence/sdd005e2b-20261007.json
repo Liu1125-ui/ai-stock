@@ -1,0 +1,39 @@
+{
+  "date": "2026-10-07",
+  "scope": "SDD005E2b",
+  "status": "deployed; real successful generation acceptance pending",
+  "backendFullBeforeRuntimePromptFix": {
+    "tests": 311,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backendRelatedAfterPromptFix": {
+    "tests": 29,
+    "result": "passed"
+  },
+  "frontend": {
+    "tests": 65,
+    "build": "passed"
+  },
+  "runtime": {
+    "health": "six UP",
+    "anonymousOptions": 401,
+    "oldSnapshotsUnchanged": true,
+    "predictionId": "19ddcb7c-3fba-4df3-ba4f-f8eebfeb3f14",
+    "firstOperationId": "75150fb6-6f18-47df-b8ff-d3c9059dd75c",
+    "firstState": "FAILED",
+    "firstCode": "AI_OUTPUT_INVALID",
+    "safeRule": "ROOT_SHAPE",
+    "seconds": 11.939,
+    "paidAttempts": 1,
+    "deployedPrompt": "grounded-stock-analysis-prediction-v2",
+    "originalPredictionLink": "observed after auth refresh fix",
+    "accountUnavailableBanner": "absent after fix"
+  },
+  "pending": [
+    "one additional real call requires user approval",
+    "real reference analysis result not yet accepted",
+    "whole FR09 not complete"
+  ]
+}
