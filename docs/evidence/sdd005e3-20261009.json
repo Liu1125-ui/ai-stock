@@ -45,5 +45,29 @@
     "6d38bd1",
     "7abf219",
     "c6e2f84"
-  ]
+  ],
+  "followUp": {
+    "checkedAt": "2026-10-09T23:25:56.3655398+08:00",
+    "userTriggeredV1": {
+      "state": "FAILED",
+      "durationMs": 8250,
+      "rule": "UNSAFE_LITERAL",
+      "operationId": "8f3520e0-d795-463d-89b8-03f472e05e45",
+      "errorCode": "AI_OUTPUT_INVALID",
+      "exactToken": "not retained"
+    },
+    "v2": {
+      "failed": 0,
+      "answerCount": 0,
+      "agentAdditionalCalls": 0,
+      "deployed": true,
+      "originalHashesUnchanged": true,
+      "artifactMatches": true,
+      "operationCount": 1,
+      "allSixUp": true,
+      "relatedTests": 128,
+      "realAcceptance": "awaiting additional permission",
+      "promptVersion": "grounded-stock-question-v2"
+    }
+  }
 }
