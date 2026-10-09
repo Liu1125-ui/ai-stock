@@ -1,6 +1,6 @@
 # SDD005E3 单股有依据AI问答实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 按用户既有选择在本会话直接执行，完整分支最后做一次独立只读审查。
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking. 按用户既有选择在本会话直接执行，完整分支最后做一次独立只读审查。
 
 **Goal:** 用户围绕本人一份保存分析自由提问，取得自然、可核对、可保存的答案，刷新和恢复不重复调用MaaS。
 
@@ -10,7 +10,7 @@
 
 **Spec:** docs/superpowers/specs/2026-10-07-sdd005e3-stock-question-design.md（用户已确认）。
 
-状态：2026-10-09复核修订，待用户审阅；尚未写产品代码、迁移或调用云模型。设计基线8507078，首次计划fd2bd3b，固定已有codex/sdd004-market-refresh分支；执行前重新检查工作区，不重置用户改动。当前无Git远程，完成后本地小步提交，不push。
+状态：2026-10-09用户批准并实施；Task1—3代码及测试已完成，Task4最终回归与部署验收进行中，未调用真实云模型。历史复核说明保留原时间语境。设计基线8507078，首次计划fd2bd3b，固定已有codex/sdd004-market-refresh分支；执行前重新检查工作区，不重置用户改动。当前无Git远程，完成后本地小步提交，不push。
 
 ## Global Constraints
 
@@ -75,7 +75,7 @@ operation/get/list查询均过滤user_id。无权限与不存在404（包括其�
 
 **Interfaces:** 实现上节QuestionInput/Facts/Answer签名；输入ownedAnalysis为AnalysisRepository.get返回analysisId、createdAt、contextHash、context、paragraphs结构。不直接接受客户端facts。
 
-- [ ] 先写规范化RED：中文/补充平面码点300合法301拒绝；NFC组合字符一致；空白问题、控制字符、不配对代理项拒绝；前后空格规范化相同。示例：
+- [x] 先写规范化RED：中文/补充平面码点300合法301拒绝；NFC组合字符一致；空白问题、控制字符、不配对代理项拒绝；前后空格规范化相同。示例：
 
 ```java
 @Test void countCodePointsAndRejectControls() {
@@ -87,14 +87,14 @@ operation/get/list查询均过滤user_id。无权限与不存在404（包括其�
 }
 ```
 
-- [ ] 运行聚焦命令，确认缺类型/行为RED并记录安全摘要：
+- [x] 运行聚焦命令，确认缺类型/行为RED并记录安全摘要：
 
 ```powershell
 ./runtime/focus-d3b3.ps1 -Modules 'stock-prediction-service' -Tests 'QuestionInputTest,QuestionFactsTest,QuestionAnswerTemplateTest' -Log runtime/e3-task1-red.log
 ```
 
-- [ ] 实现输入规范化：先检验输入非null、代理项配对和原始控制字符，再NFC/固定集合trim，codePointCount验证1—300。normalized返回新不可变QuestionInput，不在replay后改变请求文字。
-- [ ] Facts复制源context且不变更sourceContextHash；校验源analysisId/hash/createdAt、instrumentId、日期、RAW、tech-v1、facts文本类型以及源预测字段一致。新增QA_MA_DEF/QA_MACD_DEF/QA_RSI_DEF等固定定义；context记录sourceAnalysisId/sourceContextHash/sourceCreatedAt、knowledgeVersion、promptVersion、providerModel、question及facts。通过mapper序列化固定顺序结构计算SHA256；hash覆盖问题和模型，禁止只以analysisId缓存。
+- [x] 实现输入规范化：先检验输入非null、代理项配对和原始控制字符，再NFC/固定集合trim，codePointCount验证1—300。normalized返回新不可变QuestionInput，不在replay后改变请求文字。
+- [x] Facts复制源context且不变更sourceContextHash；校验源analysisId/hash/createdAt、instrumentId、日期、RAW、tech-v1、facts文本类型以及源预测字段一致。新增QA_MA_DEF/QA_MACD_DEF/QA_RSI_DEF等固定定义；context记录sourceAnalysisId/sourceContextHash/sourceCreatedAt、knowledgeVersion、promptVersion、providerModel、question及facts。通过mapper序列化固定顺序结构计算SHA256；hash覆盖问题和模型，禁止只以analysisId缓存。
 - [ ] 事实RED样例用JSON写死服务器分析，至少STOCK/AS_OF/CLOSE/MA5_STATE/MACD_STATE/RSI_STATE/BASIS_LIMIT/FRESHNESS_LIMIT；加入纯行情、预测零样本、既有验证三份。断言不会增加不存在PRED_*或误差事实，source context序列化前后相同，换问题/model改变hash。该测试不访问市场或预测Repository。
 - [ ] 写输出RED：根对象未知字段、错误status/topic、三段缺项/重复、未知refs、独立数字/方向、交易建议、金叉、HTML及注入均拒绝；OUT_OF_SCOPE必须空paragraphs；INDICATOR必须QA定义与状态，PREDICTION/VERIFICATION缺PRED_*时合法OUT_OF_SCOPE返回固定资料不足提示，错误ANSWERED拒绝。所有ANSWERED须AS_OF和来源限制，预测主题须口径事实。
 
@@ -109,8 +109,8 @@ operation/get/list查询均过滤user_id。无权限与不存在404（包括其�
 }
 ```
 
-- [ ] 输出先核验严格根字段、枚举与paragraphs数组类型。OUT_OF_SCOPE必须LIMITATION和空段；ANSWERED再核验三段对象字段及文本/refs类型。ANSWERED若主题所需预测事实缺失，直接拒绝模型正文为AI_OUTPUT_INVALID，不将坏JSON、未知引用或模型错误分类转换为成功范围提示；模型应对该问题返回合法OUT_OF_SCOPE，页面使用固定缺依据说明。具备所需事实时再送ExplanationTemplate核验占位符与主题refs。输出拒绝只打印固定reason code，不能打印模型原文或question。
-- [ ] 同聚焦命令记录runtime/e3-task1-green.log，确认退出0；精确git add以上7类文件和两README，小步commit“feat: 问答输入与事实核验”。
+- [x] 输出先核验严格根字段、枚举与paragraphs数组类型。OUT_OF_SCOPE必须LIMITATION和空段；ANSWERED再核验三段对象字段及文本/refs类型。ANSWERED若主题所需预测事实缺失，直接拒绝模型正文为AI_OUTPUT_INVALID，不将坏JSON、未知引用或模型错误分类转换为成功范围提示；模型应对该问题返回合法OUT_OF_SCOPE，页面使用固定缺依据说明。具备所需事实时再送ExplanationTemplate核验占位符与主题refs。输出拒绝只打印固定reason code，不能打印模型原文或question。
+- [x] 同聚焦命令记录runtime/e3-task1-green.log，确认退出0；精确git add以上7类文件和两README，小步commit“feat: 问答输入与事实核验”。
 
 ## Task2：MS03问答记录、本人接口与共享付费槽
 
@@ -119,7 +119,7 @@ operation/get/list查询均过滤user_id。无权限与不存在404（包括其�
 **Interfaces:** 实现总契约的Repository/Service方法；QuestionConfiguration构造QuestionRepository(JdbcTemplate,ObjectMapper)与QuestionService(QuestionRepository,AnalysisRepository,MaasClient,ObjectMapper,Clock)。禁止用户从接口传model/版本/事实。
 
 - [ ] 先写MySQL RED：领取RUNNING、唯一成功记录、同op重放、问题/分析变更409、另一user404；缓存只同user同context；失败留历史、不会保存非法正文、GET无云执行；50秒到期三类型争槽和旧回包；实际SQL事务并发测试两个领取只能一方执行。
-- [ ] 使用fixture通过AnalysisRepository.claim/complete种一份属于user的analysis，不能给问答FK伪造不存在analysis_id。V7迁移后ModelDatabaseFixture在stock_analysis_*删除前依次删stock_question_operation、stock_question_result；现用业务库不执行这些清理。
+- [x] 使用fixture通过AnalysisRepository.claim/complete种一份属于user的analysis，不能给问答FK伪造不存在analysis_id。V7迁移后ModelDatabaseFixture在stock_analysis_*删除前依次删stock_question_operation、stock_question_result；现用业务库不执行这些清理。
 - [ ] RED服务测试用Mockito确保replay先于client.enabled和analysis.get；跨用户analysis.get失败则client从未调用；原源分析不访问market.evidence或VerificationQueryRepository；非法输出传complete(null,error)，成功/范围提示分开。
 
 ```java
@@ -137,14 +137,14 @@ operation/get/list查询均过滤user_id。无权限与不存在404（包括其�
 }
 ```
 
-- [ ] 运行QuestionMysqlTest,QuestionHttpTest,QuestionServiceTest,MaasClientTest聚焦RED；HTTP假服务支持捕获request，检验question仅在用户消息、system不包含用户原文；facts JSON只有白名单股票事实，无question复制到事实/邮箱/userId。覆盖35秒完整响应、128KiB、跳转拒绝和坏JSON，保留E1/E2回归。
-- [ ] 建表采用现有ascii_bin UUID/utf8mb4_bin业务JSON。result包含spec全部字段，status ANSWERED/OUT_OF_SCOPE CHECK；operation state RUNNING/SUCCEEDED/FAILED CHECK且终态answer_id/error_code一致。user+context_hash唯一，本库analysis_id FK；operation有answer_id可空FK。问题最多1200 UTF-8字节范围内，VARCHAR(1200)并由代码限制码点。
-- [ ] 请求hash使用规范化问题和analysisId的JSON序列化SHA256，不用含分隔符歧义的直接拼接。claim事务锁共享槽，先重放，再缓存，未命中才领取STOCK_QUESTION并插RUNNING；唯一缓存冲突以同用户读现有结果处理，不覆盖。
-- [ ] complete事务先gate.lock(now)，仅自己的未过期STOCK_QUESTION槽可提交；ANSWERED存核验后段，OUT_OF_SCOPE存空段及固定topic，失败只安全code；已终态直接回执。到期恢复追加失败状态AI_INTERRUPTED，不能修改另一种槽。
-- [ ] GET operation只读取本人状态，不自动占槽或触发云。到期RUNNING返回expired=true；页面提供“结束过期请求”，用户明确点击后POST原operationId/analysisId/question，事务恢复原操作为FAILED/AI_INTERRUPTED且不调用模型，再解锁新问题。不能让用户依赖另一请求碰巧清槽。GET404不代表先前POST不会稍后落库：保留原输入及op，显示“恢复原请求”，用户明确点击仅POST同原三字段；先前已领取则回放，否则至多领取执行一次。列表和GET按本人过滤，latestAttempt含原question、analysisId、op、leaseUntil、expired。未知、超时、503或401均不自动新建op。
-- [ ] MaasClient default generateQuestion默认受控AI_NOT_CONFIGURED，旧实现兼容；HttpMaasClient抽出统一有界传输重载send(facts,system,question)，旧两入口用无question版本，不改变旧payload。新系统提示包含完整ANSWERED/OUT_OF_SCOPE JSON范例、固定枚举、事实占位符、主题必引和不执行用户指令，用户消息JSON含question和facts。
-- [ ] Controller从Actor取userId，readNBytes(2049)，根仅三字段、严格UUID/text，服务规范化；GET UUID与page有效，ApiResponse及traceId沿用。security authenticated列表增加根与/**，不permitAll。
-- [ ] 同聚焦命令GREEN，再顺序运行AnalysisMysqlTest,AnalysisHttpTest,AnalysisServiceTest,MaasClientTest与Question*Test；禁止通配*匹配手工RealMaasProbe。记录runtime/e3-task2-green.log，精确暂存该任务路径，commit“feat: 本人问答接口与不可变记录”。
+- [x] 运行QuestionMysqlTest,QuestionHttpTest,QuestionServiceTest,MaasClientTest聚焦RED；HTTP假服务支持捕获request，检验question仅在用户消息、system不包含用户原文；facts JSON只有白名单股票事实，无question复制到事实/邮箱/userId。覆盖35秒完整响应、128KiB、跳转拒绝和坏JSON，保留E1/E2回归。
+- [x] 建表采用现有ascii_bin UUID/utf8mb4_bin业务JSON。result包含spec全部字段，status ANSWERED/OUT_OF_SCOPE CHECK；operation state RUNNING/SUCCEEDED/FAILED CHECK且终态answer_id/error_code一致。user+context_hash唯一，本库analysis_id FK；operation有answer_id可空FK。问题最多1200 UTF-8字节范围内，VARCHAR(1200)并由代码限制码点。
+- [x] 请求hash使用规范化问题和analysisId的JSON序列化SHA256，不用含分隔符歧义的直接拼接。claim事务锁共享槽，先重放，再缓存，未命中才领取STOCK_QUESTION并插RUNNING；唯一缓存冲突以同用户读现有结果处理，不覆盖。
+- [x] complete事务先gate.lock(now)，仅自己的未过期STOCK_QUESTION槽可提交；ANSWERED存核验后段，OUT_OF_SCOPE存空段及固定topic，失败只安全code；已终态直接回执。到期恢复追加失败状态AI_INTERRUPTED，不能修改另一种槽。
+- [x] GET operation只读取本人状态，不自动占槽或触发云。到期RUNNING返回expired=true；页面提供“结束过期请求”，用户明确点击后POST原operationId/analysisId/question，事务恢复原操作为FAILED/AI_INTERRUPTED且不调用模型，再解锁新问题。不能让用户依赖另一请求碰巧清槽。GET404不代表先前POST不会稍后落库：保留原输入及op，显示“恢复原请求”，用户明确点击仅POST同原三字段；先前已领取则回放，否则至多领取执行一次。列表和GET按本人过滤，latestAttempt含原question、analysisId、op、leaseUntil、expired。未知、超时、503或401均不自动新建op。
+- [x] MaasClient default generateQuestion默认受控AI_NOT_CONFIGURED，旧实现兼容；HttpMaasClient抽出统一有界传输重载send(facts,system,question)，旧两入口用无question版本，不改变旧payload。新系统提示包含完整ANSWERED/OUT_OF_SCOPE JSON范例、固定枚举、事实占位符、主题必引和不执行用户指令，用户消息JSON含question和facts。
+- [x] Controller从Actor取userId，readNBytes(2049)，根仅三字段、严格UUID/text，服务规范化；GET UUID与page有效，ApiResponse及traceId沿用。security authenticated列表增加根与/**，不permitAll。
+- [x] 同聚焦命令GREEN，再顺序运行AnalysisMysqlTest,AnalysisHttpTest,AnalysisServiceTest,MaasClientTest与Question*Test；禁止通配*匹配手工RealMaasProbe。记录runtime/e3-task2-green.log，精确暂存该任务路径，commit“feat: 本人问答接口与不可变记录”。
 
 ## Task3：网关、前端提问与原请求恢复
 
@@ -172,8 +172,8 @@ export function questionOperation(operationId:string):Promise<QuestionAttempt>;
 // StockQuestionPanel props: analysisId:string, instrumentId:string
 ```
 
-- [ ] 网关RED覆盖根GET/POST、answerUUID GET、operations/UUID GET与OPTIONS；错误方法/任意内部路径404；query只analysisId/page；超2048字节413；假user/role头不传，403与安全4xx保持，503受控。
-- [ ] 前端RED覆盖建议按钮只填输入、不调用；发送唯一POST；记录刷新仅GET；没有analysis不发送；state未知保留原question/analysisId/op，编辑不能改原请求；重载从latestAttempt恢复后GET原operation；page切换不丢pending；stock/analysis/user切换旧响应不显示。
+- [x] 网关RED覆盖根GET/POST、answerUUID GET、operations/UUID GET与OPTIONS；错误方法/任意内部路径404；query只analysisId/page；超2048字节413；假user/role头不传，403与安全4xx保持，503受控。
+- [x] 前端RED覆盖建议按钮只填输入、不调用；发送唯一POST；记录刷新仅GET；没有analysis不发送；state未知保留原question/analysisId/op，编辑不能改原请求；重载从latestAttempt恢复后GET原operation；page切换不丢pending；stock/analysis/user切换旧响应不显示。
 
 ```typescript
 it('a suggestion fills input without generating',async()=>{
@@ -187,10 +187,10 @@ it('a suggestion fills input without generating',async()=>{
 
 Mock api/questions所有四函数及auth.store，按当前StockAiAnalysisPanel.test的模拟已登录测试方式初始化，不能测试生产账号。另写OUT_OF_SCOPE明确显示、FAILED保留旧回答、非法答案不渲染HTML、300/301补充码点、服务器身份变化使旧回答失效。
 
-- [ ] 运行前端聚焦RED和QuestionProxyTest聚焦RED，记录安全摘要。组件采用script setup，API统一调用现有request封装，禁止另造Cookie或跳过CSRF。
-- [ ] QuestionPanel独立维护input、pending、latestAttempt、page、selectedAnswer与generation；旧pending冻结，用GET操作查询恢复。选择当前分析由父面板传result.analysisId，有result才挂载；无result在父面板明确显示先生成或选择分析提示。切行情版本不修改已经保存的analysisId问答依据。预测选择变但未生成新分析时问答仍明确绑定保存分析。
-- [ ] 成功/范围提示显示问题和三段或固定拒绝，数据截止和查看依据单独展开；原问题用文本渲染，refs与元数据不混入正文。auth.ts的401受保护路径识别补入/stock-questions，并测试会话过期触发aistock:auth-required和清空旧身份；不能仅新增后端security路径。历史列表分页不重发POST。只有终态或确定未领取错误才能清pending；网络未知不能创建新op。
-- [ ] 网关按现有Analysis代理实现安全透传，但使用问答独立错误说明；新增安全方法白名单，绝不匹配任意/**写路径。Nginx长预算正则精确修改为：
+- [x] 运行前端聚焦RED和QuestionProxyTest聚焦RED，记录安全摘要。组件采用script setup，API统一调用现有request封装，禁止另造Cookie或跳过CSRF。
+- [x] QuestionPanel独立维护input、pending、latestAttempt、page、selectedAnswer与generation；旧pending冻结，用GET操作查询恢复。选择当前分析由父面板传result.analysisId，有result才挂载；无result在父面板明确显示先生成或选择分析提示。切行情版本不修改已经保存的analysisId问答依据。预测选择变但未生成新分析时问答仍明确绑定保存分析。
+- [x] 成功/范围提示显示问题和三段或固定拒绝，数据截止和查看依据单独展开；原问题用文本渲染，refs与元数据不混入正文。auth.ts的401受保护路径识别补入/stock-questions，并测试会话过期触发aistock:auth-required和清空旧身份；不能仅新增后端security路径。历史列表分页不重发POST。只有终态或确定未领取错误才能清pending；网络未知不能创建新op。
+- [x] 网关按现有Analysis代理实现安全透传，但使用问答独立错误说明；新增安全方法白名单，绝不匹配任意/**写路径。Nginx长预算正则精确修改为：
 
 ```nginx
 location ~ ^/api/v1/(?:predictions|stock-analyses|stock-questions)(?:/|$) {
@@ -207,7 +207,7 @@ location ~ ^/api/v1/(?:predictions|stock-analyses|stock-questions)(?:/|$) {
 
 其余location保留，pnpm --dir frontend exec vitest run nginx.test.js增加问答路由及普通API8秒断言。
 
-- [ ] 顺序GREEN：pnpm --dir frontend test、pnpm --dir frontend build、pnpm --dir frontend exec vitest run nginx.test.js，网关QuestionProxyTest/AnalysisProxyTest聚焦。记录runtime/e3-task3-ui.log/build.log/gateway.log，精确暂存该任务文件，commit“feat: 股票详情页有依据问答”。
+- [x] 顺序GREEN：pnpm --dir frontend test、pnpm --dir frontend build、pnpm --dir frontend exec vitest run nginx.test.js，网关QuestionProxyTest/AnalysisProxyTest聚焦。记录runtime/e3-task3-ui.log/build.log/gateway.log，精确暂存该任务文件，commit“feat: 股票详情页有依据问答”。
 
 ## Task4：最终检查、部署和真实验收
 
@@ -289,3 +289,6 @@ Task2安全输出日志要求覆盖复用ExplanationTemplate：删除unsafe lite
 Task3恢复存储的接口明确为savePending(userId,input)、readPending(userId,analysisId)、removePending(userId,analysisId)、clearQuestionRecovery(userId)；其实现放stores/questionRecovery.ts，避免auth store引用pages组件。save失败抛受控前端错误。read校验JSON结构、UUID和当前用户，不信任浏览器存储能赋予权限；损坏记录移除并说明，不自动构造新付费请求。profile初始null仅等待账号确认，不清除同用户刷新快照；显式forget/退出/身份切换才清旧用户快照。测试覆盖初始null到同用户正常恢复，不能在初始化时误删。
 
 计划中的验收证据名称采用实际日期替换规则是文件命名规范，不是缺失实现内容。计划文档使用设计日文件名便于既有链接，复核日期记录在正文。
+
+## 执行记录说明
+2026-10-09 Task1—3核心实现和自动回归完成，完整328项后端、77项前端通过；详细测试矩阵中未逐条独立断言的扩展样例保持未勾选，不能把核心回归等同计划每一种样例都已覆盖。唯一审查的两项Important均已修复；其他矩阵扩展记为后续质量补强。部署已完成，真实云调用仍待授权。

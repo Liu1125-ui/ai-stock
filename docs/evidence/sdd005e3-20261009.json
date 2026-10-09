@@ -1,0 +1,49 @@
+{
+  "checkedAt": "2026-10-09T23:04:09.8660594+08:00",
+  "scope": "SDD005E3",
+  "backend": {
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "log": "runtime/e3-final-backend.log",
+    "tests": 328
+  },
+  "frontend": {
+    "build": "passed",
+    "failed": 0,
+    "nginxTest": "passed",
+    "tests": 78
+  },
+  "deployment": {
+    "anonymousQuestionStatus": 401,
+    "nginxConfig": "passed",
+    "flywayV7": true,
+    "originalHashesUnchanged": true,
+    "questionOperationCount": 0,
+    "answerCount": 0,
+    "servicesUp": [
+      18080,
+      18081,
+      18082,
+      18083,
+      18084,
+      18085
+    ]
+  },
+  "review": {
+    "importantFixed": 2,
+    "rounds": 1,
+    "critical": 0,
+    "important": 2
+  },
+  "realMaasCalls": 0,
+  "realAcceptance": "awaiting permission",
+  "browser": "passed: login, historical E2b read, suggested input, read-only refresh, zero operation/answer, screenshot ready",
+  "commits": [
+    "35bc427",
+    "3f13265",
+    "6d38bd1",
+    "7abf219",
+    "c6e2f84"
+  ]
+}
