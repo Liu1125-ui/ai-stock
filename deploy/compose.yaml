@@ -145,6 +145,9 @@ services:
       SMTP_STARTTLS_REQUIRED: ${SMTP_STARTTLS_REQUIRED:-false}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MARKET_URL: ""
+      MARKET_SERVICE_URL: ""
+      USER_SERVICE_URL: ""
+      ALERT_MAX_RULES: ${ALERT_MAX_RULES:-50}
     ports:
       - "127.0.0.1:18085:8080"
     depends_on:

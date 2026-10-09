@@ -2,6 +2,12 @@ spring:
   application:
     name: stock-notification-service
 aistock:
+  user:
+    url: ${USER_SERVICE_URL:}
+  market:
+    url: ${MARKET_SERVICE_URL:}
+  alert:
+    max-rules: ${ALERT_MAX_RULES:50}
   internal:
     token: ${SERVICE_TOKEN:}
   mail:

@@ -20,10 +20,16 @@ spring:
           stock-market-service:
             connectTimeout: 2000
             readTimeout: 5000
+          stock-notification-service:
+            connectTimeout: 2000
+            readTimeout: 12000
+            followRedirects: false
           stock-user-service:
             connectTimeout: 2000
             readTimeout: 5000
 aistock:
+  notification:
+    url: ${NOTIFICATION_SERVICE_URL:}
   prediction:
     url: ${PREDICTION_SERVICE_URL:}
   market:
