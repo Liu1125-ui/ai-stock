@@ -49,3 +49,5 @@ it('does not submit an old write after account changes while waiting for csrf',a
  vi.stubGlobal('fetch',vi.fn().mockImplementation((url:string)=>url==='/api/v1/auth/csrf'?new Promise<Response>(resolve=>{release=resolve}):(writes++,Promise.resolve(response(null)))))
  const old=request('/predictions','POST',{operationId:'original-request'}).then(()=>({code:'unexpected-success'}),error=>error);store.profile={userId:'second',role:'USER'} as never;release(response({token:'late-csrf'}));expect((await old).code).toBe('AUTH_CONTEXT_CHANGED');expect(writes).toBe(0)
 })
+
+it('question endpoint 401 signals identity expiration without replay',async()=>{const onExpired=vi.fn();window.addEventListener('aistock:auth-required',onExpired);try{vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({code:'AUTH_REQUIRED',message:'请登录'}),{status:401})));const {request}=await import('./auth');await expect(request('/stock-questions?analysisId=test')).rejects.toMatchObject({code:'AUTH_REQUIRED'});expect(onExpired).toHaveBeenCalledTimes(1);expect(fetch).toHaveBeenCalledTimes(1)}finally{window.removeEventListener('aistock:auth-required',onExpired)}})
