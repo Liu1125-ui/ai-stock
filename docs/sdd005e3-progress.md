@@ -5,3 +5,5 @@ Preflight Task1→2: normalized QuestionInput/Facts/Answer shared. Task2→3: re
 Task1: tests being written, RED pending.
 Task1 RED observed missing QuestionInput/Facts/AnswerTemplate. Implemented minimal production behavior; GREEN pending.
 Task1: complete — 7 focused tests GREEN, runtime/e3-task1-green.log. Source and cache hash frozen; unknown fields excluded; per-topic references enforced.
+Task2 RED compile observed missing Repository/Service/generateQuestion. Implemented V7, shared gate, strict controller, own records; GREEN pending.
+Task2: complete — focused database/service and HTTP/security/transport regressions GREEN. Initial database connection refusal traced to stopped test container; existing isolated container restarted. No production DB touched. Task3 UI RED missing files observed.
