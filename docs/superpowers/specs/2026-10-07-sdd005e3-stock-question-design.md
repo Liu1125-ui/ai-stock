@@ -1,6 +1,6 @@
 # SDD005E3 单股有依据问答设计
 
-日期：2026-10-07。状态：设计草案已自查，待用户审阅；未实现、未迁移、未部署、未调用MaaS。
+日期：2026-10-07。状态：用户已确认设计，2026-10-09复核补充实现细节；未实现、未迁移、未部署、未调用MaaS。
 
 ## 1 用户目标与现有依据
 
@@ -48,11 +48,11 @@
 
 ## 5 模型输出与科学边界
 
-一次MaaS调用输出严格根对象status/topic/paragraphs。status为ANSWERED或OUT_OF_SCOPE；topic为INDICATOR/PREDICTION/VERIFICATION/RISK/LIMITATION。ANSWERED的paragraphs结构继续使用overview/readout/risk，每段kind/template/refs，提取为仅paragraphs的对象送ExplanationTemplate；OUT_OF_SCOPE必须paragraphs为空，返回程序固定的范围提示，不展示未经核验的模型拒绝正文。字段多余、类型错误、未知status/topic均拒绝。
+一次MaaS调用输出严格根对象status/topic/paragraphs。status为ANSWERED或OUT_OF_SCOPE；topic为INDICATOR/PREDICTION/VERIFICATION/RISK/LIMITATION。ANSWERED的paragraphs结构继续使用overview/readout/risk，每段kind/template/refs，提取为仅paragraphs的对象送ExplanationTemplate；OUT_OF_SCOPE必须topic为LIMITATION且paragraphs为空，返回程序固定的范围提示，不展示未经核验的模型拒绝正文。字段多余、类型错误、未知status/topic均拒绝。
 
 知识与数字、日期、代码、价格、方向、验证指标全部使用服务器事实占位符，refs精确对应。使用现有500字符模板限制和安全过滤，问答额外禁止未经核验的金叉、死叉、突破、穿越及实时断言。问题原文不作为答案事实占位符，避免借替换机制绕过输出核验。
 
-各主题必须有对应事实：INDICATOR至少一个QA指标定义及一个当前指标状态；PREDICTION必须有PRED_ORIGIN_DATE/PRED_TREND/PRED_RELATIVE_ORIGIN/PRED_LIMIT；VERIFICATION必须有PRED_VERIFICATION/PRED_LIMIT；RISK与LIMITATION至少BASIS_LIMIT/FRESHNESS_LIMIT。所有可接受回答说明AS_OF；涉及预测必须说明PRED_CONTEXT_RELATION。不引用预测的分析缺相关事实时，返回确定性资料不足说明，不能补取未选择的预测。
+各主题必须有对应事实：INDICATOR至少一个QA指标定义及一个当前指标状态；PREDICTION必须有PRED_ORIGIN_DATE/PRED_TREND/PRED_RELATIVE_ORIGIN/PRED_LIMIT；VERIFICATION必须有PRED_VERIFICATION/PRED_LIMIT；RISK与LIMITATION至少BASIS_LIMIT/FRESHNESS_LIMIT。所有可接受回答说明AS_OF；涉及预测必须说明PRED_CONTEXT_RELATION。不引用预测的分析缺相关事实时，模型须返回合法OUT_OF_SCOPE，页面显示程序固定的资料不足说明，不能补取未选择的预测；模型错误返回ANSWERED则按AI_OUTPUT_INVALID拒绝，不将非法正文转换成成功结果。
 
 服务端可在调用前拒绝严格结构、权限、明显缺失条件，但不声称能仅靠关键词穷尽任意语义或完全阻止幻觉。MaaS的主题分类和回答是否贴题仍需人工案例评价。即使数字核验通过，也不能将其包装为事实正确性全部保证；错误主题或不贴题在评审样例中记录并修正。
 
@@ -102,3 +102,7 @@ MaasOperationGate增加STOCK_QUESTION并在过期恢复映射到问答操作表�
 已对照FR-09/AC-09、E2设计及当前AnalysisService、ExplanationTemplate、MaasClient、MaasOperationGate核对。本设计保持单一证据、本人权限、旧问答不改写、数值由程序提供；补齐自由提问的输入隔离、语义限制、持久化、GET恢复、统一付费并发和新Nginx路由。没有把旧行情或旧验证称为最新，没有把通俗说明等同于预测正确性。
 
 设计已自查，代码尚未开始。用户审阅这份设计后编写逐任务实施计划，再按已有本会话直接执行方式落实。实验、每周模型更新、比较/持仓、预警与统计仍在原范围，不因本轮问答验收宣称整个系统完成。
+
+## 2026-10-09计划复核同步
+
+没有修改业务范围。补充实现约束：①未知状态GET优先，暂时404保留原op，用户明确恢复仅重放同原POST；②过期请求可明确结束，原POST只做租约失败清理，不重新调用模型；③同标签页恢复快照仅存当前用户的固定问题和请求号，终态/退出/切账号清除，存储失败阻止新发送；④新问答路由同步前端401身份失效处理；⑤指标定义与同类状态匹配，任意预测引用须带原点、验证及口径限制；⑥同op跨用户404、本人不同参数409；⑦新接口局部拒绝重复JSON字段与尾随内容；⑧缓存必须包括sourceAnalysisId避免答案挂错分析。规范化、测试命令和对应测试详见实施计划2026-10-09复核补充，不把文档审核记成产品验收。
