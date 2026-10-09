@@ -13,3 +13,5 @@ predictions.ts：已发布模型、本人预测请求/详情/分页/隐藏接口
 
 verifications.ts提供可信会话本人验证列表与版本详情GET，复用auth.request及账号请求世代保护。十进制价格/误差为字符串、无样本指标null；不提供伪造用户ID或绕过身份的参数。
 questions.ts：本人保存分析的问答POST/列表/详情/操作GET，沿用会话与CSRF，未确认请求复用原操作号。
+
+alerts.ts：当前用户预警规则与通知偏好API；阈值以十进制字符串传输，requestId用于创建幂等，revision用于并发更新保护。
