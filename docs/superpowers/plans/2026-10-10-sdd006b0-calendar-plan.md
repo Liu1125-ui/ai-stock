@@ -19,25 +19,28 @@ Spec: docs/superpowers/specs/2026-10-10-sdd006-alert-notification-design.md V1.1
 
 ## Task 1 — 独立来源采集
 Files: algorithm/app/calendar/{provider.py,worker.py,README.md}、app/main.py、tests/test_calendar_source.py、tests/README.md。
-- [ ] RED: 独立查询无股票价格调用，连续含休市日，缺失/重复/非法标志/源错误；HTTP身份/请求界限/繁忙/超时。
-- [ ] 实现严格请求及单SDK会话，完整日历与规范哈希；子进程沿用共享槽，客户端断开也由工作线程持有到退出。
-- [ ] pytest通过，README说明来源及用途，本地提交。
+- [x] RED: 独立查询无股票价格调用，连续含休市日，缺失/重复/非法标志/源错误；HTTP身份/请求界限/繁忙/超时。
+- [x] 实现严格请求及单SDK会话，完整日历与规范哈希；子进程沿用共享槽，客户端断开也由工作线程持有到退出。
+- [x] pytest通过，README说明来源及用途，本地提交。
 Produces: operationId/state/candidate，candidate为provider、start、end、fetchedAt、sourcePayloadHash、days(date/open)；成功不得缺candidate，失败不得带candidate。
 
 ## Task 2 — MS-02日历持久化及边界消费
 Files: calendar/{CalendarRecords.java,CalendarCollector.java,CalendarService.java,CalendarController.java,README.md}；refresh/CalendarCollectorClient.java；V9__independent_calendar.sql；alert/AlertBoundaryService.java；配置；tests/calendar及support/MarketDatabaseFixture.java。
-- [ ] RED: MySQL幂等/冲突、完整验证/失败保留、旧响应不覆盖、TTL与覆盖；真实服务代理读回。边界周末/长假20点前后、缺日拒绝。
-- [ ] 独立版本/头/操作回执同库短事务；HTTP在事务外；并发最终检查回执。只有已验证日历进入当前头；旧版本保留。用构造器注入，不访问代理字段。
-- [ ] POST /internal/v1/market/calendar/refresh 输入operationId/start/end；GET /internal/v1/market/calendar 返回当前版本及覆盖状态。Controller严格JSON/现有内部令牌保护；失败统一BusinessException。
-- [ ] 预警边界消费新日历，保持既有返回合同；行情RAW日历完整时可回退原逻辑，缺失仍拒绝。不修改已存规则边界或预测输入。
-- [ ] 定向和隔离MySQL受影响回归通过；本地提交。
+- [x] RED: MySQL幂等/冲突、完整验证/失败保留、旧响应不覆盖、TTL与覆盖；真实服务代理读回。边界周末/交易日20点前后、缺日拒绝；长假评价场景留后续B。
+- [x] 独立版本/头/操作回执同库短事务；HTTP在事务外；并发最终检查回执。只有已验证日历进入当前头；旧版本保留。用构造器注入，不访问代理字段。
+- [x] POST /internal/v1/market/calendar/refresh 输入operationId/start/end；GET /internal/v1/market/calendar 返回当前版本及范围/采集时间元数据；GET不承诺覆盖，实际边界必须调用covering核验TTL和所需日期。Controller严格JSON/现有内部令牌保护；失败统一BusinessException。
+- [x] 预警边界消费新日历，保持既有返回合同；行情RAW日历完整时可回退原逻辑，缺失仍拒绝。不修改已存规则边界或预测输入。
+- [x] 定向和隔离MySQL受影响回归通过；本地提交。
 Consumes: Task1严格candidate；Produces: 固定snapshot与覆盖查询，供后续MS-04调用。
 
 ## Task 3 — 审查、本机验证与文档
-- [ ] 完整后端回归及algorithm测试；一次全切片独立审查，Important用RED/GREEN修复，Minor记入待办。
-- [ ] 只更新algorithm/market；真实只读采集2026-07-01至2026-11-09日历后发布独立版本（不发布行情），核验真实休市标记与固定未来时点边界；有界失败如实记录。
-- [ ] 六服务健康、内部401/网关404、三股边界、新日历持久化；原行情头/预测模型/邮件数量保持不变。
-- [ ] 更新状态、待办、验收及执行记录；只本地提交。不开启自动扫描/站内通知/预警邮件，本片不声称B全完成。
+- [x] 完整后端回归及algorithm测试；一次全切片独立审查，Important用RED/GREEN修复，Minor记入待办。
+- [x] 只更新algorithm/market；真实只读采集2026-07-01至2026-11-09日历后发布独立版本（不发布行情），核验真实休市标记与固定未来时点边界；有界失败如实记录。
+- [x] 六服务健康、内部401/网关404、三股边界、新日历持久化；原行情头/预测模型/邮件数量保持不变。
+- [x] 更新状态、待办、验收及执行记录；只本地提交。不开启自动扫描/站内通知/预警邮件，本片不声称B全完成。
 
 ## Preflight
 Task1candidate严格字段与Task2HTTP解码一致；canonical哈希使用每行date+冒号+(1/0)+换行的UTF-8 SHA256，排序且不得漏自然日。Task2 snapshot与AlertBoundary已有definition不变，calendarHash仍由实际所用日历计算。沿用当前feature checkout和本机固定部署路径；不是main，不合并不push。Windows原生ledger代替POSIX辅助脚本，记录全部取舍。
+
+## Final rulings
+最终审查要求防止未来子区间丢失当日覆盖：covering查询所有未过期且满足所需区间的不可变版本，而非只查询头。GET状态字段Minor延后，当前明确为审计快照；后续调度必须另行判定覆盖和TTL。真实验证及边界模拟见verification-sdd006b0.md。

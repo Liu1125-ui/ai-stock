@@ -7,4 +7,5 @@
 MODEL_ARTIFACT_ROOT只读挂载。PREDICTION_MODEL_AUTHORITY_URL与MARKET_INPUT_AUTHORITY_URL由受信部署配置指定，拒绝重定向，响应64KiB，socket3秒，模型工作总45秒共享单槽。未发布、数据过期或服务异常返回受控失败，不改旧模型/行情。
 
 测试：python -m pytest -q；生成fixture只验证协议/计算，不作为实验效果。真实研究/历史回放保留此前证据。用户任务/数值持久化/预测页面由下一子步完成，原候选未自动发布。代码由Codex生成，无核实CodeArts差异。
-`nSDD006B0新增受保护POST /internal/v1/market/calendar-collect：独立查询日历，日期不依赖股票行情。共享单采集槽及25秒子进程；MS-02负责核验与持久化，尚未接入自动预警。
+
+SDD006B0新增受保护POST /internal/v1/market/calendar-collect：独立查询日历，日期不依赖股票行情。共享单采集槽及25秒子进程；MS-02负责核验与持久化，尚未接入自动预警。
