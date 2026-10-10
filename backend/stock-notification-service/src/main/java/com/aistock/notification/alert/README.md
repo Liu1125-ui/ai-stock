@@ -4,3 +4,5 @@
 安全：公开端点由NotificationSecurityFilter解析Cookie会话并校验Origin/CSRF；NotificationAccess通过有限超时的Feign调用当前身份与本人资料，不能信任客户端userId或邮箱验证标志。AlertController严格字段与JSON类型校验，网关只转发精确白名单。
 
 仓储通过jdbc()方法访问，避免直接读取Spring代理字段。NotificationResponseLimit在解码前限制所有内部响应为64KiB（包括未知长度和错误正文），关闭原响应体；超限失败，不降级为已验证身份。
+
+B2基础：AlertAccountClient读取权威账号状态，AlertEvidenceClient核对固定证据及当前边界；AlertRemoteHttp使用服务发现或显式内部地址，限制响应128KiB、连接2秒/整体30秒，禁用重定向。尚未接入自动评价/扫描，邮件未启用。
