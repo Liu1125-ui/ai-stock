@@ -64,6 +64,7 @@ services:
       SPRING_PROFILES_ACTIVE: compose
       SERVER_PORT: "8080"
       MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD}
+      CALENDAR_TTL_DAYS: ${CALENDAR_TTL_DAYS:-7}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       ALGORITHM_URL: http://algorithm:8090
     ports:
