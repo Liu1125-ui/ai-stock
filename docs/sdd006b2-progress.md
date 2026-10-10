@@ -59,3 +59,16 @@ Task5公开消息/历史API及网关；Task6消息中心及首页摘要；Task7�
 测试：新增CalendarPlan4项、MarketClient3项、ScanMysql8项、ScanPlanMysql10项共25项；原SchedulerWiring也核验新增bean。缺类/客户端RED后实现；自审复现日历暂停诊断缺失（预期明确原因、实际null），修复后清理恢复提示的分支也通过。最终完整后端clean verify共464项，失败/错误/跳过均0，日志runtime/sdd006b2-scan-full.log，证据[evidence](evidence/sdd006b2-scan-tests.json)。测试日期、日历及来源为隔离夹具，不是新取得的真实交易所行情。
 
 实施工具为Codex。当前只应用13316隔离库V6；未部署或开启真实扫描、未改业务容器/业务数据库、未调用真实Baostock/Tushare/MaaS、未发送邮件。Task5站内消息接口、Task6消息中心及规则历史页面、Task7最终独立审查/部署/真实验收继续按计划；邮件仍为C阶段。前端与算法未改，本轮未重复其测试。
+
+## Task5：本人站内消息与触发历史接口
+
+已实现五个公开接口：消息分页（全部/未读）、未读计数、单条已读、最多50个唯一ID的批量已读、本人规则触发历史。新接口拒绝未知/重复查询参数、非完整UUID、非法批量字段与越界分页；网关只转发精确公开路径与方法，内部评价接口继续不开放。
+
+- owner只来自已验证会话，ADMIN也仅能访问自己的记录；他人及不存在记录统一404。批量先排序加锁并校验全部归属，再更新；混合请求整批回滚，重复操作保留首次readAt。
+- 分页列表、total和unreadCount采用同一REPEATABLE_READ事务；并发已读不会在同次查询中产生相互矛盾的数据。创建时间/ID倒序，历史来自触发时Snapshot，修改当前阈值不改写旧消息。
+- 安全测试复现重复Origin只检查首值的问题（期望403实际400），现拒绝重复Origin和CSRF请求头。继承会话、来源、CSRF、4096字节请求保护。邮件deliveryAvailability仍NOT_ENABLED。
+- evaluationAvailability由ALERT_EVALUATION_ENABLED控制，默认false；创建/列表/修改及幂等创建重放都反映当前配置。Compose解析核对三个扫描/评价开关均false。实际启用留待Task7部署验收。
+
+完整后端clean verify **481项通过**，失败/错误/跳过均0。新消息MySQL7、安全7，网关4、规则MySQL6及既有保护回归通过；见[evidence](evidence/sdd006b2-inbox-tests.json)，日志runtime/sdd006b2-inbox-full.log。仅隔离测试库；无新迁移、无真实来源调用/MaaS/邮件，无容器部署。前端及算法未修改，未重复其测试。
+
+Task5完成；Task6消息中心/历史页面、Task7最终独立审查、部署和真实链路验收待完成。当前浏览器页面尚未接入这些新接口，不将接口完成写成上线。

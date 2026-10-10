@@ -159,6 +159,7 @@ services:
       MARKET_SERVICE_URL: ""
       USER_SERVICE_URL: ""
       ALERT_MAX_RULES: ${ALERT_MAX_RULES:-50}
+      ALERT_EVALUATION_ENABLED: ${ALERT_EVALUATION_ENABLED:-false}
     ports:
       - "127.0.0.1:18085:8080"
     depends_on:

@@ -12,12 +12,13 @@ public class NotificationApiProxyController {
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(NotificationApiProxyController.class);
     private final NotificationPublicClient client;private final ObjectMapper mapper;
     public NotificationApiProxyController(NotificationPublicClient client,ObjectMapper mapper){this.client=client;this.mapper=mapper;}
-    @RequestMapping({"/api/v1/alerts","/api/v1/alerts/{id}","/api/v1/notification-preferences"})
+    @RequestMapping({"/api/v1/alerts","/api/v1/alerts/{id}","/api/v1/notification-preferences","/api/v1/alerts/{id}/triggers","/api/v1/messages","/api/v1/messages/unread-count","/api/v1/messages/{id}/read","/api/v1/messages/read"})
     public ResponseEntity<byte[]> proxy(HttpServletRequest request,@RequestParam Map<String,String> query) throws java.io.IOException{
         String path=request.getRequestURI();String method=request.getMethod();
         if(!ProxyHeaderPolicy.allowed(method,path))throw new BusinessException("RESOURCE_NOT_FOUND","接口不存在",HttpStatus.NOT_FOUND);
+        if(path.startsWith("/api/v1/messages")||path.endsWith("/triggers")){var allowed=path.equals("/api/v1/messages")?java.util.Set.of("page","size","unreadOnly"):path.endsWith("/triggers")?java.util.Set.of("page","size"):java.util.Set.<String>of();for(var entry:request.getParameterMap().entrySet())if(!allowed.contains(entry.getKey())||entry.getValue().length!=1)throw new BusinessException("VALIDATION_FAILED","请求参数无效",HttpStatus.BAD_REQUEST);}
         var safeQuery=new LinkedHashMap<String,String>();
-        for(String name:new String[]{"page","size"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
+        for(String name:new String[]{"page","size","unreadOnly"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
         var headers=ProxyHeaderPolicy.request(request);String relative=path.substring("/api/v1/".length());
         byte[] payload=request.getInputStream().readNBytes(4097);
         if(payload.length>4096)throw new BusinessException("PAYLOAD_TOO_LARGE","请求内容过长",HttpStatus.PAYLOAD_TOO_LARGE);

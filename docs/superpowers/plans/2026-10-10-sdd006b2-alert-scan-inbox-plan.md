@@ -162,15 +162,15 @@ assertEquals(latestDueTradeDate, jobs.lastCreated().tradeDate());
 
 **Interfaces:** 本计划公开接口；所有owner从已验证session解析，不从body/query读取。统一Message/Page返回；时间ISO、数字字符串。
 
-- [ ] RED：本人/他人/管理员越权、未登录、来源与CSRF、路径编码/矩阵绕过、严格分页/UUID/批量上限、单条及批量重复读。
+- [x] RED：本人/他人/管理员越权、未登录、来源与CSRF、路径编码/矩阵绕过、严格分页/UUID/批量上限、单条及批量重复读。
 ```java
 assertEquals(404, markBatchAsRead(ownerA, List.of(messageA, messageBFromOwnerB)).status());
 assertNull(readAt(messageA));
 assertEquals(firstReadAt, markReadAgain(messageA).readAt());
 ```
-- [ ] 实现一致读分页及计数、整批校验后更新；单条已读保持首次readAt。只允许上述精确公开路径和方法，网关仍拒绝内部评价/扫描接口。
-- [ ] 测试触发历史直接用固定快照，规则修改不改变旧消息。更新规则evaluationAvailability为配置受控ENABLED/NOT_ENABLED，不将计划写成已启用；Preference.deliveryAvailability继续NOT_ENABLED直到C完成。
-- [ ] 通知/网关隔离MySQL和安全回归通过，提交`feat: expose owner-scoped alert inbox`。
+- [x] 实现一致读分页及计数、整批校验后更新；单条已读保持首次readAt。只允许上述精确公开路径和方法，网关仍拒绝内部评价/扫描接口。
+- [x] 测试触发历史直接用固定快照，规则修改不改变旧消息。更新规则evaluationAvailability为配置受控ENABLED/NOT_ENABLED，不将计划写成已启用；Preference.deliveryAvailability继续NOT_ENABLED直到C完成。
+- [x] 通知/网关隔离MySQL和安全回归通过，提交`feat: expose owner-scoped alert inbox`。
 
 ### Task 6 — 消息中心与规则历史页面
 
@@ -216,3 +216,5 @@ expect(screen.queryByText('邮件已发送')).not.toBeInTheDocument()
 Task1至Task4已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task5至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。
 
 Task4执行细化：额外拆出HttpAlertMarketClient、AlertMarketClientTest、AlertScanPlanMysqlTest，保持接口与实现分离；publish消费Input并在游标事务内创建Job。日历刷新范围[today-366,today]保证一天内截止点变化后仍覆盖cutoff-365；默认活动队列1000、三股/每页50、小时补查均有界。以上不是已部署状态。
+
+Task5已完成：本人消息/未读数/单条与批量已读/固定快照触发历史及精确网关路由；完整后端481项通过，见docs/evidence/sdd006b2-inbox-tests.json。NotificationResponseLimit保持既有内部身份响应64KiB保护（不处理公开分页），原保护测试通过。默认ALERT_EVALUATION_ENABLED=false；邮件仍未启用。Task6/7尚未完成，未部署。

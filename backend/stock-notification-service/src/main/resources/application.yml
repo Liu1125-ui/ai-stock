@@ -8,6 +8,7 @@ aistock:
     url: ${MARKET_SERVICE_URL:}
   alert:
     max-rules: ${ALERT_MAX_RULES:50}
+    evaluation-enabled: ${ALERT_EVALUATION_ENABLED:false}
   internal:
     token: ${SERVICE_TOKEN:}
   mail:
