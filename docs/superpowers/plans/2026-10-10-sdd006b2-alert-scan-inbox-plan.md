@@ -123,7 +123,7 @@ assertEquals("SKIPPED_RULE_CHANGED", service.evaluate(oldRevisionRequest).state(
 
 **设计选择:** 独立alert_job/alert_job_attempt，不向scheduled_task添加业务字段或第三种类型，因此无需修改原两类型CHECK；保留原行情和预测验证行为。修复原TaskWorker的兜底else，防止将未知类型误当行情刷新。此处对总体设计“新增类型”作独立任务表细化，避免扩宽共享记录。
 
-- [ ] RED测试持久化stage PREPARE_EVIDENCE→EVALUATE_RULE、抢占租约、崩溃重启、超时先查两服务回执、失败有界重试。
+- [x] RED测试持久化stage PREPARE_EVIDENCE→EVALUATE_RULE、抢占租约、崩溃重启、超时先查两服务回执、失败有界重试。
 ```java
 worker.runOnce();
 assertEquals("EVALUATE_RULE", jobs.get(jobId).stage());
@@ -131,11 +131,11 @@ worker.runOnce();
 assertEquals("SUCCEEDED", jobs.get(jobId).state());
 assertEquals(0, marketRefreshCallsForUnknownTaskType());
 ```
-- [ ] 实现任务状态QUEUED/RUNNING/RECONCILING/RETRY_WAIT/SUCCEEDED/SKIPPED/FAILED。每阶段最多3次明确失败重试，默认60/120秒退避，租约120秒；超时未知保留RECONCILING，先查原operation。
-- [ ] prepare AVAILABLE持久evidenceId后才能进入评价；SKIPPED_STALE结束旧任务，最新日由对账产生。评价TRIGGERED/ALREADY_TRIGGERED/NOT_MET为SUCCEEDED，其余SKIPPED_*为SKIPPED；缺证据与依赖故障按具体code有限重试，耗尽FAILED可由新对账轮再查。
-- [ ] 回执404且租约未到期继续等待；已过期的404需依赖远端“过期请求不会提交”契约才可结束并排新attempt。远端不可达不得假设404。实现阶段转换/回执落库均校验claim标识，不接受旧worker回写。
-- [ ] 市场证据按(rawVersionId,tradeDate)共享已验证结果，重试只复用当前有效证据；新RAW版本需重新准备。不得用任一规则失败阻断同股其他规则，也不逐规则重复采集。
-- [ ] scheduler隔离MySQL与旧TaskWorker测试通过，提交`feat: persist alert jobs and recover remote receipts`。
+- [x] 实现任务状态QUEUED/RUNNING/RECONCILING/RETRY_WAIT/SUCCEEDED/SKIPPED/FAILED。每阶段最多3次明确失败重试，默认60/120秒退避，租约120秒；超时未知保留RECONCILING，先查原operation。
+- [x] prepare AVAILABLE持久evidenceId后才能进入评价；SKIPPED_STALE结束旧任务，最新日由对账产生。评价TRIGGERED/ALREADY_TRIGGERED/NOT_MET为SUCCEEDED，其余SKIPPED_*为SKIPPED；缺证据与依赖故障按具体code有限重试，耗尽FAILED可由新对账轮再查。
+- [x] 回执404且租约未到期继续等待；已过期的404需依赖远端“过期请求不会提交”契约才可结束并排新attempt。远端不可达不得假设404。实现阶段转换/回执落库均校验claim标识，不接受旧worker回写。
+- [x] 市场证据按(rawVersionId,tradeDate)共享已验证结果，重试只复用当前有效证据；新RAW版本需重新准备。不得用任一规则失败阻断同股其他规则，也不逐规则重复采集。
+- [x] scheduler隔离MySQL与旧TaskWorker测试通过，提交`feat: persist alert jobs and recover remote receipts`。
 
 ### Task 4 — 日历刷新、事件扫描与最新日对账
 
@@ -213,4 +213,4 @@ expect(screen.queryByText('邮件已发送')).not.toBeInTheDocument()
 - 本文件尚未实施；不填写预计测试通过数或完成日期。用户确认计划后按既有内联执行方式推进。
 
 ## 执行更新
-Task1、Task2已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task3至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。
+Task1、Task2、Task3已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task4至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。

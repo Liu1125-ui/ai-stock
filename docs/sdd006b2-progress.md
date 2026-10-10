@@ -27,6 +27,20 @@
 
 ## 尚未完成
 
-Task3任务持久化与回执恢复；Task4定时扫描与每日对账；Task5公开消息/历史API及网关；Task6消息中心及首页摘要；Task7最终独立审查、本机部署、真实验收。邮件属于C仍未实施。
+Task4定时扫描与每日对账；Task5公开消息/历史API及网关；Task6消息中心及首页摘要；Task7最终独立审查、本机部署、真实验收。邮件属于C仍未实施。
 
 本轮尚未更新业务容器或业务数据库V3，未开扫描、未创建真实用户预警、未调用MaaS、未发送邮件。最终全后端clean verify：416项，失败/错误/跳过均0，日志runtime/sdd006b2-evaluation-full.log；精确比较4项、评价MySQL13项、评价HTTP2项、账号4项、证据HTTP4项包含在内。未修改算法或前端，本轮未重复运行其测试。完整SDD006B2仍未验收。
+
+## Task3：独立任务与回执恢复
+
+已实现MS-04本库V5三表：alert_job、alert_job_attempt、alert_evidence_work；不扩展原scheduled_task类型和字段。PREPARE_EVIDENCE完成并保存固定evidenceId后，才用不同operationId执行EVALUATE_RULE。
+
+- 每阶段最多3次明确失败尝试，默认60/120秒退避、120秒租约。响应不确定保存RECONCILING；重启查询原operationId，依赖不可达不等同404。租约内404等待，过期且确定404后才记录ATTEMPT_EXPIRED并退避。
+- 阶段提交核对job、阶段、输入、attempt和租约；拒绝迟到直接返回和旧attempt覆盖。原回执可在过期后证明此前已提交的远端结果。
+- 同股票/RAW版本/交易日共享证据准备；未决操作阻止新轮绕过。已完成证据默认共享5分钟，之后允许新轮准备，以恢复价格可用但复权来源暂缺的情形；缓存窗口不是证据有效性或触发条件判断，MS-05仍独立校验当前边界。
+- 源SKIPPED_STALE传播为各规则SKIPPED。评价TRIGGERED/ALREADY_TRIGGERED/NOT_MET完成，规则变更等记录跳过；不把未满足条件记为故障。
+- 内部HTTP请求无owner/行情价格，响应限128KiB，连接2秒、执行整体30秒、读回执10秒，不跟随重定向；核对操作ID、阶段状态及引用。旧TaskWorker明确仅处理MARKET_REFRESH/PREDICTION_VERIFY，未知类型拒绝且不调用市场或预测接口。
+
+测试：任务MySQL11项、执行器MySQL6项、HTTP4项、旧Worker2项均通过；完整后端clean verify共439项，失败/错误/跳过均0。记录见[evidence](evidence/sdd006b2-jobs-tests.json)，日志runtime/sdd006b2-jobs-full.log。缺类RED与旧Worker误分派RED已核验；共享旧源RED（期望SKIPPED实际FAILED）复现后修复并完整回归。
+
+当前代码尚未部署，V5仅应用隔离测试库；未开启自动扫描、未更新业务容器、未采集真实行情、未生成真实消息、未调用MaaS或发送邮件。Task4日历/事件/对账、Task5公开API、Task6页面、Task7最终独立审查及部署仍待实施。前端与算法未变动，未重复其测试。
