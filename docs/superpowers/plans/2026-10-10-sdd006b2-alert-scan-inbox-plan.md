@@ -76,14 +76,14 @@
 
 **Interfaces:** AccountStatus与读取证据/当前边界客户端按本计划核心接口返回；失败抛受控BusinessException，不泄露原始响应。
 
-- [ ] 写失败测试：内部匿名/错误令牌401，ENABLED/DISABLED/不存在与依赖故障；响应错ID、未来时间、非法类型、越界体积、停滞响应体；证据哈希不符、股票或日期不符拒绝。
+- [x] 写失败测试：内部匿名/错误令牌401，ENABLED/DISABLED/不存在与依赖故障；响应错ID、未来时间、非法类型、越界体积、停滞响应体；证据哈希不符、股票或日期不符拒绝。
 ```java
 assertEquals(401, anonymousAccountStatus(userId).status());
 assertThrows(BusinessException.class, () -> evidenceClient.read(tamperedEvidenceId));
 assertEquals("DISABLED", accountClient.status(disabledUser).status());
 ```
-- [ ] 定向测试先运行确认目标RED，再实现受保护状态接口和有界客户端；只读，不复制用户凭据。对证据使用B1相同canonical字段顺序重算哈希并测试正常真实格式。
-- [ ] 运行对应模块verify，确认GREEN；选择性提交`feat: add alert account and evidence checks`。
+- [x] 定向测试先运行确认目标RED，再实现受保护状态接口和有界客户端；只读，不复制用户凭据。对证据使用B1相同canonical字段顺序重算哈希并测试正常真实格式。
+- [x] 运行对应模块verify，确认GREEN；选择性提交`feat: add alert account and evidence checks`。
 
 ### Task 2 — 精确评价、事务去重与不可变消息
 
@@ -97,23 +97,23 @@ assertEquals("DISABLED", accountClient.status(disabledUser).status());
 - inbox_message：message_id主键、trigger_id唯一且本库外键、owner_id、created_at/read_at；owner/read/created/id索引。事务先存触发、再消息、再最终回执；同触发仅一条消息。无需C邮件表，本片禁止创建或发送邮件任务。
 - 所有状态/非空组合用CHECK约束；阈值及数值以快照字符串保存，状态更新用精确CAS及行锁，不捕获所有SQL异常伪装重复键。
 
-- [ ] 写比较RED测试，至少精确涵盖相等、上下浮动最小位、跌幅符号及除权RAW100→50/后复权100→100。
+- [x] 写比较RED测试，至少精确涵盖相等、上下浮动最小位、跌幅符号及除权RAW100→50/后复权100→100。
 ```java
 assertFalse(matches("PRICE_ABOVE", d("26"), d("26"), null, null));
 assertTrue(matches("DAILY_RISE", d("2"), null, d("100"), d("102.000001")));
 assertFalse(matches("DAILY_FALL", d("2"), null, d("100"), d("98")));
 ```
-- [ ] 实现比较：上涨`100*(current-previous) > threshold*previous`，下跌`100*(current-previous) < -threshold*previous`，previous>0。价格直接compareTo。禁止先除法舍入。
-- [ ] MySQL测试RED：同操作重放/内容冲突、两个操作并发同日、触发消息回执原子回滚、停用/条件修改竞态、账号禁用与故障、证据缺失/停牌、历史/未来/边界日、已有触发修订保留、租约过期及超时后查回执。
+- [x] 实现比较：上涨`100*(current-previous) > threshold*previous`，下跌`100*(current-previous) < -threshold*previous`，previous>0。价格直接compareTo。禁止先除法舍入。
+- [x] MySQL测试RED：同操作重放/内容冲突、两个操作并发同日、触发消息回执原子回滚、停用/条件修改竞态、账号禁用与故障、证据缺失/停牌、历史/未来/边界日、已有触发修订保留、租约过期及超时后查回执。
 ```java
 assertEquals(first, service.evaluate(request));
 assertEquals(1, countTriggers(ruleId, tradeDate));
 assertEquals(1, countMessagesForTrigger(first.triggerId()));
 assertEquals("SKIPPED_RULE_CHANGED", service.evaluate(oldRevisionRequest).state());
 ```
-- [ ] 实现有界operation start/外部读取/最终本地事务；规则owner锁与现有修改锁顺序一致，防止停用竞态和死锁。并发唯一冲突必须查出原触发，返回ALREADY_TRIGGERED，旧消息不覆盖。
-- [ ] 规则扫描分页严格验证after/limit/instrument；HTTP先认证、严格字段/UUID/日期/体积；返回受控错误与reasonCode，不将数据库异常传给API。
-- [ ] 完整通知模块及隔离MySQL回归通过，提交`feat: evaluate alert rules and persist inbox triggers`。
+- [x] 实现有界operation start/外部读取/最终本地事务；规则owner锁与现有修改锁顺序一致，防止停用竞态和死锁。并发唯一冲突必须查出原触发，返回ALREADY_TRIGGERED，旧消息不覆盖。
+- [x] 规则扫描分页严格验证after/limit/instrument；HTTP先认证、严格字段/UUID/日期/体积；返回受控错误与reasonCode，不将数据库异常传给API。
+- [x] 完整通知模块及隔离MySQL回归通过，提交`feat: evaluate alert rules and persist inbox triggers`。
 
 ### Task 3 — 独立预警任务与回执恢复
 
@@ -211,3 +211,6 @@ expect(screen.queryByText('邮件已发送')).not.toBeInTheDocument()
 - 按实际文件核对：现有通知身份接口基于session，不能直接用于无session后台评价，因此Task1新增最小账号状态接口；现有前端availability固定NOT_ENABLED，因此Task5/6一并修改。
 - 真实验收受规则生效日期及未来有效交易日约束，不为演示绕过边界。连续可用性和实际除权样本继续作为后续观察事项。
 - 本文件尚未实施；不填写预计测试通过数或完成日期。用户确认计划后按既有内联执行方式推进。
+
+## 执行更新
+Task1、Task2已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task3至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。
