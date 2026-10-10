@@ -92,3 +92,52 @@ def _run_forecast_worker(body):
 
 from app.inference.http import router as inference_validation_router
 app.include_router(inference_validation_router)
+
+@app.post('/internal/v1/market/calendar-collect')
+async def collect_calendar(request: Request, x_service_token: str | None = Header(default=None)):
+    import json
+    from app.calendar.provider import validate_request
+    from starlette.concurrency import run_in_threadpool
+    configured = os.environ.get('SERVICE_TOKEN', '')
+    if not configured:
+        raise HTTPException(status_code=503, detail='INTERNAL_AUTH_NOT_CONFIGURED')
+    if not secrets.compare_digest((x_service_token or '').encode(), configured.encode()):
+        raise HTTPException(status_code=401, detail='INTERNAL_AUTH_REQUIRED')
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content) > 4096:
+            raise HTTPException(status_code=413, detail='CALENDAR_PAYLOAD_TOO_LARGE')
+    try:
+        body = json.loads(content)
+        validate_request(body)
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(status_code=422, detail='CALENDAR_REQUEST_INVALID') from None
+    return await run_in_threadpool(_run_calendar_worker, body)
+
+
+def _run_calendar_worker(body):
+    import json
+    import subprocess
+    import sys
+    from app.calendar.provider import CalendarSource
+    if not _COLLECT_SLOT.acquire(blocking=False):
+        return CalendarSource.error(body['operationId'], 'SOURCE_BUSY')
+    try:
+        output = subprocess.run([sys.executable, '-m', 'app.calendar.worker'], input=json.dumps(body),
+            text=True, capture_output=True, timeout=25, check=False)
+        lines = [s.split(':', 1)[1] for s in output.stdout.splitlines() if s.startswith('AISTOCK_CALENDAR:')]
+        if output.returncode != 0 or len(lines) != 1:
+            raise ValueError('Invalid worker result')
+        result = json.loads(lines[0])
+        if not isinstance(result, dict) or result.get('operationId') != body['operationId'] or result.get('state') not in ('AVAILABLE','SOURCE_BUSY','SOURCE_TIMEOUT','SOURCE_UNAVAILABLE','SOURCE_INVALID'):
+            raise ValueError('Invalid worker result')
+        if (result['state'] == 'AVAILABLE') != isinstance(result.get('candidate'), dict):
+            raise ValueError('Invalid worker candidate')
+        return result
+    except subprocess.TimeoutExpired:
+        return CalendarSource.error(body['operationId'], 'SOURCE_TIMEOUT')
+    except (ValueError, OSError):
+        return CalendarSource.error(body['operationId'], 'SOURCE_INVALID')
+    finally:
+        _COLLECT_SLOT.release()
