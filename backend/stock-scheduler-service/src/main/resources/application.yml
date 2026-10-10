@@ -25,6 +25,18 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  alert:
+    plan-enabled: ${ALERT_PLAN_ENABLED:false}
+    worker-enabled: ${ALERT_WORKER_ENABLED:false}
+    scan-poll-ms: ${ALERT_SCAN_POLL_MS:60000}
+    poll-ms: ${ALERT_WORKER_POLL_MS:1000}
+    reconcile-minutes: ${ALERT_RECONCILE_MINUTES:60}
+    page-size: ${ALERT_PAGE_SIZE:50}
+    max-active-jobs: ${ALERT_MAX_ACTIVE_JOBS:1000}
+    update-hour: 20 # 与当前MS-02/MS-05日线截止策略一致；更改需同步三服务。
+    instruments: ${ALERT_INSTRUMENTS:SH600030,SH600276,SZ000002}
+    market-url: ${ALERT_MARKET_URL:${REVISION_MARKET_URL:http://127.0.0.1:18082}}
+    notification-url: ${ALERT_NOTIFICATION_URL:http://127.0.0.1:18085}
   market:
     url: ${MARKET_URL:}
   revision:

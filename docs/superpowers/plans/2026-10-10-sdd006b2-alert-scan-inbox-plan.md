@@ -143,18 +143,18 @@ assertEquals(0, marketRefreshCallsForUnknownTaskType());
 
 **Interfaces:** runOnce():boolean；scan.cursor(kind:EVENT|RECONCILE,Instant):Cursor；scan.publish(Cursor,RulePage,List<Job>,Instant):boolean，游标与本页job创建同事务。独立event cursor不能共用verification_revision_scan。
 
-- [ ] RED：分页第二页失败不推进、双扫描者CAS竞争、规则修改/插入造成分页遗漏由下一轮恢复、假期/周末/20点前后、日历过期/缺口、RAW滞后、积压事件仅最新日、同日修订和缺证据恢复。
+- [x] RED：分页第二页失败不推进、双扫描者CAS竞争、规则修改/插入造成分页遗漏由下一轮恢复、假期/周末/20点前后、日历过期/缺口、RAW滞后、积压事件仅最新日、同日修订和缺证据恢复。
 ```java
 assertFalse(plan.runOnceWithSecondPageUnavailable());
 assertEquals(savedCursor, scans.cursor("EVENT", now));
 assertEquals(0, triggersCreatedForStaleEvent());
 assertEquals(latestDueTradeDate, jobs.lastCreated().tradeDate());
 ```
-- [ ] 配置建议：alert-plan-enabled=false、alert-worker-enabled=false；poll-ms=60000、reconcile-minutes=60、page-size=50；单tick最多1页；有界任务队列遵循现有三个股票规模。按当前轮ID/规则修订/RAW版本/交易日SHA256生成<=128字符唯一jobkey，事件/对账共用逻辑去重，触发唯一约束最终兜底。
-- [ ] 日历查询覆盖[截止日前365天,截止日]，完整自然日和7天TTL校验（总范围不满400天、起始不早于今天减366天，符合现有CalendarService）；不将GET成功等同有效。每日最多一次主动刷新，失败默认5分钟退避，不每个规则刷新。刷新失败但现快照仍完整且有效可继续，否则暂停评价并记录原因。新日期越过cutoff时重算边界，不沿用旧轮日期。
-- [ ] 每60秒消费一个revision event；只将相关股票最新HEAD送入任务，事件载荷旧RAW不直接用于最新评价。积压扫描每tick有界；每小时完整扫描启用规则补查。完整轮结束记录完成时间/下一轮时间，重启从保存页继续；当最新日已变时重置旧轮，只做新日。
-- [ ] 验证UNKNOWN任务仍占住相同评价工作，不让下一轮绕过未决operation；先解决回执再重排。NOT_MET同日新RAW可以重评，已触发保留原快照。
-- [ ] scheduler/market/notification契约回归通过，配置默认保持关闭，提交`feat: schedule latest-day alert reconciliation`。
+- [x] 配置建议：alert-plan-enabled=false、alert-worker-enabled=false；poll-ms=60000、reconcile-minutes=60、page-size=50；单tick最多1页；有界任务队列遵循现有三个股票规模。按当前轮ID/规则修订/RAW版本/交易日SHA256生成<=128字符唯一jobkey，事件/对账共用逻辑去重，触发唯一约束最终兜底。
+- [x] 日历查询覆盖[截止日前365天,截止日]，完整自然日和7天TTL校验（总范围不满400天、起始不早于今天减366天，符合现有CalendarService）；不将GET成功等同有效。每日最多一次主动刷新，失败默认5分钟退避，不每个规则刷新。刷新失败但现快照仍完整且有效可继续，否则暂停评价并记录原因。新日期越过cutoff时重算边界，不沿用旧轮日期。
+- [x] 每60秒消费一个revision event；只将相关股票最新HEAD送入任务，事件载荷旧RAW不直接用于最新评价。积压扫描每tick有界；每小时完整扫描启用规则补查。完整轮结束记录完成时间/下一轮时间，重启从保存页继续；当最新日已变时重置旧轮，只做新日。
+- [x] 验证UNKNOWN任务仍占住相同评价工作，不让下一轮绕过未决operation；先解决回执再重排。NOT_MET同日新RAW可以重评，已触发保留原快照。
+- [x] scheduler/market/notification契约回归通过，配置默认保持关闭，提交`feat: schedule latest-day alert reconciliation`。
 
 ### Task 5 — 本人消息与触发历史API、网关
 
@@ -213,4 +213,6 @@ expect(screen.queryByText('邮件已发送')).not.toBeInTheDocument()
 - 本文件尚未实施；不填写预计测试通过数或完成日期。用户确认计划后按既有内联执行方式推进。
 
 ## 执行更新
-Task1、Task2、Task3已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task4至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。
+Task1至Task4已实现并通过完整回归，详见docs/sdd006b2-progress.md。Task5至Task7未完成；未部署、未开启自动扫描，最终独立审查仍待Task7。
+
+Task4执行细化：额外拆出HttpAlertMarketClient、AlertMarketClientTest、AlertScanPlanMysqlTest，保持接口与实现分离；publish消费Input并在游标事务内创建Job。日历刷新范围[today-366,today]保证一天内截止点变化后仍覆盖cutoff-365；默认活动队列1000、三股/每页50、小时补查均有界。以上不是已部署状态。

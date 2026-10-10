@@ -8,3 +8,8 @@ spring:
       discovery:
         enabled: true
         server-addr: nacos:8848
+
+aistock:
+  alert:
+    market-url: ${ALERT_MARKET_URL:http://stock-market-service:8080}
+    notification-url: ${ALERT_NOTIFICATION_URL:http://stock-notification-service:8080}
