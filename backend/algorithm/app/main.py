@@ -68,7 +68,7 @@ async def collect_forecast(request: Request, x_service_token: str | None = Heade
     return await run_in_threadpool(_run_forecast_worker,body)
 
 
-def _run_forecast_worker(body):
+def _run_forecast_worker(body, module="app.forecast.worker", marker="AISTOCK_FORECAST:"):
     import json
     import subprocess
     import sys
@@ -76,9 +76,9 @@ def _run_forecast_worker(body):
     # The worker thread owns the slot until the child exits, including client cancellation.
     if not _COLLECT_SLOT.acquire(blocking=False):return ForecastSource.error('SOURCE_BUSY')
     try:
-        output=subprocess.run([sys.executable,'-m','app.forecast.worker'],input=json.dumps(body),
+        output=subprocess.run([sys.executable,'-m',module],input=json.dumps(body),
             text=True,capture_output=True,timeout=25,check=False)
-        lines=[s.split(':',1)[1] for s in output.stdout.splitlines() if s.startswith('AISTOCK_FORECAST:')]
+        lines=[s.split(':',1)[1] for s in output.stdout.splitlines() if s.startswith(marker)]
         if output.returncode!=0 or len(lines)!=1:raise ValueError('Missing worker result')
         result=json.loads(lines[0])
         if not isinstance(result,dict) or result.get('state') not in ('AVAILABLE','SOURCE_BUSY','SOURCE_TIMEOUT','SOURCE_UNAVAILABLE','SOURCE_INVALID'):
@@ -141,3 +141,22 @@ def _run_calendar_worker(body):
         return CalendarSource.error(body['operationId'], 'SOURCE_INVALID')
     finally:
         _COLLECT_SLOT.release()
+
+@app.post('/internal/v1/market/alert-collect')
+async def collect_alert(request: Request, x_service_token: str | None = Header(default=None)):
+    import json
+    from app.alert.provider import validate_request
+    from starlette.concurrency import run_in_threadpool
+    configured=os.environ.get('SERVICE_TOKEN','')
+    if not configured:raise HTTPException(status_code=503,detail='INTERNAL_AUTH_NOT_CONFIGURED')
+    if not secrets.compare_digest((x_service_token or '').encode(),configured.encode()):
+        raise HTTPException(status_code=401,detail='INTERNAL_AUTH_REQUIRED')
+    content=bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content)>4096:raise HTTPException(status_code=413,detail='ALERT_PAYLOAD_TOO_LARGE')
+    try:
+        body=json.loads(content);validate_request(body)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        raise HTTPException(status_code=422,detail='ALERT_REQUEST_INVALID') from None
+    return await run_in_threadpool(_run_forecast_worker,body,'app.alert.worker','AISTOCK_ALERT:')

@@ -42,8 +42,9 @@ class ForecastSource:
     def check(self,result):
         if str(result.error_code)!='0':
             raise SourceFailure(BaostockProvider._sdk_error(result.error_code)['state'])
+    def parse_request(self,req):return validate_request(req)
     def collect(self,req):
-        try:start,end,through=validate_request(req)
+        try:start,end,through=self.parse_request(req)
         except (ValueError,TypeError,KeyError,AttributeError):return self.error('SOURCE_INVALID')
         code=req['instrumentId'][:2].lower()+'.'+req['instrumentId'][2:]
         with _SESSION_LOCK:

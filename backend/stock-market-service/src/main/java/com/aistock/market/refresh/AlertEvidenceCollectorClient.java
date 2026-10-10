@@ -7,14 +7,17 @@ import org.springframework.beans.factory.annotation.Value;import org.springframe
 @Component public class AlertEvidenceCollectorClient implements AlertEvidenceCollector {
  private final String base,token;
  private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
- private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+ private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).setNodeFactory(com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true));
  public AlertEvidenceCollectorClient(@Value("${aistock.algorithm.url:http://127.0.0.1:18090}")String base,@Value("${aistock.internal.token:}")String token){this.base=base;this.token=token;}
  public AlertEvidenceRecords.Source collect(AlertEvidenceRecords.Request input,LocalDate previous){
   if(token==null||token.isBlank())return failure("SOURCE_UNAVAILABLE");
   try{
-   var payload=Map.of("operationId",input.operationId().toString(),"instrumentId",input.instrumentId(),"rawVersionId",input.rawVersionId().toString(),"start",previous.toString(),"end",input.tradeDate().toString(),"calendarThrough",input.tradeDate().plusDays(5).toString());
-   var request=HttpRequest.newBuilder(URI.create(base).resolve("/internal/v1/market/forecast-collect")).timeout(Duration.ofSeconds(30)).header("X-Service-Token",token).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload))).build();
-   var response=client.send(request,info->new AlgorithmCollectorClient.LimitedBody(131072));
+   var payload=Map.of("operationId",input.operationId().toString(),"instrumentId",input.instrumentId(),"rawVersionId",input.rawVersionId().toString(),"start",previous.toString(),"end",input.tradeDate().toString(),"calendarThrough",input.tradeDate().toString());
+   var request=HttpRequest.newBuilder(URI.create(base).resolve("/internal/v1/market/alert-collect")).timeout(Duration.ofSeconds(30)).header("X-Service-Token",token).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload))).build();
+   var subscriber=new AlgorithmCollectorClient.LimitedBody(131072);
+   var pending=client.sendAsync(request,info->subscriber);
+   HttpResponse<byte[]> response;
+   try{response=pending.get(30,java.util.concurrent.TimeUnit.SECONDS);}finally{pending.cancel(true);subscriber.cancel();}
    if(response.statusCode()!=200)return failure("SOURCE_UNAVAILABLE");
    var root=mapper.readTree(response.body());if(!root.isObject()||!fields(root).equals(Set.of("state","candidate","errorCode"))||!root.path("state").isTextual())return failure("SOURCE_INVALID");
    var state=root.path("state").textValue();
@@ -23,7 +26,7 @@ import org.springframework.beans.factory.annotation.Value;import org.springframe
    for(var day:c.path("calendar"))if(!day.path("date").isTextual()||!day.path("open").isBoolean())return failure("SOURCE_INVALID");
    for(var point:c.path("bars")){var b=point.path("raw");if(!b.path("date").isTextual()||!b.path("tradeStatus").isIntegralNumber()||!b.path("sourceAdjustmentRatio").isNull())return failure("SOURCE_INVALID");for(var field:List.of("open","high","low","close","volumeShares","amountYuan"))if(!number(b.path(field)))return failure("SOURCE_INVALID");if(!number(point.path("backwardClose")))return failure("SOURCE_INVALID");}
    return new AlertEvidenceRecords.Source("AVAILABLE",mapper.treeToValue(c,ForecastCandidate.class),null);
-  }catch(HttpTimeoutException error){return failure("SOURCE_TIMEOUT");}catch(InterruptedException error){Thread.currentThread().interrupt();return failure("SOURCE_UNAVAILABLE");}catch(Exception error){return failure("SOURCE_INVALID");}
+  }catch(java.util.concurrent.TimeoutException error){return failure("SOURCE_TIMEOUT");}catch(HttpTimeoutException error){return failure("SOURCE_TIMEOUT");}catch(InterruptedException error){Thread.currentThread().interrupt();return failure("SOURCE_UNAVAILABLE");}catch(Exception error){return failure("SOURCE_INVALID");}
  }
  private boolean number(JsonNode node){return node.isNumber()||node.isTextual()&&node.textValue().matches("-?[0-9]+(?:\\.[0-9]+)?");}
  private Set<String> fields(JsonNode node){var fields=new HashSet<String>();node.fieldNames().forEachRemaining(fields::add);return fields;}

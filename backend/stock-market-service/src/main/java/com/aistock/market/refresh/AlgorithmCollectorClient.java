@@ -33,13 +33,14 @@ import org.springframework.stereotype.Component;
     private static final class PayloadLimitException extends java.io.IOException {}
     private Set<String> fieldNames(JsonNode node){var set=new HashSet<String>();node.fieldNames().forEachRemaining(set::add);return set;}
     static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final int limit;private final ByteArrayOutputStream output=new ByteArrayOutputStream();private final CompletableFuture<byte[]> future=new CompletableFuture<>();private Flow.Subscription subscription;
+        private final int limit;private final ByteArrayOutputStream output=new ByteArrayOutputStream();private final CompletableFuture<byte[]> future=new CompletableFuture<>();private volatile Flow.Subscription subscription;
         LimitedBody(int limit){this.limit=limit;}
         public CompletionStage<byte[]> getBody(){return future;}
         public void onSubscribe(Flow.Subscription value){subscription=value;value.request(1);}
         public void onNext(List<ByteBuffer> chunks){
             for(var chunk:chunks){if(chunk.remaining()>limit-output.size()){subscription.cancel();future.completeExceptionally(new PayloadLimitException());return;}var bytes=new byte[chunk.remaining()];chunk.get(bytes);output.writeBytes(bytes);}subscription.request(1);
         }
+        void cancel(){var active=subscription;if(active!=null)active.cancel();future.cancel(true);}
         public void onError(Throwable error){future.completeExceptionally(error);}
         public void onComplete(){future.complete(output.toByteArray());}
     }

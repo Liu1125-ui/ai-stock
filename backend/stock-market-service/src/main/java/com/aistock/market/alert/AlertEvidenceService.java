@@ -23,6 +23,14 @@ import org.springframework.stereotype.Service;import org.springframework.beans.f
    var days=independent.map(s->s.candidate().days().stream().map(d->new TradingDay(d.date(),d.open())).toList()).orElseGet(()->market.calendar(request.rawVersionId().toString()));
    var indexed=completeCalendar(days,cutoff);var expected=indexed.entrySet().stream().filter(e->e.getValue()&&!e.getKey().isAfter(cutoff)).map(Map.Entry::getKey).reduce((a,b)->b).orElseThrow(()->unavailable("ALERT_CALENDAR_UNAVAILABLE"));
    if(!request.tradeDate().equals(expected))return store.finish(request.operationId(),"SKIPPED_STALE","ALERT_DATE_NOT_LATEST");
+   if(independent.isPresent()&&indexed.headMap(expected,false).entrySet().stream().noneMatch(Map.Entry::getValue)){
+    try{
+     var rawDays=market.calendar(request.rawVersionId().toString());var rawIndexed=completeCalendar(rawDays,cutoff);
+     var rawExpected=rawIndexed.entrySet().stream().filter(e->e.getValue()&&!e.getKey().isAfter(cutoff)).map(Map.Entry::getKey).reduce((a,b)->b).orElse(null);
+     var independentIndexed=indexed;boolean consistent=rawIndexed.entrySet().stream().filter(e->independentIndexed.containsKey(e.getKey())&&!e.getKey().isAfter(cutoff)).allMatch(e->Objects.equals(e.getValue(),independentIndexed.get(e.getKey())));
+     if(expected.equals(rawExpected)&&consistent&&rawIndexed.headMap(expected,false).entrySet().stream().anyMatch(Map.Entry::getValue)){days=rawDays;indexed=rawIndexed;calendarId=null;}
+    }catch(BusinessException unavailableRawCalendar){/* Insufficient RAW calendar cannot invent a previous session. */}
+   }
    var previous=indexed.headMap(expected,false).entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).reduce((a,b)->b).orElse(null);
    var current=bars.stream().filter(b->b.date().equals(expected)).findFirst().orElse(null);
    String priceState=current==null?"MISSING":current.tradeStatus()==0?"SUSPENDED":"VERIFIED";
