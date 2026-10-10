@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 public class NotificationApiProxyController {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(NotificationApiProxyController.class);
     private final NotificationPublicClient client;private final ObjectMapper mapper;
     public NotificationApiProxyController(NotificationPublicClient client,ObjectMapper mapper){this.client=client;this.mapper=mapper;}
     @RequestMapping({"/api/v1/alerts","/api/v1/alerts/{id}","/api/v1/notification-preferences"})
@@ -30,7 +31,7 @@ public class NotificationApiProxyController {
             };
             return ResponseEntity.status(response.getStatusCode()).headers(ProxyHeaderPolicy.response(response.getHeaders())).body(response.getBody());
         }catch(feign.FeignException error){
-            int status=error.status();
+            int status=error.status();LOG.warn("Notification proxy rejected: status={}",status);
             if(status>=400&&status<500){
                 try{
                     var json=mapper.readTree(error.contentUTF8());
@@ -42,7 +43,7 @@ public class NotificationApiProxyController {
                 if(status==403)throw new BusinessException("ACCESS_DENIED","请求来源或访问权限不允许",HttpStatus.FORBIDDEN);
             }
             throw unavailable();
-        }catch(RuntimeException unreachable){throw unavailable();}
+        }catch(RuntimeException unreachable){LOG.warn("Notification proxy failed: type={}",unreachable.getClass().getSimpleName());throw unavailable();}
     }
     private BusinessException unavailable(){return new BusinessException("NOTIFICATION_SERVICE_UNAVAILABLE","预警服务暂不可用，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);}
 }
