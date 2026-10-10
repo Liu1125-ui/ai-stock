@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import {onMounted,onUnmounted,ref} from 'vue'
+import {onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {useAuthStore} from './stores/auth'
 import {useWatchlistStore} from './stores/watchlist'
+import {useInboxStore} from './stores/inbox'
+const inbox=useInboxStore()
 const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref('')
+watch(()=>auth.profile?.userId,owner=>{if(owner)void inbox.refresh()},{immediate:true})
 onMounted(()=>{void auth.refresh().catch(()=>{error.value='账号服务暂时无法连接，请稍后重试'})})
 function expired(){if(auth.profile){auth.forget();watchlist.clear();error.value='登录已失效，请重新登录';void router.push('/login')}}
 onMounted(()=>window.addEventListener('aistock:auth-required',expired))
 onUnmounted(()=>window.removeEventListener('aistock:auth-required',expired))
 async function logout(){try{await auth.signOut();watchlist.clear();await router.push('/login')}catch(e){error.value=(e as Error).message}}
 </script>
-<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">行情首页</router-link><router-link v-if="auth.profile" to="/watchlist">我的自选</router-link><router-link v-if="auth.profile" to="/predictions">预测记录</router-link><router-link v-if="auth.profile" to="/alerts">预警规则</router-link><router-link v-if="auth.profile" to="/profile">个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><router-link v-if="auth.isAdmin" to="/admin/models">模型管理</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><el-alert v-if="error" :title="error" type="error" show-icon @close="error=''"/><router-view/></template>
+<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">行情首页</router-link><router-link v-if="auth.profile" to="/watchlist">我的自选</router-link><router-link v-if="auth.profile" to="/predictions">预测记录</router-link><router-link v-if="auth.profile" to="/alerts">预警规则</router-link><router-link v-if="auth.profile" to="/messages">消息中心<span v-if="inbox.count!==null&&inbox.count>0" class="unread-badge" :aria-label="inbox.count+'条未读消息'">{{inbox.count>99?'99+':inbox.count}}</span></router-link><router-link v-if="auth.profile" to="/profile">个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><router-link v-if="auth.isAdmin" to="/admin/models">模型管理</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><el-alert v-if="error" :title="error" type="error" show-icon @close="error=''"/><router-view/></template>
 <style>
+.unread-badge{display:inline-block;background:var(--accent);color:#fff;font-size:12px;line-height:20px;min-width:20px;text-align:center;border-radius:10px;padding:0 5px;margin-left:6px}
 :root{--surface:#fff;--canvas:#f4f7fb;--ink:#17253d;--muted:#526179;--border:#dbe3ed;--accent:#315ed0;--el-color-primary:var(--accent)}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}a{color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:16px max(24px,calc((100vw - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-size:20px;font-weight:700;color:var(--ink)}.brand span{display:block;font-size:12px;font-weight:400;color:var(--muted)}nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav a.router-link-exact-active{font-weight:700}

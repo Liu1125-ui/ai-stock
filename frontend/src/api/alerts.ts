@@ -1,6 +1,6 @@
 import {request} from './auth'
 export type AlertCondition='PRICE_ABOVE'|'PRICE_BELOW'|'DAILY_RISE'|'DAILY_FALL'
-export interface AlertRule {id:string;instrumentId:string;condition:string;threshold:string;enabled:boolean;revision:number;effectiveAfterTradeDate:string;boundaryRawVersionId:string;createdAt:string;updatedAt:string;evaluationAvailability:'NOT_ENABLED'}
+export interface AlertRule {id:string;instrumentId:string;condition:string;threshold:string;enabled:boolean;revision:number;effectiveAfterTradeDate:string;boundaryRawVersionId:string;createdAt:string;updatedAt:string;evaluationAvailability:'NOT_ENABLED'|'ENABLED'}
 export interface AlertPage {items:AlertRule[];page:number;size:number;total:number}
 export interface AlertCreate {requestId:string;instrumentId:string;condition:AlertCondition;threshold:string}
 export interface NotificationPreference {emailEnabled:boolean;revision:number;emailVerified:boolean;deliveryAvailability:'NOT_ENABLED'}

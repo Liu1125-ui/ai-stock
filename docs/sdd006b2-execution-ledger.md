@@ -28,3 +28,8 @@ Task5 test evidence: missing InboxService compile RED then MySQL5 GREEN; gateway
 Task5 Ruling: NotificationResponseLimit remains unchanged — it bounds internal identity client responses, not public inbox pages; existing success/error/oversize-close regression remains required — cost: no new body-limit policy for existing gateway client in this slice. Add ALERT_EVALUATION_ENABLED defaultfalse and later enable alongside planner/worker only at Task7.
 
 Task 5: complete. Base055a831; full scripts/check-auth-task1.ps1 clean verify 481 PASS, failures/errors/skips0, runtime/sdd006b2-inbox-full.log. InboxMySQL7/security7, gateway4, ruleMySQL6. No deployment or real external/API/mail calls. No migration. Task6/7 pending; final reviewer reserved Task7.
+
+Task6: in progress. Base6001a05. Existing UI retained; messages/filter/read/race/owner/limit and auth-expiration tests first. No deployment/external calls.
+
+Task6 Ruling: shared Inbox Pinia store and MessageEvidence/TriggerHistoryPanel/RecentMessages components added — navigation/home/history share contracts and fixed evidence rather than duplicate behavior — cost: additional focused files. Vue UI guidance search twice found no verified database match; retain established tokens and generic accessibility guidance.
+Task 6: complete. Base6001a05; npm --prefix frontend test full102 PASS, failures/skips0, runtime/sdd006b2-ui-vitest.json; npm run build/vue-tsc PASS runtime/sdd006b2-ui-build-final.log. Missing component/history-button RED, messages401 RED expected3 got2; corrected and targeted27 GREEN. No backend changes, deployment, browser visual acceptance or external source/MaaS/mail calls. Task7 pending including final fresh reviewer. Existing bundle500kB advisory retained.

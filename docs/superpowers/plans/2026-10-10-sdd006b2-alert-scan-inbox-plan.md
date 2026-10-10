@@ -178,16 +178,16 @@ assertEquals(firstReadAt, markReadAgain(messageA).readAt());
 
 **Interfaces:** types Message、MessagePage、TriggerPage按公开接口；listMessages、unreadCount、markRead、markBatchRead、listAlertTriggers使用现有request封装。路由/messages需要登录；保持Vue script setup。
 
-- [ ] Vitest先RED：全部/未读切换、分页、选择最多50条、重复标记、请求失败保留列表、旧请求结果不覆盖新筛选；点击消息去规则历史，无需新预测或MaaS。
+- [x] Vitest先RED：全部/未读切换、分页、选择最多50条、重复标记、请求失败保留列表、旧请求结果不覆盖新筛选；点击消息去规则历史，无需新预测或MaaS。
 ```typescript
 expect(screen.getByText('复权口径日变化')).toBeVisible()
 expect(api.markBatchRead).toHaveBeenCalledWith(selectedIds)
 expect(screen.queryByText('邮件已发送')).not.toBeInTheDocument()
 ```
-- [ ] 实现消息中心：股票、行情日期、条件及阈值、实际触发值、来源采集时间、已读状态。详情展示固定证据ID/口径，长标识折叠避免列表拥挤；原值与展示值分离。
-- [ ] 规则页增加“触发历史”和已核验/待核验原因说明；空记录明确尚无触发，不能写成从未满足条件。导航未读徽标，首页仅最近3条提醒摘要和查看全部入口；复用listMessages(size=3)，不增加专用摘要API。
-- [ ] 不用无限轮询：登录后、进入消息页及用户手动刷新时更新未读数；账号切换清除旧数据，后台请求401时沿用会话过期流程。
-- [ ] 执行frontend的`npm test`与`npm run build`，确认类型检查/测试通过，提交`feat: add alert message center and trigger history`。
+- [x] 实现消息中心：股票、行情日期、条件及阈值、实际触发值、来源采集时间、已读状态。详情展示固定证据ID/口径，长标识折叠避免列表拥挤；原值与展示值分离。
+- [x] 规则页增加“触发历史”和已核验/待核验原因说明；空记录明确尚无触发，不能写成从未满足条件。导航未读徽标，首页仅最近3条提醒摘要和查看全部入口；复用listMessages(size=3)，不增加专用摘要API。
+- [x] 不用无限轮询：登录后、进入消息页及用户手动刷新时更新未读数；账号切换清除旧数据，后台请求401时沿用会话过期流程。
+- [x] 执行frontend的`npm test`与`npm run build`，确认类型检查/测试通过，提交`feat: add alert message center and trigger history`。
 
 ### Task 7 — 全链路自审、部署及验收证据
 
@@ -218,3 +218,5 @@ Task1至Task4已实现并通过完整回归，详见docs/sdd006b2-progress.md。
 Task4执行细化：额外拆出HttpAlertMarketClient、AlertMarketClientTest、AlertScanPlanMysqlTest，保持接口与实现分离；publish消费Input并在游标事务内创建Job。日历刷新范围[today-366,today]保证一天内截止点变化后仍覆盖cutoff-365；默认活动队列1000、三股/每页50、小时补查均有界。以上不是已部署状态。
 
 Task5已完成：本人消息/未读数/单条与批量已读/固定快照触发历史及精确网关路由；完整后端481项通过，见docs/evidence/sdd006b2-inbox-tests.json。NotificationResponseLimit保持既有内部身份响应64KiB保护（不处理公开分页），原保护测试通过。默认ALERT_EVALUATION_ENABLED=false；邮件仍未启用。Task6/7尚未完成，未部署。
+
+Task6已完成：消息中心/固定证据组件/规则历史/首页最近三条/未读Pinia徽标与401处理。前端102项测试、严格类型检查与生产构建通过。新增stores/inbox及MessageEvidence/TriggerHistoryPanel/RecentMessages保持共享逻辑清晰；未部署，浏览器视觉与全链路验收在Task7进行。
