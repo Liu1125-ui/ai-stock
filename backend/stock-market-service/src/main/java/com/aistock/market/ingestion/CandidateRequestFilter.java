@@ -35,7 +35,8 @@ public class CandidateRequestFilter extends OncePerRequestFilter {
         if(supplied==null || !MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))) {
             deny(request,response,401,"INTERNAL_AUTH_REQUIRED");return;
         }
-        int requestLimit=INTERNAL_PATH.getPathWithinApplication(request).startsWith("/internal/v1/market/calendar")?Math.min(limit,4096):limit;
+        var path=INTERNAL_PATH.getPathWithinApplication(request);
+        int requestLimit=path.startsWith("/internal/v1/market/calendar")||path.startsWith("/internal/v1/market/alert-evidence")?Math.min(limit,4096):limit;
         if(request.getContentLengthLong()>requestLimit){deny(request,response,413,"MARKET_PAYLOAD_TOO_LARGE");return;}
         var body=request.getInputStream().readNBytes(requestLimit+1);
         if(body.length>requestLimit){deny(request,response,413,"MARKET_PAYLOAD_TOO_LARGE");return;}
