@@ -10,6 +10,8 @@ def validate_request(req):
         raise ValueError('Invalid calendar request')
     if not isinstance(req['operationId'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', req['operationId']):
         raise ValueError('Invalid operation')
+    if any(not isinstance(req[k], str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', req[k]) for k in ('start', 'end')):
+        raise ValueError('Invalid date format')
     start, end = date.fromisoformat(req['start']), date.fromisoformat(req['end'])
     today = datetime.now(timezone(timedelta(hours=8))).date()
     if not today-timedelta(days=366) <= start <= end <= today+timedelta(days=90) or (end-start).days >= 400:

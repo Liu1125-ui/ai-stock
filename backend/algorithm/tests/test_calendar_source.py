@@ -40,3 +40,7 @@ def test_calendar_http_auth_timeout_busy_and_payload(monkeypatch):
     def timeout(*a,**k):raise subprocess.TimeoutExpired('worker',25)
     monkeypatch.setattr(subprocess,'run',timeout)
     assert client.post(url,json=REQ,headers=h).json()['state']=='SOURCE_TIMEOUT'
+
+@pytest.mark.parametrize("value", ["20261008", "2026-W42-1", None, 20261008])
+def test_request_rejects_noncanonical_dates(value):
+    with pytest.raises(ValueError): validate_request(REQ|{"start":value})
