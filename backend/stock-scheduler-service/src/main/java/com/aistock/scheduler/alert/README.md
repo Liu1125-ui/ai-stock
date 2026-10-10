@@ -13,3 +13,6 @@ AlertScanRepository通过游标版本比较和行锁控制竞争；页游标和�
 V6仅新增本库alert_scan_cursor、alert_calendar_refresh、alert_scan_budget，不更改V5或原预测验证游标。日历每天成功刷新一次，失败5分钟后重用同一操作ID重试，刷新租约120秒。查询覆盖截止日前365天，检查完整自然日、来源哈希及7天时效；固定北京时间20点策略与当前MS-02/MS-05一致，更改需协调三服务。日历读取无法核验时保存CALENDAR_SNAPSHOT_UNVERIFIED并暂停，恢复后清除该诊断，不改变刷新租约/节奏。
 
 环境模板及Compose默认ALERT_PLAN_ENABLED=false、ALERT_WORKER_ENABLED=false。本阶段只验证配置与隔离数据库；最终部署、开启及真实触发验收在Task7，邮件仍属于C阶段。
+
+## 当前部署状态
+SDD006B2 Task7已部署并开启本机planner/worker，模板默认false保持。扫描显式查询[today-366,today]日历覆盖而非默认审计头，真实日历刷新/事件与补查游标/重启已核验；当前停用规则无触发是正常结果。预警邮件C仍未实现，见docs/verification-sdd006b2.md。

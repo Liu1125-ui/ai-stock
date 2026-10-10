@@ -7,3 +7,6 @@
 操作：内部任务接口必须有服务身份，网关不公开。使用 ../../scripts/refresh-market.ps1 查看、提交、查看尝试、重试失败任务或取消尚未执行任务。MARKET_WORKER_ENABLED / MARKET_PLAN_ENABLED 模板默认 false；核验来源后可显式开启。MARKET_PLAN_INSTRUMENTS 是可配置列表，仅支持已有真实行情版本的证券。
 
 独立运行：backend 目录下按 cli-build 构建；本机 Compose 端口 18084。完整验收见 ../../docs/verification-sdd004.md，自动化数据库测试使用独立测试库。
+
+## SDD006B2当前能力
+独立预警任务、未知回执恢复、事件扫描和每小时最新日补查已部署；日历每天刷新并按明确所需范围读取。本机开关已开启，模板仍关闭；扫描成功不代表有触发。参见../../docs/verification-sdd006b2.md，实际触发/长期运行待自然观察。

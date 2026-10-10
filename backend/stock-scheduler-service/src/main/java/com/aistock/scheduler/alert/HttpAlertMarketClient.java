@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.*;
 public final class HttpAlertMarketClient implements AlertMarketClient {
  private final String market,notification;private final AlertTaskHttp http;private final Clock clock;
  public HttpAlertMarketClient(String market,String notification,String token,ObjectMapper mapper,Clock clock){this.market=market;this.notification=notification;this.http=new AlertTaskHttp(token,mapper);this.clock=clock;}
- public CalendarSnapshot calendar(){return parseCalendar(data(http.call(market,"/internal/v1/market/calendar",null,Duration.ofSeconds(10))));}
+ public CalendarSnapshot calendar(){var today=clock.instant().atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();return parseCalendar(data(http.call(market,"/internal/v1/market/calendar?start="+today.minusDays(366)+"&end="+today,null,Duration.ofSeconds(10))));}
  public CalendarSnapshot refresh(UUID operation,LocalDate start,LocalDate end){
   if(operation==null||start==null||end==null||end.isBefore(start))throw invalid();
   var c=parseCalendar(data(http.call(market,"/internal/v1/market/calendar/refresh",Map.of("operationId",operation,"start",start,"end",end),Duration.ofSeconds(30))));

@@ -6,3 +6,6 @@ A阶段只管理规则与接收意愿，自动触发、站内通知和预警邮�
 部署沿用deploy/compose.yaml和本机忽略.env。不要提交SMTP密码、服务令牌或数据库密码；测试用隔离stock_notification_test库。
 
 A阶段本机验收已完成，记录见docs/verification-sdd006a.md。内部响应上限64KiB；缺少当前日历时创建/修改/重新启用受控拒绝，已有规则及停用保留。
+
+## SDD006B2当前能力
+已部署规则评价、同日幂等触发与站内消息事务、本人的消息分页/未读/单条和批量已读及固定历史；ADMIN不读取他人消息。ALERT_EVALUATION_ENABLED本机开启、模板默认false。预警邮件仍未接入，保存接收意愿不发送；注册验证码原流程保留。见../../docs/verification-sdd006b2.md。
