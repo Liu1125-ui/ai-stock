@@ -2,3 +2,5 @@
 作用：保存本人日线预警规则、幂等请求和通知偏好。实现：独立MySQL、用户级短事务行锁、revision校验、外部边界调用在事务外。A阶段自动评价与邮件投递未启用。
 
 安全：公开端点由NotificationSecurityFilter解析Cookie会话并校验Origin/CSRF；NotificationAccess通过有限超时的Feign调用当前身份与本人资料，不能信任客户端userId或邮箱验证标志。AlertController严格字段与JSON类型校验，网关只转发精确白名单。
+
+仓储通过jdbc()方法访问，避免直接读取Spring代理字段。NotificationResponseLimit在解码前限制所有内部响应为64KiB（包括未知长度和错误正文），关闭原响应体；超限失败，不降级为已验证身份。
