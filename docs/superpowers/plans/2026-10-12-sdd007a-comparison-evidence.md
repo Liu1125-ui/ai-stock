@@ -12,7 +12,7 @@
 
 **Audit:** docs/sdd007-data-audit-20261012.md
 
-**Status:** 待审核，未编写产品代码。沿用当前会话主代理执行。
+**Status:** 已获用户批准并执行，Task1—4完成，含一次独立审查修复；验收见docs/verification-sdd007a.md。沿用当前会话主代理执行。
 
 ## Global Constraints
 - 13业务、五服务、两角色不变，不调整任务书排期。
@@ -51,20 +51,20 @@
 - 序列不重复、有序，日历连续/from至to完整；闭市日无行情。最多370点、367日历日，to不得未来，from不得早于to.minusYears(1)。
 - 后复权正数且精度28,12，成交量非负或null；哈希使用规范化Decimal/日期/完整日历/RAW引用，不信任客户端内容哈希。
 
-- [ ] RED：固定Clock和手工fixture写测试，不以真实行情作期望值：
+- [x] RED：固定Clock和手工fixture写测试，不以真实行情作期望值：
 ~~~java
 assertEquals("MISSING", validate(withMissingVolume()).days().get(0).volumeState());
 assertEquals("VERIFIED", validate(withMissingVolume()).days().get(0).priceState());
 assertThrows(BusinessException.class, () -> validate(withDifferentRawClose()));
 ~~~
 另测停牌、开市日缺失、重复乱序、闰日年边界、未来日期、负数/异常精度、日历缺口。
-- [ ] 运行定向测试确认RED：
+- [x] 运行定向测试确认RED：
 ~~~powershell
 & 'C:\apache-maven-3.9.9-bin\apache-maven-3.9.9\bin\mvn.cmd' -B -f backend/pom.xml -pl stock-market-service -am '-Dtest=ComparisonEvidenceValidatorTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
 ~~~
-- [ ] 最小实现TreeMap每日索引、BigDecimal比对、SHA256，失败BusinessException受控返回。
-- [ ] 同命令GREEN，检查无前向填充、无缺失转0。
-- [ ] 仅records/validator/tests/README提交：feat: validate immutable comparison history evidence。
+- [x] 最小实现TreeMap每日索引、BigDecimal比对、SHA256，失败BusinessException受控返回。
+- [x] 同命令GREEN，检查无前向填充、无缺失转0。
+- [x] 仅records/validator/tests/README提交：feat: validate immutable comparison history evidence。
 
 ## Task 2：不可变仓库与版本服务
 **Files**
@@ -84,15 +84,15 @@ assertThrows(BusinessException.class, () -> validate(withDifferentRawClose()));
 - canonical哈希包括RAW引用、范围、provider/definition、完整点与日历，防跨股去重。
 - 固定旧RAW若采集时头移动仍可验证读取；不悄悄切到新头。返回实际版本/截止信息。
 
-- [ ] RED：隔离MySQL测试幂等、409、并发重复、故障回滚、头移动、未知版本404、旧预测输入不变。
+- [x] RED：隔离MySQL测试幂等、409、并发重复、故障回滚、头移动、未知版本404、旧预测输入不变。
 ~~~java
 var first = service.publish(candidate);
 assertEquals(first.evidenceId(), service.publish(candidate).evidenceId());
 assertThrows(BusinessException.class, () -> service.publish(changedSameOperation));
 ~~~
-- [ ] 通过scripts/check-auth-task1.ps1注入隔离库执行；不可生产库跑测试。
-- [ ] 最小迁移/事务/服务实现，JSON坏记录受控失败，迁移编号实现前再核对。
-- [ ] GREEN后仅本任务文件提交：feat: persist versioned comparison evidence。
+- [x] 通过scripts/check-auth-task1.ps1注入隔离库执行；不可生产库跑测试。
+- [x] 最小迁移/事务/服务实现，JSON坏记录受控失败，迁移编号实现前再核对。
+- [x] GREEN后仅本任务文件提交：feat: persist versioned comparison evidence。
 
 ## Task 3：受保护接口与有界采集
 **Files**
@@ -114,30 +114,30 @@ assertThrows(BusinessException.class, () -> service.publish(changedSameOperation
 - 脚本读取SERVICE_TOKEN不打印，先固定RAW后采集再发布，最多3股顺序，无自动重试。保存无密钥候选方便恢复，重复发布不重复采集。
 - 原始行情单位成交股数，算法不得自行换手/千股，Java逐项对照RAW验证。
 
-- [ ] RED：HTTP未认证401、超body413、非法/未知参数422、未知版本404、matrix路径认证、网关不公开internal。
-- [ ] RED：fakeSDK测试3/1配对、代码/日期不一致拒绝、空数据/超行拒绝、busy/timeout不发布、forecast旧测试通过。
+- [x] RED：HTTP未认证401、超body413、非法/未知参数422、未知版本404、matrix路径认证、网关不公开internal。
+- [x] RED：fakeSDK测试3/1配对、代码/日期不一致拒绝、空数据/超行拒绝、busy/timeout不发布、forecast旧测试通过。
 ~~~python
 result = ComparisonSource(sdk=fake_sdk).collect(request)
 assert result["candidate"]["definition"] == "baostock-comparison-backward-close-v1"
 assert fake_sdk.history_flags == ["3", "1"]
 ~~~
-- [ ] 实现controller/worker/脚本：构造器注入、认证先于采集，受控错误不泄露供应商响应。
-- [ ] GREEN：顺序运行scripts/check-auth-task1.ps1及现有Python解释器python -m pytest -q backend/algorithm/tests；先核对环境，不临时改全局依赖，不并发Maven。
-- [ ] 选择性提交：feat: expose protected comparison evidence collection。
+- [x] 实现controller/worker/脚本：构造器注入、认证先于采集，受控错误不泄露供应商响应。
+- [x] GREEN：顺序运行scripts/check-auth-task1.ps1及现有Python解释器python -m pytest -q backend/algorithm/tests；先核对环境，不临时改全局依赖，不并发Maven。
+- [x] 选择性提交：feat: expose protected comparison evidence collection。
 
 ## Task 4：真实核验与保全
 **Files**
 - Create docs/verification-sdd007a.md、docs/evidence/sdd007a-comparison-checks.json
 - Modify docs/implementation-status.md、docs/pending-items.md
 
-- [ ] 保存部署前RAW头、预测输入版本与服务健康到runtime，不读账户或输出密码。
-- [ ] 保留当前market/algorithm镜像回滚标签，只部署受影响服务，不启用AI或邮件后台开关。
-- [ ] 固定2025-10-09至2026-10-09三股各一次成对真实采集，最多9次SDK查询；失败停止，fixture不算真实成功。
-- [ ] 按证据ID回读逐日核对RAW/复权/日历/缺失/哈希，分别审查3/6/12个月覆盖；端点存在不等于完整。
-- [ ] 同operation仅重复发布，409篡改测试；未授权请求拒绝。
-- [ ] 旧RAW头、预测输入、模型/用户偏好不修改，服务健康；本片无页面，不声称UI验收。
-- [ ] 文档写明通过/失败/未验，完整对比仍待B/C；自然预警邮件仍未端到端验收。
-- [ ] 仅文档提交；无remote不push。
+- [x] 保存部署前RAW头、预测输入版本与服务健康到runtime，不读账户或输出密码。
+- [x] 保留当前market/algorithm镜像回滚标签，只部署受影响服务，不启用AI或邮件后台开关。
+- [x] 固定2025-10-09至2026-10-09三股各一次成对真实采集，最多9次SDK查询；失败停止，fixture不算真实成功。
+- [x] 按证据ID回读逐日核对RAW/复权/日历/缺失/哈希，分别审查3/6/12个月覆盖；端点存在不等于完整。
+- [x] 同operation仅重复发布，409篡改测试；未授权请求拒绝。
+- [x] 旧RAW头、预测输入、模型/用户偏好不修改，服务健康；本片无页面，不声称UI验收。
+- [x] 文档写明通过/失败/未验，完整对比仍待B/C；自然预警邮件仍未端到端验收。
+- [x] 仅文档提交；无remote不push。
 
 ## B/C后续衔接
 B片独立计划定义MS-03本人快照与分页历史、共同t0/t1、公式版本/容差，每指标status/reason/observationCount；默认3个月/6个月/1年，加载防重复、错误保留选择、部分不足逐股显示、曲线断线。仅成交量缺失不禁止价格指标，价格缺口按严格规则禁止风险指标。手工复算/owner隔离/刷新不可变测试。
@@ -146,3 +146,5 @@ B/C不提前冻结迁移号，不假设A所有数据均可用，不新增业务�
 
 ## 自审
 A片覆盖真实历史审查、版本日历固定、逐日验证、不可变存储、认证、供应商异常、有界真实验证及回滚保全。历史入口/页面状态/独立指标缺失由B交付，AI由C交付；没有删减总体需求。实现前审核本计划，执行后不得只凭代码测试宣称完整业务完成。
+## 执行结论补充
+A完成；复核与取舍见docs/sdd007a-execution-ledger.md。RAW头未保持静止：已有每日调度在20:00之后把三股更新至10月12日；原RAW和比较证据完整保留，既有预测输入未变。该结果取代Task4中笼统“头不修改”的前后对比预期，本片本身未写RAW头。B/C尚未实现。

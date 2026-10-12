@@ -20,3 +20,7 @@ Final Ruling: stream helper targets Linux algorithm container; selectors cumulat
 Declined-to-judge: provider actual coverage/deployment preservation remain Task4, no success claim until real checks.
 Review fix tests: Python targeted18 pass; PowerShell cache tests/syntax pass; Java RED expected true was false recorded, full GREEN next.
 Final fix pass complete: backend clean verify557 PASS/0 fail/error/skip; full algorithm94 PASS/one existing warning; cache tests and syntax PASS. No additional external calls. Task 3 complete; Task 4 next.
+Task 4 complete: 3 live paired acquisitions, 3 immutable records; 3/6/12 month complete 61/122/243 sessions for each stock; independent daily/hash audit PASS; saved replay3 PASS; real409/404/422 and auth401/gateway404 PASS. No paid AI/mail.
+Task4 Ruling: before/after current head equality failed, investigated rather than forced; daily scheduler at20:00 updated all3 RAW heads to Oct12, tasks SUCCEEDED. Retained old3 RAW426 rows AVAILABLE and old6 forecast inputs unchanged; all comparison snapshots unchanged after refresh. Record head movement honestly as legitimate concurrent update.
+Task4 deployment: only market/algorithm switched, V11 success, sixJava+algorithm UP, two rollback tags retained; rollback switch not tested.
+Finish: keep existing codex branch/local commits and runtime acceptance evidence as authorized stable-directory workflow; no remote/push/merge or unrelated .superpowers cleanup.
