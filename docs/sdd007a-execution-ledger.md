@@ -1,0 +1,10 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-10-12-sdd007a-comparison-evidence.md
+BASE: 76fa52e
+用户要求复查后直接执行，保留当前会话主代理方式。
+Ruling: 固定E:\aiStock原工程与既有codex功能分支继续；不另建工作树，保持用户本机部署入口、依赖及隔离库脚本路径稳定；仅已有.superpowers未跟踪文件，不触碰其他计划。
+Ruling: 技能bash任务脚本在PowerShell环境用同语义持久ledger、任务brief及测试日志替代；每次记录真实RED/GREEN和提交。
+Pre-flight Task1->2: Validated输出规范化序列/hash，仓库据此发布；Candidate原始输入指纹需独立记录，确保同键改变内容409。
+Pre-flight Task2->3: 发布固定RAW旧版本允许头移动，读取不可变evidenceId；不修改原预测接口。
+Ruling: 实施前发现成交量缺失与RAW匹配歧义；Candidate.volumeShares必须与RAW完全一致，缺失只在RAW本身缺失时合法，防把已有真实成交量删掉。
+Ruling: 错误status明确：请求/数据校验422、operation冲突409、未知版本404，内部服务故障503；控制器只交统一异常处理。
+Task 1: in progress.Task 1: RED compilation missing Candidate/Validator observed; GREEN 14 tests, 0 fail/error/skip, runtime/sdd007a-task1-green.log. Task 1 complete.
