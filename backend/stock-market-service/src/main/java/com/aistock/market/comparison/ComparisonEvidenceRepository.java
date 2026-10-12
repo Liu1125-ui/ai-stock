@@ -1,0 +1,69 @@
+package com.aistock.market.comparison;
+
+import com.aistock.common.BusinessException;
+import com.aistock.market.version.MarketVersionRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static com.aistock.market.comparison.ComparisonEvidenceRecords.*;
+
+final class ComparisonEvidenceRepository {
+    private final MarketVersionRepository market;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+    ComparisonEvidenceRepository(MarketVersionRepository market,ObjectMapper mapper,Clock clock) {
+        this.market=market;this.jdbc=market.jdbc();this.mapper=mapper;this.clock=clock;
+        tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
+    }
+    Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator) {
+        return tx.execute(status -> {
+            jdbc.update("INSERT INTO comparison_evidence_operation(operation_id,request_hash,created_at) VALUES(?,?,?) ON DUPLICATE KEY UPDATE operation_id=operation_id",c.operationId(),requestHash,Timestamp.from(clock.instant()));
+            var op=jdbc.queryForMap("SELECT * FROM comparison_evidence_operation WHERE operation_id=? FOR UPDATE",c.operationId());
+            if(!requestHash.equals(op.get("request_hash")))throw error("COMPARISON_OPERATION_CONFLICT",HttpStatus.CONFLICT);
+            if(op.get("evidence_id")!=null) {
+                var e=version(UUID.fromString((String)op.get("evidence_id")));
+                return new Publication(e.evidenceId(),e.contentHash(),true);
+            }
+            var rows=jdbc.queryForList("SELECT * FROM market_data_version WHERE version_id=? FOR SHARE",c.rawVersionId().toString());
+            if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
+            var raw=rows.get(0);
+            if(!c.instrumentId().equals(raw.get("instrument_id"))||!"baostock".equals(raw.get("provider"))
+                ||!"RAW".equals(raw.get("price_basis"))||!"AVAILABLE".equals(raw.get("status")))
+                throw ComparisonEvidenceValidator.invalid("COMPARISON_RAW_INCOMPATIBLE");
+            var v=validator.validate(c,market.bars(c.rawVersionId().toString()));
+            var supplied=new HashMap<java.time.LocalDate,Boolean>();
+            c.calendar().forEach(d -> supplied.put(d.date(),d.open()));
+            if(market.calendar(c.rawVersionId().toString()).stream().anyMatch(d -> supplied.containsKey(d.date())&&supplied.get(d.date())!=d.open()))
+                throw ComparisonEvidenceValidator.invalid("COMPARISON_CALENDAR_MISMATCH");
+            var id=UUID.randomUUID();
+            var evidence=new Evidence(id,c.instrumentId(),c.rawVersionId(),(String)raw.get("content_hash"),c.provider(),
+                "BACKWARD",c.from(),c.to(),v.calendarHash(),v.contentHash(),c.sourcePayloadHash(),c.fetchedAt(),v.days(),List.copyOf(c.calendar()));
+            jdbc.update("INSERT INTO comparison_evidence_version(evidence_id,instrument_id,raw_version_id,content_hash,evidence_json,created_at) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE evidence_id=evidence_id",
+                id.toString(),c.instrumentId(),c.rawVersionId().toString(),v.contentHash(),json(evidence),Timestamp.from(clock.instant()));
+            var saved=jdbc.queryForObject("SELECT evidence_id FROM comparison_evidence_version WHERE content_hash=? FOR UPDATE",String.class,v.contentHash());
+            jdbc.update("UPDATE comparison_evidence_operation SET evidence_id=? WHERE operation_id=?",saved,c.operationId());
+            return new Publication(UUID.fromString(saved),v.contentHash(),false);
+        });
+    }
+    Evidence version(UUID id) {
+        if(id==null)throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
+        var rows=jdbc.queryForList("SELECT evidence_json FROM comparison_evidence_version WHERE evidence_id=?",String.class,id.toString());
+        if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
+        try{return mapper.readValue(rows.get(0),Evidence.class);}
+        catch(Exception e){throw error("COMPARISON_RECORD_INVALID",HttpStatus.INTERNAL_SERVER_ERROR);}
+    }
+    private String json(Object value) {
+        try{return mapper.writeValueAsString(value);}
+        catch(Exception e){throw error("COMPARISON_RECORD_INVALID",HttpStatus.INTERNAL_SERVER_ERROR);}
+    }
+    static BusinessException error(String code,HttpStatus status){
+        return new BusinessException(code,"股票对比历史证据暂不可用",status);
+    }
+}

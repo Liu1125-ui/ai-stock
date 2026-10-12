@@ -8,3 +8,5 @@ Pre-flight Task2->3: 发布固定RAW旧版本允许头移动，读取不可变ev
 Ruling: 实施前发现成交量缺失与RAW匹配歧义；Candidate.volumeShares必须与RAW完全一致，缺失只在RAW本身缺失时合法，防把已有真实成交量删掉。
 Ruling: 错误status明确：请求/数据校验422、operation冲突409、未知版本404，内部服务故障503；控制器只交统一异常处理。
 Task 1: in progress.Task 1: RED compilation missing Candidate/Validator observed; GREEN 14 tests, 0 fail/error/skip, runtime/sdd007a-task1-green.log. Task 1 complete.
+Task 2 Ruling: Evidence保存sourcePayloadHash和完整calendar，重叠RAW日历再次核对；隔离fixture先清理新表避免旧测试外键残留。
+Task 2 complete: RED missing ComparisonEvidenceService; GREEN 19 tests incl 5 MySQL, no fail/error/skip. runtime/sdd007a-task2-green.log. Production DB untouched.

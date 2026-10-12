@@ -17,6 +17,11 @@ public final class ComparisonEvidenceRecords {
         BigDecimal volumeShares, int tradeStatus) {}
     public record DayEvidence(LocalDate date, String priceState, String backwardClose,
         String volumeState, String volumeShares) {}
+    public record Publication(UUID evidenceId, String contentHash, boolean replayed) {}
+    public record Evidence(UUID evidenceId, String instrumentId, UUID rawVersionId,
+        String rawContentHash, String provider, String basis, LocalDate from, LocalDate to,
+        String calendarHash, String contentHash, String sourcePayloadHash, Instant capturedAt,
+        List<DayEvidence> days, List<TradingDay> calendar) {}
     public record Validated(Candidate candidate, List<DayEvidence> days,
         String calendarHash, String contentHash) {}
 }
