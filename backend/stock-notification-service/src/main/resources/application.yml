@@ -9,6 +9,13 @@ aistock:
   alert:
     max-rules: ${ALERT_MAX_RULES:50}
     evaluation-enabled: ${ALERT_EVALUATION_ENABLED:false}
+    mail-worker-enabled: ${ALERT_MAIL_WORKER_ENABLED:false}
+    mail-ttl-seconds: ${ALERT_MAIL_TTL_SECONDS:86400}
+    mail-max-attempts: ${ALERT_MAIL_MAX_ATTEMPTS:3}
+    mail-lease-seconds: ${ALERT_MAIL_LEASE_SECONDS:120}
+    mail-poll-ms: ${ALERT_MAIL_POLL_MS:2000}
+    mail-retry-initial-seconds: ${ALERT_MAIL_RETRY_INITIAL_SECONDS:60}
+    mail-retry-later-seconds: ${ALERT_MAIL_RETRY_LATER_SECONDS:300}
   internal:
     token: ${SERVICE_TOKEN:}
   mail:
