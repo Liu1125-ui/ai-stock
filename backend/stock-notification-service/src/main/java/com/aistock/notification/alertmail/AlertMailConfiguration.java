@@ -11,6 +11,7 @@ import org.springframework.context.annotation.*;import org.springframework.conte
   return new SmtpAlertMailTransport(sender,from,!host.isBlank()&&!username.isBlank()&&!password.isBlank()&&(ssl||tls));
  }
  @Bean public AlertMailWorker alertMailWorker(AlertMailRepository repo,AlertMailAccountClient accounts,AlertMailCodec codec,SmtpAlertMailTransport smtp,Clock clock,Policy policy){return new AlertMailWorker(repo,accounts,codec,smtp,clock,policy.enabled(),policy.maxAttempts(),policy.lease(),policy.retryInitial(),policy.retryLater());}
+ @Bean public AlertMailViewService alertMailViewService(AlertMailRepository repo){return new AlertMailViewService(repo);}
  @Bean public Ticker alertMailTicker(AlertMailWorker worker,Clock clock,Policy policy){return new Ticker(worker,clock,policy);}
  /** Dedicated lifecycle executor: slow alert SMTP cannot block the registration scheduler. */
  public static final class Ticker implements SmartLifecycle {

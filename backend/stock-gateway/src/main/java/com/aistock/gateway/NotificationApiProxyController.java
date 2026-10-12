@@ -12,7 +12,7 @@ public class NotificationApiProxyController {
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(NotificationApiProxyController.class);
     private final NotificationPublicClient client;private final ObjectMapper mapper;
     public NotificationApiProxyController(NotificationPublicClient client,ObjectMapper mapper){this.client=client;this.mapper=mapper;}
-    @RequestMapping({"/api/v1/alerts","/api/v1/alerts/{id}","/api/v1/notification-preferences","/api/v1/alerts/{id}/triggers","/api/v1/messages","/api/v1/messages/unread-count","/api/v1/messages/{id}/read","/api/v1/messages/read"})
+    @RequestMapping({"/api/v1/alerts","/api/v1/alerts/{id}","/api/v1/notification-preferences","/api/v1/alerts/{id}/triggers","/api/v1/messages","/api/v1/messages/unread-count","/api/v1/messages/{id}/read","/api/v1/messages/read","/api/v1/messages/{id}/email-delivery"})
     public ResponseEntity<byte[]> proxy(HttpServletRequest request,@RequestParam Map<String,String> query) throws java.io.IOException{
         String path=request.getRequestURI();String method=request.getMethod();
         if(!ProxyHeaderPolicy.allowed(method,path))throw new BusinessException("RESOURCE_NOT_FOUND","接口不存在",HttpStatus.NOT_FOUND);
