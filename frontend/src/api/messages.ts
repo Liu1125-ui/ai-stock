@@ -11,3 +11,6 @@ export const unreadCount=()=>request<{unreadCount:number}>('/messages/unread-cou
 export const markRead=(id:string)=>request<Message>(`/messages/${encodeURIComponent(id)}/read`,'PATCH',{})
 export const markBatchRead=(ids:string[])=>request<{items:Message[]}>('/messages/read','POST',{ids})
 export const listAlertTriggers=(id:string,page=1)=>request<TriggerPage>(`/alerts/${encodeURIComponent(id)}/triggers?page=${page}&size=20`)
+export type EmailDeliveryState='PENDING'|'CHECKING'|'SENDING'|'RETRY_WAIT'|'SENT'|'FAILED'|'CANCELLED'|'EXPIRED'|'UNKNOWN'|'NOT_REQUESTED'|'NOT_RECORDED'
+export interface EmailDeliveryView {deliveryId:string|null;state:EmailDeliveryState;reasonCode:string|null;attempts:number;updatedAt:string|null;sentAt:string|null}
+export const getMessageEmailDelivery=(id:string)=>request<EmailDeliveryView>(`/messages/${encodeURIComponent(id)}/email-delivery`)
