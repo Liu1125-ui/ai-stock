@@ -5,7 +5,7 @@
 **Goal:** 对新产生且用户允许邮件通知的预警触发，建立可追溯、可取消、结果诚实的邮件投递，并提供本人状态查看。
 **Architecture:** MS-05在触发/站内消息事务内保存渠道决策和独立邮件outbox；事务外工作器向MS-01核验账号及邮箱，再调用独立预警SMTP适配器。公开只读状态严格限定本人消息；站内通知不依赖SMTP。
 **Tech Stack:** 既有Spring Boot3.2.5、Spring JDBC/JdbcTemplate、MySQL8、Flyway、Spring Mail、Vue3/TypeScript、JUnit5/Vitest。该片以事务和并发为主，不为接技术而重写现有仓储；MyBatis-Plus保留为后续常规业务持久化选型，不宣称当前已接入。
-**Spec:** docs/superpowers/specs/2026-10-10-sdd006-alert-notification-design.md V1.1，重点邮件安全与失败处理及C切片。此前整体设计已确认，本文件是待用户审阅的C实施计划，不代表已执行。
+**Spec:** docs/superpowers/specs/2026-10-10-sdd006-alert-notification-design.md V1.1，重点邮件安全与失败处理及C切片。用户已于2026-10-12确认执行；Task1–5已实现并小步提交，Task6已完成独立审查/修复、完整回归和受控部署。真实外发、登录后浏览器视觉验收仍待完成。原逐项清单为验收目标，不将未逐条执行的扩展矩阵标成已覆盖；实际证据见docs/verification-sdd006c.md。
 
 ## Global Constraints
 
@@ -47,7 +47,7 @@
 - “未创建邮件记录”和“未收到邮件”不能展示为SENT/FAILED：Task4/5。
 - worker关闭、SMTP未配置、邮箱未验证和依赖不可用不应吞掉站内消息：Task2/3/5。
 
-## Task 1 — 版本化账号与收件人契约
+## Task 1（已实现并提交）— 版本化账号与收件人契约
 
 **Files:** 新建user/alert/AlertMailContextController.java及AlertMailContextTest.java；修改user/alert/README.md（既有TokenFilter覆盖/internal/v1/users）；新增notification/alert/AlertMailAccountClient.java及AlertMailAccountClientTest.java。旧v1保持。
 **Interfaces:** AccountContext和MailTarget精确如上；AlertMailAccountClient.context(UUID)、target(UUID,long)。HTTP连接2秒、整体10秒、body64KiB、禁止重定向/未知字段、严格UUID/日期/类型、checkedAt前后5秒；409返回受控身份改变语义，不能吞成无限依赖重试。
@@ -62,7 +62,7 @@ mvc.perform(get(path+"/alert-context").header("X-Service-Token","fixture"))
 - [ ] RED→GREEN HTTP客户端：版本字段严格、身份不一致/未来或过期时间/超大或停滞body/重定向拒绝；真实HTTP fixture验证target409可区分，原v1三字段测试不变。
 - [ ] 跑用户/客户端受影响测试及构建，选择性提交feat: add versioned alert mail recipient context。
 
-## Task 2 — 渠道决策与事务Outbox
+## Task 2（已实现并提交）— 渠道决策与事务Outbox
 
 **Files:** 新增notification/db/migration/V4__alert_mail_delivery.sql；新包notification/alertmail/README.md、AlertMailRecords.java、AlertMailOutbox.java、AlertMailRepository.java；对应test/alertmail/README.md、AlertMailOutboxMysqlTest.java；修改AlertEvaluationService、配置及调用测试，保留Snapshot既有读取兼容。
 **仓储边界:** AlertMailRepository独立构造器注入同一通知数据源的JdbcTemplate；不访问alert包中package-private字段，不跨库。AlertMailOutbox.capture要求已有事务（MANDATORY），沿用外层owner guard；评价服务配置与构造器测试同步接入新依赖，不保留绕过邮件决策的生产构造分支。
@@ -81,10 +81,10 @@ assertEquals(0,countCommittedTriggers());
 - [ ] 实现可安全恢复CHECKING及必须UNKNOWN的SENDING；同owner guard→delivery/rule的固定锁顺序，不与规则更新反序。只短事务领取；补充两worker领取、回滚、重启、UTC/上海往返测试。
 - [ ] 完整后端隔离回归通过后提交feat: persist atomic alert mail decisions。未部署/不发信。
 
-## Task 3 — 加密模板、SMTP结果和投递工作器
+## Task 3（已实现并提交）— 加密模板、SMTP结果和投递工作器
 
 **Files:** 新建alertmail/AlertMailCodec.java、AlertMailTemplate.java、AlertMailTransport.java、SmtpAlertMailTransport.java、AlertMailWorker.java、AlertMailConfiguration.java及对应CodecTest/TemplateTest/WorkerMysqlTest/TransportTest；复用SMTP连接参数但不修改EmailCommand/验证码模板/原工作器行为。修改application.yml、.env.example与compose.yaml，仅示例不得含凭据。
-**Interfaces:** encrypt(deliveryId,recipient,body)、decrypt以AAD绑定deliveryId/type/keyId；RecipientDigest为HMAC，AES-GCM随机12字节nonce，复用既有mail.payload-key/digest-key并加领域前缀，禁止验证码密文互解；Transport.send(immutable command)→ACCEPTED/DEFINITE_NOT_ACCEPTED/UNKNOWN，不向调用者透传SMTP正文或地址；Worker.runOnce(Instant now)→int处理条数，execute只由默认false的ALERT_MAIL_WORKER_ENABLED控制。
+**Interfaces:** encrypt(deliveryId,recipient,body)、decrypt以AAD绑定deliveryId/type/keyId；RecipientDigest为HMAC，AES-GCM随机12字节nonce，复用既有mail.payload-key/digest-key并加领域前缀，禁止验证码密文互解；Transport.send(immutable command)→ACCEPTED/DEFINITE_NOT_ACCEPTED/UNKNOWN，不向调用者透传SMTP正文或地址；Worker.runOnce(Instant now)→int处理条数，外发只由默认false的ALERT_MAIL_WORKER_ENABLED控制；无外发的租约/TTL维护独立运行。
 
 - [ ] RED→GREEN纯模板：四类条件、精确实际值、日变化按后复权对计算、日期/中文/长字段；只来自固定证据；缺字段拒绝，CRLF地址/头注入拒绝。GCM篡改、deliveryId换绑、未知key和类型混淆拒绝。
 - [ ] RED工作器：禁用/未验证/邮箱或账号revision变化、偏好/规则变化取消；关再开不复活；依赖不可用重试并保留消息；TTL过期终态EXPIRED；过期lease和过期checkedAt不得发送。
@@ -98,7 +98,7 @@ assertEquals(1,fakeSmtp.acceptedCount());
 - [ ] 有效期/最大尝试/退避/lease验证；默认poll2s、每tick1条，预警关闭不影响注册验证码。启用但配置不完整不领取为发送成功；受控availability NOT_CONFIGURED。
 - [ ] 单元/隔离DB/既有验证码回归通过，小步提交feat: deliver alert mail with explicit uncertain outcomes。未真实外发。
 
-## Task 4 — 本人投递状态查询与服务可用状态
+## Task 4（已实现并提交）— 本人投递状态查询与服务可用状态
 
 **Files:** 新增alertmail/AlertMailViewService.java、AlertMailController.java及ViewMysqlTest/SecurityTest；修改NotificationSecurityFilter、gateway/NotificationApiProxyController和NotificationPublicClient及测试；修改NotificationPreferenceService及配置。
 **Interfaces:** GET /api/v1/messages/{id}/email-delivery；DeliveryView(UUID deliveryId nullable,String state,String reasonCode nullable,int attempts,Instant updatedAt nullable,Instant sentAt nullable)。不存在/他人消息404；无决策行返回NOT_RECORDED，仅表示未记录，不推断当时开关。响应不含密文/nonce/地址/账号身份锚点。Preference.deliveryAvailability为ENABLED/NOT_ENABLED/NOT_CONFIGURED（新增枚举需前后端同步），由实际worker配置及SMTPready决定，与emailEnabled独立。
@@ -108,7 +108,7 @@ assertEquals(1,fakeSmtp.acceptedCount());
 - [ ] 测试开启配置但SMTP缺失≠已启用、偏好false但服务ready≠收件已开启、NOT_RECORDED≠失败；schema旧消息可读。
 - [ ] 完整受影响权限/网关回归通过，提交feat: expose owner scoped alert mail status。
 
-## Task 5 — 消息详情状态与通知偏好页面
+## Task 5（已实现并提交）— 消息详情状态与通知偏好页面
 
 **Files:** 修改frontend/src/api/messages.ts、api/alerts.ts、pages/messages/MessageEvidence.vue及MessagesPage.vue、pages/profile/NotificationPreferences.vue和各对应测试；新共享组件需要README。按实际组件结构实施，不单独新建邮箱设置业务。
 **Interfaces:** getMessageEmailDelivery(id)返回Task4 DeliveryView；状态按需展开/刷新才请求，不对全部列表逐行轮询；偏好显示服务状态和个人接收意愿，开启仍需验证邮箱。
@@ -121,16 +121,16 @@ assertEquals(1,fakeSmtp.acceptedCount());
 
 **Files:** docs/verification-sdd006c.md、sdd006c-review-and-fixes.md、evidence/sdd006c-alert-mail-checks.json；更新实施状态、待办、进度、既有规格状态及服务README，执行ledger/mirror按既有约定。
 
-- [ ] 最终一次独立审查覆盖整片，各任务作者自审；重要发现先RED→GREEN再完整回归，不用每任务代理重复审查。
-- [ ] scripts/check-auth-task1.ps1隔离后端完整回归，原算法pytest、frontend test/typecheck/build；记录实际数量，覆盖未知结果/隐私/权限/注册验证码/既有站内通知。不得运行会真实发信的验收脚本。
-- [ ] 保存部署前RAW/预测快照/模型/规则/偏好/站内消息/注册邮件计数和旧镜像ID；只部署所需user/notification/gateway/frontend；worker保持关闭、默认不改变用户偏好；无DB重置或删除卷。
+- [x] 最终一次独立审查覆盖整片，各任务作者自审；重要发现先RED→GREEN再完整回归，不用每任务代理重复审查。
+- [x] scripts/check-auth-task1.ps1隔离后端完整回归，原算法pytest、frontend test/typecheck/build；记录实际数量，覆盖未知结果/隐私/权限/注册验证码/既有站内通知。不得运行会真实发信的验收脚本。
+- [x] 保存部署前RAW/预测快照/模型/规则/偏好/站内消息/注册邮件计数和旧镜像ID；只部署所需user/notification/gateway/frontend；worker保持关闭、默认不改变用户偏好；无DB重置或删除卷。
 - [ ] 六Java/algorithm健康、内部target匿名401/网关404、本人API及浏览器偏好/消息详情、desktop/narrow及重载一致；若会话过期让用户自行登录，不索取密码。
 - [ ] 真实发信测试单独申请具体收件人及最多1封。不得伪造真实行情触发、改历史边界或旧消息补发。若没有符合条件新触发，明确记录“本机fake SMTP与隔离链路通过，真实预警邮件待自然触发”，不以验证码收到冒充预警验收。
 - [ ] 用户明确授权后再启用真实worker；外发验证/长期运行以实际结果记录。未获得授权，完成已授权代码和只读部署部分，并精确列明剩余限制，不虚报C整片真实外发通过。
-- [ ] 选择性本地提交并保留分支，无remote不push；不得混入股票池扩充、模型训练或任务书修订。
+- [x] 选择性本地提交并保留分支，无remote不push；不得混入股票池扩充、模型训练或任务书修订。
 
 ## 自审结果与执行交接
 
 覆盖：触发资格/原子outbox→Task2；安全邮箱锚点→Task1/3；偏好和规则竞态/关再开→Task2/3；明确失败/未知/崩溃→Task3；本人状态与旧消息→Task4/5；原注册流程、真实邮件边界和数据保全→Task6。已补充跨包仓储访问与MANDATORY事务边界、SMTP尝试和依赖核验失败分别计数，避免隐含不可访问成员及无限重试。两处并发切点（触发事务和发送前核验）均明确，跨服务最终核验与SMTP之间不保证原子。不得把昵称revision失效误写成邮箱已经变化。
 
-本片采用此前用户指定的本会话逐任务实施方式。整体C设计已确认，但本细化计划尚待用户审阅；审阅后从Task1开始，不重新询问既有选择。后续MyBatis-Plus常规业务接入单独规划，不把该技术写成C已使用。
+本片采用用户确认的本会话逐任务实施方式。Task1–5与Task6已授权代码/本机部分完成；真实外发和浏览器验收留待后续，范围和剩余限制见核验记录。后续MyBatis-Plus常规业务接入单独规划，不把该技术写成C已使用。
