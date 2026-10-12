@@ -36,6 +36,14 @@ class ComparisonEvidenceMysqlTest {
             ComparisonEvidenceValidator.DEFINITION,NOW.instant(),"b".repeat(64),
             bars("10").stream().map(b->new Point(b.date(),b.close(),n(adjusted),b.volumeShares(),b.tradeStatus())).toList(),calendar());
     }
+    @Test void rawWindowPinsHeadAndRequiresCompleteCalendar() {
+        var f=new MarketDatabaseFixture();var id=raw(f,"raw","10",0);var s=service(f);
+        var window=s.rawWindow("SH600030",DAY,DAY.plusDays(1));
+        assertEquals(id,window.rawVersionId());assertEquals(2,window.bars().size());
+        assertEquals(2,window.calendar().size());
+        assertThrows(BusinessException.class,()->s.rawWindow("SH600030",DAY.minusDays(1),DAY));
+        assertThrows(BusinessException.class,()->s.rawWindow("SH600030",DAY,DAY.plusYears(2)));
+    }
     @Test void immutableReplayAndConflict() {
         var f=new MarketDatabaseFixture();var id=raw(f,"raw","10",0);var s=service(f);
         var first=s.publish(candidate("same",id,"20"));

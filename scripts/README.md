@@ -36,3 +36,4 @@ prepare-model-registrations.py：只读三个原S3_one_year研究报告与sealed
 register-model-candidates.ps1：通过本机MS-03受认证内部接口导入三份PENDING；逐字段核对评价并重放同一UUID和registrationHash，重启后对照本机摘要，不直写库、不发布、不创建管理员、不打印凭据。首次运行先执行prepare脚本；已被人工审核发布后不继续用本批PENDING专用验收脚本。
 
 初始化管理员.cmd：打开现有init-admin.ps1的交互入口，邮箱与昵称由本机输入，密码使用SecureString隐藏输入；通过临时非Web初始化容器运行，不将凭据写入命令参数或文件；本机可信初始化不属于普通用户邮箱验证码注册流程。初始化工具拒绝已注册邮箱或已经存在管理员；窗口保留受控完成/失败提示。
+SDD007A：prepare-comparison-evidence.ps1 -From yyyy-MM-dd -To yyyy-MM-dd；最多3股各一次RAW/后复权/日历采集，使用KeyPrefix在runtime保留无凭据候选，重运行同KeyPrefix复用候选不重复采集，不改行情头。仅内部证据，不代表用户比较页面完成。

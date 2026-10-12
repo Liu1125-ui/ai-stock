@@ -10,3 +10,6 @@ Ruling: 错误status明确：请求/数据校验422、operation冲突409、未�
 Task 1: in progress.Task 1: RED compilation missing Candidate/Validator observed; GREEN 14 tests, 0 fail/error/skip, runtime/sdd007a-task1-green.log. Task 1 complete.
 Task 2 Ruling: Evidence保存sourcePayloadHash和完整calendar，重叠RAW日历再次核对；隔离fixture先清理新表避免旧测试外键残留。
 Task 2 complete: RED missing ComparisonEvidenceService; GREEN 19 tests incl 5 MySQL, no fail/error/skip. runtime/sdd007a-task2-green.log. Production DB untouched.
+Task3 Ruling: 本机全局Python的Starlette依赖与项目不匹配（要求httpx2），不改全局包；采用现有algorithm容器已验证依赖，在/tmp/sdd007a复制代码测试，不改运行中/app；先确认真正缺provider的RED。
+Task3 Ruling: 现有全局ApiExceptionHandler解析错误统一400，沿用该契约，不为本片修改全系统为422；业务参数校验422。测试发现未知GET参数被Spring忽略，RED 422!=200，显式白名单/单值校验修正。
+Task 3 tests: Java targeted21 PASS; Python full89 PASS/one existing warning; backend clean verify all modules BUILD SUCCESS, full counts recorded runtime/sdd007a-backend-counts.json. Script PowerShell syntax PASS. Internal filter already covers new paths; no production gateway route added.

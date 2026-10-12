@@ -160,3 +160,55 @@ async def collect_alert(request: Request, x_service_token: str | None = Header(d
     except (ValueError,TypeError,KeyError,AttributeError):
         raise HTTPException(status_code=422,detail='ALERT_REQUEST_INVALID') from None
     return await run_in_threadpool(_run_forecast_worker,body,'app.alert.worker','AISTOCK_ALERT:')
+
+@app.post("/internal/v1/market/comparison-collect")
+async def collect_comparison(request: Request, x_service_token: str | None = Header(default=None)):
+    import json
+    from app.comparison.provider import validate_request
+    from starlette.concurrency import run_in_threadpool
+    configured = os.environ.get("SERVICE_TOKEN", "")
+    if not configured:
+        raise HTTPException(status_code=503, detail="INTERNAL_AUTH_NOT_CONFIGURED")
+    if not secrets.compare_digest((x_service_token or "").encode(), configured.encode()):
+        raise HTTPException(status_code=401, detail="INTERNAL_AUTH_REQUIRED")
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content)>4096:
+            raise HTTPException(status_code=413, detail="COMPARISON_PAYLOAD_TOO_LARGE")
+    try:
+        body = json.loads(content)
+        validate_request(body)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        raise HTTPException(status_code=422, detail="COMPARISON_REQUEST_INVALID") from None
+    return await run_in_threadpool(_run_comparison_worker, body)
+
+
+def _run_comparison_worker(body):
+    import json
+    import subprocess
+    import sys
+    from app.comparison.provider import ComparisonSource
+    if not _COLLECT_SLOT.acquire(blocking=False):
+        return ComparisonSource.error("SOURCE_BUSY")
+    try:
+        output = subprocess.run([sys.executable,"-m","app.comparison.worker"],
+            input=json.dumps(body), text=True, capture_output=True, timeout=25, check=False)
+        if output.returncode != 0 or len(output.stdout.encode("utf-8"))>2097152:
+            raise ValueError("Invalid worker output")
+        lines = [s.split(":",1)[1] for s in output.stdout.splitlines() if s.startswith("AISTOCK_COMPARISON:")]
+        if len(lines)!=1:
+            raise ValueError("Missing worker result")
+        result = json.loads(lines[0])
+        states = ("AVAILABLE","SOURCE_BUSY","SOURCE_TIMEOUT","SOURCE_UNAVAILABLE","SOURCE_INVALID")
+        if not isinstance(result,dict) or result.get("state") not in states:
+            raise ValueError("Invalid state")
+        if (result["state"]=="AVAILABLE") != isinstance(result.get("candidate"),dict):
+            raise ValueError("Invalid candidate")
+        return result
+    except subprocess.TimeoutExpired:
+        return ComparisonSource.error("SOURCE_TIMEOUT")
+    except (ValueError,OSError):
+        return ComparisonSource.error("SOURCE_INVALID")
+    finally:
+        _COLLECT_SLOT.release()
