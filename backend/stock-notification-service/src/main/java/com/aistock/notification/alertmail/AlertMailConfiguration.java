@@ -17,7 +17,7 @@ import org.springframework.context.annotation.*;import org.springframework.conte
  public static final class Ticker implements SmartLifecycle {
   private final AlertMailWorker worker;private final Clock clock;private final Policy policy;private volatile ScheduledExecutorService executor;private volatile boolean running;
   Ticker(AlertMailWorker worker,Clock clock,Policy policy){this.worker=worker;this.clock=clock;this.policy=policy;}
-  public synchronized void start(){if(running)return;running=true;if(!policy.enabled())return;executor=Executors.newSingleThreadScheduledExecutor(r->{var t=new Thread(r,"alert-mail-scan");t.setDaemon(true);return t;});executor.scheduleWithFixedDelay(()->{try{worker.runOnce(clock.instant());}catch(RuntimeException unavailable){org.slf4j.LoggerFactory.getLogger(Ticker.class).warn("Alert mail scan temporarily unavailable");}},policy.pollMs(),policy.pollMs(),TimeUnit.MILLISECONDS);}
+  public synchronized void start(){if(running)return;running=true;executor=Executors.newSingleThreadScheduledExecutor(r->{var t=new Thread(r,"alert-mail-scan");t.setDaemon(true);return t;});executor.scheduleWithFixedDelay(()->{try{worker.runOnce(clock.instant());}catch(RuntimeException unavailable){org.slf4j.LoggerFactory.getLogger(Ticker.class).warn("Alert mail scan temporarily unavailable");}},policy.pollMs(),policy.pollMs(),TimeUnit.MILLISECONDS);}
   public synchronized void stop(){running=false;if(executor!=null)executor.shutdownNow();}public boolean isRunning(){return running;}
  }
 }

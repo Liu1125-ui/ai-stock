@@ -10,6 +10,14 @@ class SmtpAlertMailTransportTest {
    }
   }
  }
+ @Test void refusedConnectionIsDefinitelyNotAccepted()throws Exception {
+  int port;try(var reserved=new ServerSocket(0,1,InetAddress.getLoopbackAddress())){port=reserved.getLocalPort();}
+  var sender=new JavaMailSenderImpl();sender.setHost("127.0.0.1");sender.setPort(port);
+  sender.getJavaMailProperties().setProperty("mail.smtp.connectiontimeout","1000");
+  try(var transport=new SmtpAlertMailTransport(sender,"sender@example.com",true)){
+   assertEquals(AlertMailTransport.Result.DEFINITE_NOT_ACCEPTED,transport.send(new AlertMailTransport.Command("recipient@example.com","预警","固定依据")));
+  }
+ }
  @Test void notReadyAndInvalidHeaderNeverOpenSmtp(){var sender=new JavaMailSenderImpl();try(var t=new SmtpAlertMailTransport(sender,"sender@example.com",false)){assertFalse(t.ready());assertEquals(AlertMailTransport.Result.DEFINITE_NOT_ACCEPTED,t.send(new AlertMailTransport.Command("recipient@example.com","股票预警","body")));assertThrows(IllegalArgumentException.class,()->new AlertMailTransport.Command("recipient@example.com\r\nBcc:bad@example.com","股票预警","body"));}}
  static class Fixture implements AutoCloseable {
   final ServerSocket socket=new ServerSocket(0,1,InetAddress.getLoopbackAddress());final ExecutorService executor=Executors.newSingleThreadExecutor();

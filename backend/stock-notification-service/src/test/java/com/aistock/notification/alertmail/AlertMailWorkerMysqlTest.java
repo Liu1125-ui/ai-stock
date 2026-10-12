@@ -20,4 +20,34 @@ import java.time.*;import java.util.*;import org.junit.jupiter.api.*;import stat
  @Test void definiteFailureRetriesButUncertainOutcomeNeverDoes(){doAnswer(c->{calls++;return AlertMailTransport.Result.DEFINITE_NOT_ACCEPTED;}).when(transport).send(any());worker.runOnce(time.get());assertEquals("RETRY_WAIT",delivery().state());time.set(time.get().plusSeconds(61));doAnswer(c->{calls++;return AlertMailTransport.Result.UNKNOWN;}).when(transport).send(any());worker.runOnce(time.get());assertEquals("UNKNOWN",delivery().state());time.set(time.get().plusSeconds(400));worker.runOnce(time.get());assertEquals(2,calls);}
  @Test void successfulSmtpThenDatabaseFailureBecomesUnknownAfterLease(){String name="fail_sent_"+owner.toString().replace("-","");jdbc.execute("CREATE TRIGGER "+name+" BEFORE UPDATE ON alert_mail_delivery FOR EACH ROW BEGIN IF NEW.owner_id='"+owner+"' AND NEW.state='SENT' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture reject receipt'; END IF; END");try{assertThrows(RuntimeException.class,()->worker.runOnce(time.get()));assertEquals("SENDING",delivery().state());assertEquals(1,calls);time.set(time.get().plusSeconds(121));worker.runOnce(time.get());assertEquals("UNKNOWN",delivery().state());assertEquals(1,calls);}finally{jdbc.execute("DROP TRIGGER "+name);}}
  @Test void malformedSnapshotCannotSend(){jdbc.update("update alert_trigger set snapshot_json='{}' where trigger_id=?",trigger.toString());worker.runOnce(time.get());assertEquals("FAILED",delivery().state());assertEquals(0,calls);}
+ @Test void disabledWorkerStillRecoversExpiredSendingWithoutExternalCalls(){
+  jdbc.update("update alert_mail_delivery set state='SENDING',lease_token=?,lease_until=? where trigger_id=?",UUID.randomUUID().toString(),java.sql.Timestamp.from(time.get().minusSeconds(1)),trigger.toString());
+  new AlertMailWorker(repo,accounts,new AlertMailCodec(new byte[32],new byte[32]),transport,clock,false,3,Duration.ofSeconds(120)).runOnce(time.get());
+  assertEquals("UNKNOWN",delivery().state());verifyNoInteractions(accounts);verify(transport,never()).send(any());
+ }
+ @Test void unconfiguredWorkerStillExpiresPendingWithoutExternalCalls(){
+  when(transport.ready()).thenReturn(false);time.set(delivery().expiresAt().plusSeconds(1));worker.runOnce(time.get());
+  assertEquals("EXPIRED",delivery().state());verifyNoInteractions(accounts);verify(transport,never()).send(any());
+ }
+ @Test void temporaryPrepareDatabaseFailureKeepsCheckingAndCanRecover(){
+  var failing=spy(repo);var transactions=new java.util.concurrent.atomic.AtomicInteger();
+  doAnswer(invocation->{if(transactions.incrementAndGet()==2)throw new org.springframework.dao.TransientDataAccessResourceException("fixture temporary transaction outage");return invocation.callRealMethod();}).when(failing).locked(any(),any());
+  var first=new AlertMailWorker(failing,accounts,new AlertMailCodec(new byte[32],new byte[32]),transport,clock,true,3,Duration.ofSeconds(120));
+  try{first.runOnce(time.get());}catch(org.springframework.dao.DataAccessException expected){}
+  assertEquals("CHECKING",delivery().state());assertEquals(0,calls);
+  time.set(time.get().plusSeconds(121));worker.runOnce(time.get());assertEquals("SENT",delivery().state());assertEquals(1,calls);
+ }
+ @Test void disabledWorkerExpiresPendingAndUnconfiguredWorkerRecoversSending(){
+  time.set(delivery().expiresAt().plusSeconds(1));
+  new AlertMailWorker(repo,accounts,new AlertMailCodec(new byte[32],new byte[32]),transport,clock,false,3,Duration.ofSeconds(120)).runOnce(time.get());
+  assertEquals("EXPIRED",delivery().state());
+  jdbc.update("update alert_mail_delivery set state='SENDING',lease_token=?,lease_until=? where trigger_id=?",UUID.randomUUID().toString(),java.sql.Timestamp.from(time.get().minusSeconds(1)),trigger.toString());
+  when(transport.ready()).thenReturn(false);worker.runOnce(time.get());assertEquals("UNKNOWN",delivery().state());
+  verifyNoInteractions(accounts);verify(transport,never()).send(any());
+ }
+ @Test void definiteFailureCanRecoverAndBeAcceptedExactlyOnce(){
+  doReturn(AlertMailTransport.Result.DEFINITE_NOT_ACCEPTED).when(transport).send(any());worker.runOnce(time.get());assertEquals("RETRY_WAIT",delivery().state());
+  time.set(time.get().plusSeconds(61));doAnswer(c->{calls++;return AlertMailTransport.Result.ACCEPTED;}).when(transport).send(any());worker.runOnce(time.get());
+  assertEquals("SENT",delivery().state());worker.runOnce(time.get().plusSeconds(400));assertEquals(1,calls);assertEquals(2,delivery().attempts());
+ }
 }

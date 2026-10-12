@@ -16,7 +16,10 @@ public final class SmtpAlertMailTransport implements AlertMailTransport,AutoClos
  }
  private static boolean definitelyRejected(MailSendException error){
   var failures=error.getMessageExceptions();if(failures.length!=1)return false;
+  // MailConnectException is emitted only by the SMTP connect phase, before submission.
+  // Generic socket errors/timeouts after DATA remain UNKNOWN.
   Throwable e=failures[0];while(e!=null){
+   if(e instanceof org.eclipse.angus.mail.util.MailConnectException)return true;
    if(e instanceof SMTPSendFailedException failed){if(failed.getValidSentAddresses()!=null&&failed.getValidSentAddresses().length>0)return false;String cmd=failed.getCommand();if(cmd!=null&&failed.getReturnCode()>=400&&failed.getReturnCode()<=599&&(cmd.startsWith("RCPT")||cmd.startsWith("MAIL")||cmd.equals("DATA")||cmd.equals(".")))return true;}
    if(e instanceof SMTPAddressFailedException failed&&failed.getReturnCode()>=400&&failed.getReturnCode()<=599&&failed.getCommand().startsWith("RCPT"))return true;
    e=e instanceof jakarta.mail.MessagingException me?me.getNextException():e.getCause();
