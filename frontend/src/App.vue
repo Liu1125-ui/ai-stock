@@ -7,6 +7,10 @@ import {useInboxStore} from './stores/inbox'
 const inbox=useInboxStore()
 const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref('')
 watch(()=>auth.profile?.userId,owner=>{if(owner)void inbox.refresh()},{immediate:true})
+watch(()=>auth.profile?.userId,owner=>{if(owner&&error.value==='账号服务暂时无法连接，请稍后重试')error.value=''})
+function pageUnavailable(){error.value='页面资源加载失败，请刷新页面后重试；已保存的数据保留。'}
+onMounted(()=>window.addEventListener('aistock:page-unavailable',pageUnavailable))
+onUnmounted(()=>window.removeEventListener('aistock:page-unavailable',pageUnavailable))
 onMounted(()=>{void auth.refresh().catch(()=>{error.value='账号服务暂时无法连接，请稍后重试'})})
 function expired(){if(auth.profile){auth.forget();watchlist.clear();error.value='登录已失效，请重新登录';void router.push('/login')}}
 onMounted(()=>window.addEventListener('aistock:auth-required',expired))
