@@ -49,6 +49,12 @@ class ComparisonSource(ForecastSource):
             if len(rows) > limit:
                 raise ValueError("Source too large")
         self.check(result)
+        if fields != "calendar_date,is_trading_day" and rows:
+            if rows[0][8] == "3":
+                self._raw_status = {r[0]:r[9] for r in rows}
+            elif rows[0][8] == "1":
+                if any(self._raw_status.get(r[0]) != r[9] for r in rows):
+                    raise ValueError("Paired trade status mismatch")
         return rows
 
     def collect(self, req):
@@ -56,6 +62,7 @@ class ComparisonSource(ForecastSource):
             validate_request(req)
         except (ValueError, TypeError, KeyError, AttributeError):
             return self.error("SOURCE_INVALID")
+        self._raw_status = {}
         result = super().collect(req | {"calendarThrough": req["end"]})
         if result["state"] != "AVAILABLE":
             return result

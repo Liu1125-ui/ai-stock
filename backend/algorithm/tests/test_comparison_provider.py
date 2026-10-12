@@ -53,13 +53,14 @@ def test_http_auth_limit_unknown_fields_busy_and_timeout(monkeypatch):
     finally:
         main._COLLECT_SLOT.release()
     def timeout(*a,**k):raise subprocess.TimeoutExpired("worker",25)
-    monkeypatch.setattr(subprocess,"run",timeout)
+    monkeypatch.setattr("app.comparison.process.run_bounded_worker",timeout)
     assert client.post(url,json=REQ,headers=h).json()["state"]=="SOURCE_TIMEOUT"
 
 def test_oversized_worker_output_is_rejected(monkeypatch):
     import subprocess
     monkeypatch.setenv("SERVICE_TOKEN","fixture")
-    monkeypatch.setattr(subprocess,"run",lambda *a,**k:subprocess.CompletedProcess("worker",0,"x"*2097153,""))
+    def oversized(*a,**k):raise ValueError("Worker output limit exceeded")
+    monkeypatch.setattr("app.comparison.process.run_bounded_worker",oversized)
     response=TestClient(app).post("/internal/v1/market/comparison-collect",json=REQ,headers={"X-Service-Token":"fixture"})
     assert response.json()["state"]=="SOURCE_INVALID"
 
@@ -84,3 +85,12 @@ def test_wrong_source_code_and_empty_rows_are_rejected():
             return r
     for sdk in (WrongSDK(),EmptySDK()):
         assert ComparisonSource(sdk).collect(REQ)["candidate"] is None
+
+def test_raw_and_backward_trade_status_must_match():
+    class MismatchStatusSDK(SDK):
+        def query_history_k_data_plus(self,*args,**kwargs):
+            result=super().query_history_k_data_plus(*args,**kwargs)
+            if kwargs["adjustflag"]=="1":
+                result.rows[0][9]="0"
+            return result
+    assert ComparisonSource(MismatchStatusSDK()).collect(REQ)["state"]=="SOURCE_INVALID"

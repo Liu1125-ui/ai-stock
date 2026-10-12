@@ -41,6 +41,7 @@ class ComparisonEvidenceMysqlTest {
         var window=s.rawWindow("SH600030",DAY,DAY.plusDays(1));
         assertEquals(id,window.rawVersionId());assertEquals(2,window.bars().size());
         assertEquals(2,window.calendar().size());
+        assertTrue(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(window).get("bars").get(0).get("close").isTextual());
         assertThrows(BusinessException.class,()->s.rawWindow("SH600030",DAY.minusDays(1),DAY));
         assertThrows(BusinessException.class,()->s.rawWindow("SH600030",DAY,DAY.plusYears(2)));
     }

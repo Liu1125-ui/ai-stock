@@ -15,6 +15,10 @@ foreach($stockId in $InstrumentIds){if($stockId -notmatch '^(SH|SZ)[0-9]{6}$'){t
 $projectRoot=Split-Path $PSScriptRoot -Parent
 $outputDirectory=Join-Path $projectRoot ("runtime/sdd007a/live/$KeyPrefix")
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
+. (Join-Path $PSScriptRoot 'comparison-cache.ps1')
+$cacheLock=Enter-ComparisonCacheLock $outputDirectory
+$headers=@{}
+try{
 $secretLine=Get-Content -LiteralPath (Join-Path $projectRoot '.env') -Encoding utf8 | Where-Object {$_ -match '^SERVICE_TOKEN='} | Select-Object -First 1
 if(-not $secretLine){throw 'Local service credential missing'}
 $credential=$secretLine.Substring('SERVICE_TOKEN='.Length).Trim('"')
@@ -34,9 +38,8 @@ function ReadData($response){
  $response.data
 }
 function Save($name,$value){
- $value | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $outputDirectory $name) -Encoding utf8
+ Save-ComparisonCacheJson $outputDirectory $name $value
 }
-try{
  foreach($stockId in $InstrumentIds){
   $candidatePath=Join-Path $outputDirectory "candidate-$stockId.json"
   $operation="$KeyPrefix-$stockId"
@@ -49,6 +52,7 @@ try{
    $raw=ReadData (Request Get "$market/internal/v1/market/comparison-raw-window?instrumentId=$stockId&from=$From&to=$To")
    Save "raw-$stockId.json" $raw
    $body=@{operationId=$operation;instrumentId=$stockId;rawVersionId=$raw.rawVersionId;start=$From;end=$To}
+   Begin-ComparisonSourceAttempt $outputDirectory $stockId
    $source=Request Post "$algorithm/internal/v1/market/comparison-collect" $body
    Save "source-$stockId.json" $source
    if($source.state -ne 'AVAILABLE' -or $null -eq $source.candidate){throw "Comparison source unavailable: $($source.state); no automatic retry"}
@@ -64,4 +68,4 @@ try{
   Save "evidence-$stockId.json" $evidence
   [pscustomobject]@{instrumentId=$stockId;evidenceId=$publication.evidenceId;replayed=$publication.replayed;from=$evidence.from;to=$evidence.to;observations=@($evidence.days).Count} | ConvertTo-Json -Compress
  }
-}finally{$credential=$null;$headers.Clear();$secretLine=$null}
+}finally{$credential=$null;$headers.Clear();$secretLine=$null;$cacheLock.Dispose()}

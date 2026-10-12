@@ -13,3 +13,10 @@ Task 2 complete: RED missing ComparisonEvidenceService; GREEN 19 tests incl 5 My
 Task3 Ruling: 本机全局Python的Starlette依赖与项目不匹配（要求httpx2），不改全局包；采用现有algorithm容器已验证依赖，在/tmp/sdd007a复制代码测试，不改运行中/app；先确认真正缺provider的RED。
 Task3 Ruling: 现有全局ApiExceptionHandler解析错误统一400，沿用该契约，不为本片修改全系统为422；业务参数校验422。测试发现未知GET参数被Spring忽略，RED 422!=200，显式白名单/单值校验修正。
 Task 3 tests: Java targeted21 PASS; Python full89 PASS/one existing warning; backend clean verify all modules BUILD SUCCESS, full counts recorded runtime/sdd007a-backend-counts.json. Script PowerShell syntax PASS. Internal filter already covers new paths; no production gateway route added.
+Final review: 2 Important confirmed (stdout/stderr unbounded buffering; mismatched paired trade status); both RED->GREEN.
+Final Ruling: JSON numeric RAW window regraded Important because exact decimal string contract; dedicated RawPoint strings after failing isTextual test.
+Final Ruling: cache concurrency regraded Important because duplicate provider calls violate bounded budget; exclusive per-KeyPrefix lock, atomic saves, one-attempt reservation. Double lock/attempt tests pass.
+Final Ruling: stream helper targets Linux algorithm container; selectors cumulative stdout+stderr limit before buffering, kill/reap on limit/timeout; original forecast unchanged.
+Declined-to-judge: provider actual coverage/deployment preservation remain Task4, no success claim until real checks.
+Review fix tests: Python targeted18 pass; PowerShell cache tests/syntax pass; Java RED expected true was false recorded, full GREEN next.
+Final fix pass complete: backend clean verify557 PASS/0 fail/error/skip; full algorithm94 PASS/one existing warning; cache tests and syntax PASS. No additional external calls. Task 3 complete; Task 4 next.

@@ -192,11 +192,9 @@ def _run_comparison_worker(body):
     if not _COLLECT_SLOT.acquire(blocking=False):
         return ComparisonSource.error("SOURCE_BUSY")
     try:
-        output = subprocess.run([sys.executable,"-m","app.comparison.worker"],
-            input=json.dumps(body), text=True, capture_output=True, timeout=25, check=False)
-        if output.returncode != 0 or len(output.stdout.encode("utf-8"))>2097152:
-            raise ValueError("Invalid worker output")
-        lines = [s.split(":",1)[1] for s in output.stdout.splitlines() if s.startswith("AISTOCK_COMPARISON:")]
+        from app.comparison.process import run_bounded_worker
+        stdout = run_bounded_worker(body)
+        lines = [s.split(":",1)[1] for s in stdout.splitlines() if s.startswith("AISTOCK_COMPARISON:")]
         if len(lines)!=1:
             raise ValueError("Missing worker result")
         result = json.loads(lines[0])

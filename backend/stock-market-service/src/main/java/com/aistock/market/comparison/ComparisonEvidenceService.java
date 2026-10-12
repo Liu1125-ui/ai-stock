@@ -25,9 +25,14 @@ public class ComparisonEvidenceService {
             throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
         return repository.publish(candidate,hash(candidate),validator);
     }
+    public record RawPoint(java.time.LocalDate date,String open,String high,String low,String close,
+        String volumeShares,String amountYuan,int tradeStatus) {}
+    private static String number(java.math.BigDecimal value) {
+        return value==null?null:value.stripTrailingZeros().toPlainString();
+    }
     public record RawWindow(String instrumentId,UUID rawVersionId,String rawContentHash,String provider,
         String priceBasis,java.time.LocalDate from,java.time.LocalDate to,
-        List<com.aistock.market.quotation.RawBar> bars,List<com.aistock.market.quotation.TradingDay> calendar) {}
+        List<RawPoint> bars,List<com.aistock.market.quotation.TradingDay> calendar) {}
     public RawWindow rawWindow(String instrument,java.time.LocalDate from,java.time.LocalDate to) {
         if(instrument==null||!instrument.matches("(SH|SZ)[0-9]{6}")||from==null||to==null
             ||from.isAfter(to)||from.isBefore(java.time.LocalDate.of(1990,1,1))||from.isBefore(to.minusYears(1))
@@ -45,7 +50,7 @@ public class ComparisonEvidenceService {
         }
         if(!expected.equals(to.plusDays(1)))throw ComparisonEvidenceValidator.invalid("COMPARISON_CALENDAR_UNAVAILABLE");
         if(bars.isEmpty())throw ComparisonEvidenceValidator.invalid("COMPARISON_RAW_UNAVAILABLE");
-        return new RawWindow(instrument,UUID.fromString(id),(String)row.get("content_hash"),"baostock","RAW",from,to,bars,calendar);
+        return new RawWindow(instrument,UUID.fromString(id),(String)row.get("content_hash"),"baostock","RAW",from,to,bars.stream().map(b->new RawPoint(b.date(),number(b.open()),number(b.high()),number(b.low()),number(b.close()),number(b.volumeShares()),number(b.amountYuan()),b.tradeStatus())).toList(),calendar);
     }
     public Evidence version(UUID id){return repository.version(id);}
     private String hash(Candidate c){
