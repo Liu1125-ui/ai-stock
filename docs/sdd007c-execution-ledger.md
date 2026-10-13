@@ -1,0 +1,13 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-10-13-sdd007c-comparison-ai.md
+Base: 09f1f8c. User approved continuation after review, 2026-10-13. Execution: inline.
+Ruling: reuse fixed E:/aiStock checkout on codex/sdd004-market-refresh, not main/master — established user preference; selective commits, no remote push.
+Ruling: Windows native ledger and runtime logs replace bash helpers — task/base/RED/GREEN evidence retained, leave other .superpowers workspaces alone.
+Pre-flight: Task1 Facts/context/hash -> Task2 model prompt -> Task3 stored context -> Task4 service: nested ComparisonAiFacts.Facts and generateComparison(Map) match.
+Pre-flight: Task3 Claim(execute,receipt,replayed,cached) -> Task4 Generation(operation,replayed,cached) -> Task5 typed receipt; controller uses flags, not state alone, for201/200.
+Pre-flight: Task3 gate COMPARISON_EXPLANATION -> Task6 rollback drain; old gate cannot read new kind, C defaults disabled.
+Pre-flight: Task4 four /comparison-explanations routes -> Task5 auth event/storage keys; B /comparisons remains independent.
+Task1: in progress. Task2–6 pending. No provider, MaaS or mail calls.
+
+Task1: complete — 7/7 new tests pass; missing-class RED and final GREEN logs runtime/sdd007c-task1-red.log and task1-green.log. Fixed values/order/hash, missing vs suspended, genuine zero, dynamic stock count and unsupported assertions covered. Initial regex compile escape corrected before GREEN.
+Ruling: full fact placeholders are independent clauses with small connector allowlist; natural-language correctness is not universally guaranteed.
+Task2: in progress; dedicated comparison client and strict parsing.
