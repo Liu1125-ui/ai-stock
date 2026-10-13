@@ -1,0 +1,13 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-10-13-sdd007b-stock-comparison.md
+
+Base: f8bd5fe. Execution: native; user approved 2026-10-13.
+Ruling: reuse existing codex/sdd004-market-refresh checkout — user fixed E:/aiStock and existing Compose paths; no main/master changes; cost is shared working tree, controlled by selective commits.
+Ruling: Windows PowerShell uses checked-in execution ledger rather than bash-only helpers — same task/base/test record retained; no cross-plan workspace cleanup.
+Pre-flight: Task1 options/evidence -> Task2 verifier and Task3 create: immutable paired IDs, full snapshots, ISO/string contract.
+Pre-flight: Task3 owner Operation/Result -> Task4 API -> Task5 UI: five-field Input; recover GET is read-only; FAILED same key terminal.
+Pre-flight: Task2 Calculation -> Task3 storage -> Task5: private full snapshots, public refs+chart, summaries only in list.
+Task1: in progress. Tasks2–6: pending. No external market/AI/mail calls authorized by this plan.
+Task1: complete — market 25/25 and client 2/2; RED missing Options/client observed; logs runtime/sdd007b-task1-*.log. Isolated MySQL was stopped, existing test container restarted; production not changed.
+Ruling: bounded HTTP transport is copied into comparison package, not generalized across unrelated AI code — avoids changing legacy behavior; costs small isolated duplication.
+Task2: complete — calculator 6/6 and evidence verifier 2/2; RED missing Records/calculator/verifier observed; runtime/sdd007b-task2-red.log and task2-green.log. Independent numeric fixture includes annualized 224.499443%; strict own-stock risk gaps and volume independence pass.
+Ruling: sources use validated JsonNode snapshots instead of duplicated MS02 record classes — preserves exact source strings/hash serialization across service boundary; cost is runtime validation, covered by verifier.
