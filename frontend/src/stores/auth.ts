@@ -1,3 +1,4 @@
+import {clearOwner as clearComparisonAiRecovery} from '../pages/comparison/comparisonAiState'
 import {clearPending as clearComparisonRecovery} from '../pages/comparison/comparisonState'
 import {clearQuestionRecovery} from './questionRecovery'
 import {defineStore} from 'pinia'
@@ -5,7 +6,7 @@ import {computed,ref,watch} from 'vue'
 import * as api from '../api/auth'
 export const useAuthStore=defineStore('auth',()=>{
  const profile=ref<api.Profile|null>(null);const loaded=ref(false)
- watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearQuestionRecovery(previous);clearComparisonRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
+ watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearQuestionRecovery(previous);clearComparisonRecovery(previous);clearComparisonAiRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
  const isAdmin=computed(()=>profile.value?.role==='ADMIN')
  let refreshPending:Promise<void>|undefined,identityEpoch=0
  function cancelRefresh(){identityEpoch++;refreshPending=undefined}

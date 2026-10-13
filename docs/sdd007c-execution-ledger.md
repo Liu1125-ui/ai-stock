@@ -21,3 +21,6 @@ Task4: in progress; HTTP and proxy tests added before controllers.
 
 Task4: complete — selected prediction27/gateway3 tests passed, including security/MySQL creation201, replay/cache200, failed200 preserving old result, USER/ADMIN owner boundary, CSRF/Origin, strict input/body cap, C65s vs B30s, disabled/no-provider and pure reads. Missing controllers/service/client RED observed; logs task4-red/green. C flag defaults false.
 Task5: in progress; missing Vue/API/state modules RED observed, task5-red.log.
+
+Task5: complete — frontend145/145 and strict build passed; module-missing RED and two recovery regressions RED→GREEN observed. Unknown new request no longer inherits old FAILED state; running latest blocks new request; corrupt recovery warning retained. Logs task5-red, task5-recovery-red, frontend-final/build. Existing size warnings unchanged.
+Task6: in progress; full backend regression running, fresh whole-slice review next. C production feature flag still not enabled, no true MaaS/vendor/mail calls.
