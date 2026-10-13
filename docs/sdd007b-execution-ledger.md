@@ -14,3 +14,4 @@ Ruling: sources use validated JsonNode snapshots instead of duplicated MS02 reco
 Task3: complete — prediction comparison 15/15 (10 prior + 4 MySQL + 1 service); logs task3-red/service-red/green. Driver DATETIME returned LocalDateTime: fixed explicit UTC conversion after observed failure. Concurrent claim, expired-generation success/failure rejection, rollback, >2^53 cursors, busy/no-operation all pass.
 Ruling: add summary_json column beside result_json — SQL list reads summaries without loading full charts/sources; cost small derived storage, created atomically.
 Task4: in progress; auth/CSRF/owner and exact proxy tests written before product API.
+Task4: complete — proxy 2/2; prediction comparison 16/16 including real Spring security + MySQL HTTP flow. Unknown/duplicate JSON/query, body cap, CSRF/Origin, ADMIN-other-owner404, source outage preserving old reads, request operation recovery all pass; log task4-green.log.
