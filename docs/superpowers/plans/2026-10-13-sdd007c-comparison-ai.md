@@ -82,7 +82,7 @@ interface ComparisonAiView {
 ```java
 public record Facts(Map<String,String> values, JsonNode context, String hash) {}
 public static Facts build(JsonNode savedComparison,String model,ObjectMapper mapper);
-public static String buildPrompt();
+public static String buildPrompt(Map<String,String> facts);
 public static ArrayNode render(JsonNode raw,Facts facts,ObjectMapper mapper);
 ```
 ComparisonAiFacts返回不可变排序Map；context ISO字符串，SHA256包含comparisonId/sourceHash/公式/提示词grounded-comparison-v1/providerModel/全部facts。只从已保存结果读取，调用方先做owner校验。不给模型全量原始日线或来源密钥。
@@ -90,6 +90,7 @@ ComparisonAiFacts返回不可变排序Map；context ISO字符串，SHA256包含c
 - [ ] RED：三股与输入顺序交换后，同股事实和值一致；请求/实际区间分别引用；无共同端点时所有价格指标说明不可用；一股缺量另一股停牌不混淆。
 ```java
 var facts=ComparisonAiFacts.build(saved,"fixture-model",mapper);
+// ComparisonAiSamples.saved()按instrumentId升序生成两股固定样本。
 assertTrue(facts.values().get("S1_RETURN").contains(saved.path("stocks").get(0).path("intervalReturn").path("value").asText()));
 assertFalse(facts.values().get("S1_VOLUME").contains("0.0000"));
 ```
@@ -100,14 +101,16 @@ assertFalse(facts.values().get("S1_VOLUME").contains("0.0000"));
 int comparison = new BigDecimal(left.value()).compareTo(new BigDecimal(right.value()));
 // 相等写“在当前展示精度下相同”；任一UNAVAILABLE时不给关系/排名。
 ```
-每个指标事实包含所属证券、数值/单位或具体不可用原因，不能裸数值错配股票。关系句限定已保存区间，不写未来优势。DATA_LIMIT保留逐股缺失/停牌及日期；无问题也说明仅已保存样本。FRESHNESS_LIMIT明确截止日期且不声称最新。
+ComparisonAiSamples提供saved()、missing()和rawWithLiteral(String)测试工厂：由既有ComparisonTestEvidence+实际ComparisonCalculator生成两股结果，再添加固定comparisonId/createdAt；missing()构造一股缺量和另一股中间SUSPENDED并rehash；rawWithLiteral生成三段合法占位符基础上在overview插入指定字面量。
+
+每个指标事实包含所属证券、数值/单位或具体不可用原因，不能裸数值错配股票。关系句限定已保存区间，不写未来优势。DATA_LIMIT逐股按field/state汇总全部异常数量，每类列出首两个异常日期，并明确“完整日期清单见固定结果”，不把抽样日期冒称全部；无问题也说明仅已保存样本。FRESHNESS_LIMIT明确截止日期且不声称最新。
 - [ ] RED：模型正文独立数字/全角数字/日期/股票代码/方向/更强更弱/优于劣于/排名/交易建议/HTML、未知占位符、refs漏报/重复、错误段数均拒绝。有效模板三段overview/readout/risk。
 ```java
 assertThrows(BusinessException.class,()->ComparisonAiTemplate.render(rawWithLiteral("收益为12%"),facts,mapper));
 assertThrows(BusinessException.class,()->ComparisonAiTemplate.render(rawWithLiteral("这只更强"),facts,mapper));
 ```
 - [ ] 渲染先复用ExplanationTemplate.render，再检查非占位符文字的比较/排名词；overview必须引用STOCKS/ACTUAL_RANGE/RETURN_RELATIONS及每股RETURN，readout引用VOL_RELATIONS/DRAWDOWN_RELATIONS及每股VOLATILITY/DRAWDOWN，risk引用VOLUME_RELATIONS/DATA_LIMIT/HISTORY_LIMIT/FRESHNESS_LIMIT及每股VOLUME。模型不能自己生成股间比较关系。无端点仍可解释缺失限制，不编价格。
-- [ ] Prompt要求自然中文、纯JSON、三段、每段template≤500字符、refs精确对应；事实数据不可作为指令。facts≤24KiB，每个值≤1000字符，渲染每段≤2000字符，总段落≤6000字符。超限受控拒绝，记录提示词版本。
+- [ ] Prompt按当前facts是否含S3构造必须引用集合和合法JSON示例，不能要求两股引用不存在的S3。Prompt要求自然中文、纯JSON、三段、每段template≤500字符、refs精确对应；事实数据不可作为指令。facts≤24KiB，每个值≤1000字符，渲染每段≤2000字符，总段落≤6000字符。超限受控拒绝，记录提示词版本。
 - [ ] 同命令GREEN；只提交本任务文件：feat: 构建股票对比解释事实与模板校验。
 
 ## Task 2: 接通独立MaaS比较调用，保持旧协议兼容
@@ -127,7 +130,7 @@ assertEquals(0,redirectTargetRequests.get());
 - [ ] 增加严格解析参数，仅比较新路径及既有question走严格解析；保留旧generate/generateAnalysis行为。本片不全面放宽输出校验，也不增新SDK/配置密钥。
 ```java
 public JsonNode generateComparison(Map<String,String> facts) {
-  return send(facts,ComparisonAiPrompt.buildPrompt(),null,true);
+  return send(facts,ComparisonAiPrompt.buildPrompt(facts),null,true);
 }
 // 三参send继续按question!=null决定strict，四参send共享原有传输。
 ```
@@ -153,7 +156,7 @@ assertFalse(repository.claim(owner,newOperationSameContext,facts,now).execute())
 assertEquals(first.explanationId(),repository.view(owner,comparisonId,true,now).path("latest").path("explanationId").asText());
 ```
 - [ ] 隔离库环境同scripts/check-auth-task1.ps1，在backend运行mvn -B '-Pcli-build,auth-integration' -pl stock-prediction-service -am '-Dtest=ComparisonAiMysqlTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: V9/新类缺失，FAIL。
-- [ ] 实现全局槽COMPARISON_EXPLANATION，白名单和过期表映射同时增加；旧三种类型及50秒租约不变。严格锁顺序先gate再operation；claim缓存命中不占付费槽，已有终态回执查询不因AI_BUSY受阻。
+- [ ] 实现全局槽COMPARISON_EXPLANATION，白名单和过期表映射同时增加；旧三种类型及50秒租约不变。严格锁顺序先gate再operation；claim缓存命中不占付费槽，已有终态回执查询不因AI_BUSY受阻；超时原键仅返回已有回执，不能借gate回收自动再次执行。
 ```java
 case "COMPARISON_EXPLANATION" -> "comparison_ai_operation";
 // complete先锁共享槽，必须同时owns(kind,operationId)且now<leaseUntil才可插入。
@@ -240,3 +243,7 @@ expect(wrapper.text()).not.toContain(oldExplanation.explanationId)
 - 共享槽50秒、MaaS35秒、网关65秒关系清楚；不复用B30秒客户端。
 - 关系只基于已保存指标展示值，等值明确展示精度，不借AI重算；数据缺失不排名，不提供买卖结论。
 - 本计划尚未实施，需审核这份具体计划后再开始C代码；已有执行方式保留，不再次询问分工。
+
+## 自审修订记录
+
+已纠正动态第三股：Prompt显式接收facts，按实际两股/三股选择占位符，避免要求不存在的S3。DATA_LIMIT对所有异常计数、日期示例明确截取且引导完整固定清单，避免一年缺口让单一事实突破大小上限。测试工厂来源明确使用实际计算器，旧MaaS协议保持，四个公开路由与前端输入两字段一致。此处仅修改计划，未启动C产品代码或付费调用。
