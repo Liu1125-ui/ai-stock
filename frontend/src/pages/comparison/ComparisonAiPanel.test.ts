@@ -5,7 +5,7 @@ import ComparisonAiPanel from './ComparisonAiPanel.vue'
 import * as api from '../../api/comparisonAi'
 import {savePending,readPending} from './comparisonAiState'
 vi.mock('../../api/comparisonAi',()=>({comparisonAiView:vi.fn(),createComparisonAi:vi.fn(),comparisonAiOperation:vi.fn(),comparisonAiExplanation:vi.fn()}))
-const auth=reactive({profile:{userId:'owner'}})
+const auth=reactive<{profile:{userId:string}|null}>({profile:{userId:'owner'}})
 vi.mock('../../stores/auth',()=>({useAuthStore:()=>auth}))
 const id='11111111-1111-4111-8111-111111111111',op='22222222-2222-4222-8222-222222222222'
 const operation={operationId:op,comparisonId:id,state:'SUCCEEDED' as const,explanationId:'33333333-3333-4333-8333-333333333333',errorCode:null,leaseUntil:'2026-10-13T00:00:50Z',expired:false}
@@ -21,3 +21,5 @@ it('storage denial prevents provider submission and disabled view retains old ex
 
 it('unknown new request cannot inherit a previous failed operation and create another key',async()=>{vi.mocked(api.comparisonAiView).mockResolvedValueOnce({configured:true,latest:explanation,latestAttempt:{...operation,state:'FAILED',explanationId:null,errorCode:'AI_UNAVAILABLE'}});vi.mocked(api.createComparisonAi).mockRejectedValueOnce(new Error('network'));const w=panel();await flushPromises();await w.get('[data-generate]').trigger('click');await flushPromises();expect(w.get('[data-generate]').attributes('disabled')).toBeDefined();expect(api.createComparisonAi).toHaveBeenCalledTimes(1);expect(readPending('owner',id)).not.toBeNull();w.unmount()})
 it('latest running operation only allows refresh and corrupt recovery remains visible',async()=>{vi.mocked(api.comparisonAiView).mockResolvedValueOnce({configured:true,latest:null,latestAttempt:{...operation,state:'RUNNING',explanationId:null}});const w=panel();await flushPromises();expect(w.get('[data-generate]').attributes('disabled')).toBeDefined();w.unmount();sessionStorage.setItem('aistock:comparison-ai-pending:owner:'+id,'{}');const other=panel();await flushPromises();expect(other.text()).toContain('恢复记录损坏');expect(api.createComparisonAi).not.toHaveBeenCalled();other.unmount()})
+
+it.each(['comparison','logout'] as const)('ignores a late POST when scope changes by %s',async mode=>{let finish!:(v:typeof operation)=>void;vi.mocked(api.createComparisonAi).mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));const w=panel();await flushPromises();await w.get('[data-generate]').trigger('click');if(mode==='comparison')await w.setProps({comparisonId:'44444444-4444-4444-8444-444444444444'});else auth.profile=null;await flushPromises();finish(operation);await flushPromises();expect(api.comparisonAiExplanation).not.toHaveBeenCalled();expect(w.text()).not.toContain('固定解释正文');w.unmount()})

@@ -30,11 +30,9 @@ public final class ComparisonAiTemplate {
                 if(UNSUPPORTED.matcher(plain).find())throw invalid();
                 var declared=new HashSet<String>();part.path("refs").forEach(n->declared.add(n.asText()));
                 if(!declared.containsAll(required(part.path("kind").asText(),facts.values())))throw invalid();
-                var matcher=SLOT.matcher(template);
-                while(matcher.find()) {
-                    String before=template.substring(0,matcher.start()).replaceAll("(?s)^.*[。；;！!？?：:]","").strip();
-                    String after=template.substring(matcher.end()).split("[。；;！!？?：:]",2)[0].strip();
-                    if(!Set.of("","先看","再看","同时","另外").contains(before)||!after.isEmpty())throw invalid();
+                for(String clause:template.split("[。；;！!？?：:]",-1)) {
+                    String trimmed=clause.strip();
+                    if(!trimmed.isEmpty()&&!trimmed.matches("(?:先看|再看|同时|另外)?\\{\\{[A-Z][A-Z0-9_]{0,31}\\}\\}"))throw invalid();
                 }
             }
             for(var part:rendered)if(part.path("text").asText().length()>2000)throw invalid();

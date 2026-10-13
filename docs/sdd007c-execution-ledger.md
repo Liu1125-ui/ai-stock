@@ -24,3 +24,8 @@ Task5: in progress; missing Vue/API/state modules RED observed, task5-red.log.
 
 Task5: complete — frontend145/145 and strict build passed; module-missing RED and two recovery regressions RED→GREEN observed. Unknown new request no longer inherits old FAILED state; running latest blocks new request; corrupt recovery warning retained. Logs task5-red, task5-recovery-red, frontend-final/build. Existing size warnings unchanged.
 Task6: in progress; full backend regression running, fresh whole-slice review next. C production feature flag still not enabled, no true MaaS/vendor/mail calls.
+
+Final review: one independent read-only agent,09f1f8c..db71fbb. Accepted2 P2, standalone false clause and controlled503 loss; both observed RED and targeted GREEN. Supplemented late POST/logout and actual old QuestionRepository gate cross-flow. Frontend147/build passed. Full backend final rerun underway.
+Ruling: every nonempty template clause must be allowed connector+one fact placeholder — closes standalone literal basis/relationship assertions; costs unrestricted prose, intentional consistency-first scope.
+
+Task6: final backend clean verify 604/604, failures/errors/skipped 0; frontend147/147 plus strict build passed. Isolated probe compiled the actual 09f1f8c old gate, observed new-kind rejection, conditionally cleaned expired C slot and resumed legacy gate; transaction rolled back, original test state retained. Production image rollback/Flyway-old-startup not rehearsed. Logs runtime/sdd007c-backend-final.log, frontend-final/build, rollback-probe.log.
