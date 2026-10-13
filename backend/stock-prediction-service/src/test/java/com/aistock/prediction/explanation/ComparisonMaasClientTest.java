@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.*;
 import com.sun.net.httpserver.HttpServer;
 import java.net.*;import java.time.*;import java.util.*;
 import org.junit.jupiter.api.Test;import static org.junit.jupiter.api.Assertions.*;
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class ComparisonMaasClientTest {
  final ObjectMapper m=new ObjectMapper();
  Map<String,String> facts(){return ComparisonAiFacts.build(ComparisonAiSamples.saved(),"model",m).values();}
@@ -31,5 +32,9 @@ class ComparisonMaasClientTest {
    var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/chat",e->{e.getRequestBody().readAllBytes();byte[] bytes="{}".getBytes();e.sendResponseHeaders(status,bytes.length);e.getResponseBody().write(bytes);e.close();});server.start();
    try{var c=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","model","private",true,m,Duration.ofSeconds(1),true);var error=assertThrows(BusinessException.class,()->c.generateComparison(facts()));assertEquals(status==429?"AI_RATE_LIMITED":status==500?"AI_UNAVAILABLE":"AI_AUTH_DENIED",error.code());assertFalse(error.getMessage().contains("private"));}finally{server.stop(0);}
   }
+ }
+ @Test void emptyProviderContentHasBoundedDiagnostic(org.springframework.boot.test.system.CapturedOutput output)throws Exception {
+  var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/chat",e->{e.getRequestBody().readAllBytes();var envelope=m.createObjectNode();var choice=envelope.putArray("choices").addObject().put("finish_reason","length");choice.putObject("message").put("content","");byte[] bytes=m.writeValueAsBytes(envelope);e.sendResponseHeaders(200,bytes.length);e.getResponseBody().write(bytes);e.close();});server.start();
+  try{var c=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","model","private-diagnostic-key",true,m,Duration.ofSeconds(2),true);assertEquals("AI_OUTPUT_INVALID",assertThrows(BusinessException.class,()->c.generateComparison(facts())).code());assertTrue(output.getAll().contains("rule=INNER_OBJECT_REQUIRED finishReason=length"));assertFalse(output.getAll().contains("private-diagnostic-key"));}finally{server.stop(0);}
  }
 }
