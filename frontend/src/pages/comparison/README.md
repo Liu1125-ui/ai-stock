@@ -1,2 +1,4 @@
 # 股票对比页面
 ComparisonPage编排选源、创建与本人恢复；ComparisonResult展示固定结果；ComparisonChart绘制后端归一化序列，缺口断线；ComparisonHistory只加载摘要分页。comparisonState将原请求按本人保存到sessionStorage，不保存密码或会话。公式由后端负责，页面不调用AI。
+
+历史首页携服务端返回的固定upper；明确刷新才获取新上界。创建/恢复与历史详情共享代次，丢弃迟到结果。dataIssues保留请求范围内逐日缺失/停牌，列表摘要省略明细。

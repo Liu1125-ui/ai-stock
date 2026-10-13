@@ -48,7 +48,7 @@ public final class ComparisonRepository {
             result.put("comparisonId",id.toString()).put("createdAt",now.toString()).put("snapshotLabel","历史快照");
             var summary=result.deepCopy();
             summary.remove(List.of("sourceRefs","sourceHash"));
-            summary.path("stocks").forEach(stock->((ObjectNode)stock).remove("chart"));
+            summary.path("stocks").forEach(stock->((ObjectNode)stock).remove(List.of("chart","dataIssues")));
             jdbc.update("INSERT INTO stock_comparison_result(comparison_id,owner_id,result_json,summary_json,source_snapshots_json,source_hash,created_at) VALUES(?,?,?,?,?,?,?)",id.toString(),owner.toString(),json(result),json(summary),json(sources),calculation.sourceHash(),ts(now));
             int updated=jdbc.update("UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?,lease_until=NULL,error_code=NULL WHERE owner_id=? AND request_id=? AND state='RUNNING' AND lease_generation=? AND lease_until>?",id.toString(),owner.toString(),input.requestId().toString(),generation.toString(),ts(now));
             if(updated!=1)throw ComparisonErrors.conflict();
@@ -82,7 +82,7 @@ public final class ComparisonRepository {
         return parse(found.get(0));
     }
     public Page list(UUID owner,String before,String upper) {
-        if((before==null)!=(upper==null))throw ComparisonErrors.invalid();
+        if(before!=null&&upper==null)throw ComparisonErrors.invalid();
         Long b=number(before),u=number(upper);
         if(b!=null&&b>u)throw ComparisonErrors.invalid();
         if(u==null)u=jdbc.queryForObject("SELECT MAX(sequence_id) FROM stock_comparison_result WHERE owner_id=?",Long.class,owner.toString());

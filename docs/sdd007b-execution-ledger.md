@@ -18,3 +18,8 @@ Task4: complete — proxy 2/2; prediction comparison 16/16 including real Spring
 Task5: complete — frontend 130/130 passed, initial build passed; logs task5-red/green, frontend-final and frontend-build. Coverage includes initial source default, double submit, storage corruption/denial, stale options, 4 recovery states, fixed detail refresh, unavailable metric, keyset cursor and 401 event; existing page entry tests pass.
 Ruling: separate ComparisonChart.vue from result panel — keeps canvas lifecycle out of metric presentation and enables component tests without fake visual claims; no additional business scope.
 Task6: in progress. Full backend isolated regression running. Final independent review next; no deployment success claimed yet.
+
+Final review: one independent reviewer, f8bd5fe..38e0fcf. Accepted three P2 findings: first-page upper lost, late history detail overwrites new result, missing vs suspension distinction lost. Fix pass includes exact calendar conflict options and transport slow/truncated response coverage; no second reviewer dispatched.
+Ruling: allow upper-only history query to re-read first page under original upper, reject before without upper — avoids cursor arithmetic/Long overflow; explicit refresh alone obtains new upper.
+Ruling: persist per-stock requested-range dataIssues (date/field/state), omit them from list summaries — distinguishes missing vs suspended including outside usable endpoints; no price interpolation and no formula change.
+Real-evidence audit: actual Java calculator vs independent Python Decimal, three stocks x 3M/6M/1Y x four metrics = 36, all passed; full chart points/source hash checked; runtime/sdd007b/audit, no external API/DB writes.

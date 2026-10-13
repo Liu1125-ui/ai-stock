@@ -11,7 +11,8 @@ public final class ComparisonRecords {
  public record Range(LocalDate from,LocalDate to){}
  public record Metric(String status,String reason,int observationCount,String value,String unit){}
  public record ChartPoint(LocalDate date,String normalizedClose){}
- public record StockResult(String instrumentId,Metric intervalReturn,Metric annualizedVolatility,Metric maxDrawdown,Metric meanVolume,List<ChartPoint> chart){}
+ public record DataIssue(LocalDate date,String field,String state){}
+ public record StockResult(String instrumentId,Metric intervalReturn,Metric annualizedVolatility,Metric maxDrawdown,Metric meanVolume,List<ChartPoint> chart,List<DataIssue> dataIssues){}
  public record SourceRef(String instrumentId,UUID evidenceId,UUID rawVersionId,String contentHash,LocalDate from,LocalDate to,Instant capturedAt){}
  public record Calculation(Range requestedRange,Range actualRange,String formulaVersion,String provider,String basis,int annualizationDays,List<StockResult> stocks,List<SourceRef> sourceRefs,String sourceHash){}
  public record Operation(UUID requestId,String state,UUID comparisonId,String errorCode,Instant leaseUntil,boolean expired){}

@@ -1,2 +1,4 @@
 # 股票对比
 MS03只通过受保护HTTP读取MS02固定证据，计算并保存本人历史。ComparisonMarketClient限制连接、响应和超时；后续计算与存储职责分开。没有供应商采集或MaaS调用。
+
+历史分页允许仅upper重读固定首页，before必须同时携upper。每股dataIssues记录请求范围内日期、价格/量字段和MISSING/SUSPENDED，历史摘要省略chart和dataIssues。

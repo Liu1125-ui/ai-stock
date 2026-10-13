@@ -3,7 +3,7 @@ import {onMounted,ref} from 'vue'
 import {comparisonHistory,type HistoryPage} from '../../api/comparisons'
 const emit=defineEmits<{open:[id:string]}>(),data=ref<HistoryPage|null>(null),error=ref(''),busy=ref(false)
 let current:{before?:string;upper?:string}={},previous:{before?:string;upper?:string}[]=[]
-async function load(before?:string,upper?:string,mode:'refresh'|'next'|'previous'='refresh'){if(busy.value)return;busy.value=true;error.value='';try{const next=await comparisonHistory(before,upper);if(mode==='next')previous.push(current);else if(mode==='previous')previous.pop();else previous=[];current={before,upper};data.value=next}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function load(before?:string,upper?:string,mode:'refresh'|'next'|'previous'='refresh'){if(busy.value)return;busy.value=true;error.value='';try{const next=await comparisonHistory(before,upper);if(mode==='next')previous.push(current);else if(mode==='previous')previous.pop();else previous=[];current={before,upper:next.upper??undefined};data.value=next}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 function next(){if(data.value?.nextBefore&&data.value.upper)void load(data.value.nextBefore,data.value.upper,'next')}
 function prev(){const target=previous.at(-1);if(target)void load(target.before,target.upper,'previous')}
 onMounted(()=>void load())
