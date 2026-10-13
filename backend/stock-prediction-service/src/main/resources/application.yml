@@ -16,6 +16,8 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  comparison-ai:
+    enabled: ${COMPARISON_AI_ENABLED:false}
   maas:
     enabled: ${MAAS_ENABLED:false}
     chat-url: ${MAAS_CHAT_URL:}

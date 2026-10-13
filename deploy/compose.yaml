@@ -81,6 +81,7 @@ services:
       args:
         MODULE: stock-prediction-service
     environment:
+      COMPARISON_AI_ENABLED: ${COMPARISON_AI_ENABLED:-false}
       MAAS_ENABLED: ${MAAS_ENABLED:-false}
       MAAS_CHAT_URL: ${MAAS_CHAT_URL:-}
       MAAS_MODEL: ${MAAS_MODEL:-}

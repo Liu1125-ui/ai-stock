@@ -18,3 +18,6 @@ Task3: in progress; isolated MySQL tests first.
 
 Task3: complete — 6 new MySQL tests plus 4 existing QuestionMysqlTest pass (10/10), missing Repository/Input RED observed. Concurrent same-key execution, owner/cache/failure, global old/new gate, pure reads, stale worker, actual lock wait across expiry and rollback/no-orphan covered. Log task3-green.log. V9 is isolated only, not production.
 Task4: in progress; HTTP and proxy tests added before controllers.
+
+Task4: complete — selected prediction27/gateway3 tests passed, including security/MySQL creation201, replay/cache200, failed200 preserving old result, USER/ADMIN owner boundary, CSRF/Origin, strict input/body cap, C65s vs B30s, disabled/no-provider and pure reads. Missing controllers/service/client RED observed; logs task4-red/green. C flag defaults false.
+Task5: in progress; missing Vue/API/state modules RED observed, task5-red.log.
