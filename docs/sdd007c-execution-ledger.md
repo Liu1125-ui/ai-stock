@@ -15,3 +15,6 @@ Task2: in progress; dedicated comparison client and strict parsing.
 Task2: complete — 17/17 comparison facts/template plus old MaasClientTest and new ComparisonMaasClientTest passed; missing generateComparison RED observed. Logs task2-red/green. C strict inner+outer JSON; old question inner-only parsing unchanged; no external calls.
 Ruling: dedicated ComparisonMaasClientTest file rather than expanding old compressed test — preserves old tests and isolates new cases.
 Task3: in progress; isolated MySQL tests first.
+
+Task3: complete — 6 new MySQL tests plus 4 existing QuestionMysqlTest pass (10/10), missing Repository/Input RED observed. Concurrent same-key execution, owner/cache/failure, global old/new gate, pure reads, stale worker, actual lock wait across expiry and rollback/no-orphan covered. Log task3-green.log. V9 is isolated only, not production.
+Task4: in progress; HTTP and proxy tests added before controllers.
