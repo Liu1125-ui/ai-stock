@@ -17,7 +17,7 @@ it('does not show the prior stock name when a new route fails',async()=>{
  await router.push('/market/SH600030');await router.isReady()
  const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
  try{
-  await flushPromises();expect(wrapper.find('h1').text()).toBe('旧股票名称')
+  await flushPromises();expect(wrapper.find('h1').text()).toBe('旧股票名称');expect(wrapper.find('a[href*=comparisons]').attributes('href')).toContain('SH600030')
   await router.push('/market/SZ000002');await flushPromises()
   expect(wrapper.find('h1').text()).toBe('SZ000002')
   expect(wrapper.text()).not.toContain('旧股票名称')

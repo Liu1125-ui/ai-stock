@@ -15,3 +15,6 @@ Task3: complete — prediction comparison 15/15 (10 prior + 4 MySQL + 1 service)
 Ruling: add summary_json column beside result_json — SQL list reads summaries without loading full charts/sources; cost small derived storage, created atomically.
 Task4: in progress; auth/CSRF/owner and exact proxy tests written before product API.
 Task4: complete — proxy 2/2; prediction comparison 16/16 including real Spring security + MySQL HTTP flow. Unknown/duplicate JSON/query, body cap, CSRF/Origin, ADMIN-other-owner404, source outage preserving old reads, request operation recovery all pass; log task4-green.log.
+Task5: complete — frontend 130/130 passed, initial build passed; logs task5-red/green, frontend-final and frontend-build. Coverage includes initial source default, double submit, storage corruption/denial, stale options, 4 recovery states, fixed detail refresh, unavailable metric, keyset cursor and 401 event; existing page entry tests pass.
+Ruling: separate ComparisonChart.vue from result panel — keeps canvas lifecycle out of metric presentation and enables component tests without fake visual claims; no additional business scope.
+Task6: in progress. Full backend isolated regression running. Final independent review next; no deployment success claimed yet.
