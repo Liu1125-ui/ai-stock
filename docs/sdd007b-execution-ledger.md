@@ -11,3 +11,6 @@ Task1: complete — market 25/25 and client 2/2; RED missing Options/client obse
 Ruling: bounded HTTP transport is copied into comparison package, not generalized across unrelated AI code — avoids changing legacy behavior; costs small isolated duplication.
 Task2: complete — calculator 6/6 and evidence verifier 2/2; RED missing Records/calculator/verifier observed; runtime/sdd007b-task2-red.log and task2-green.log. Independent numeric fixture includes annualized 224.499443%; strict own-stock risk gaps and volume independence pass.
 Ruling: sources use validated JsonNode snapshots instead of duplicated MS02 record classes — preserves exact source strings/hash serialization across service boundary; cost is runtime validation, covered by verifier.
+Task3: complete — prediction comparison 15/15 (10 prior + 4 MySQL + 1 service); logs task3-red/service-red/green. Driver DATETIME returned LocalDateTime: fixed explicit UTC conversion after observed failure. Concurrent claim, expired-generation success/failure rejection, rollback, >2^53 cursors, busy/no-operation all pass.
+Ruling: add summary_json column beside result_json — SQL list reads summaries without loading full charts/sources; cost small derived storage, created atomically.
+Task4: in progress; auth/CSRF/owner and exact proxy tests written before product API.
