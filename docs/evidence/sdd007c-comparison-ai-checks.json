@@ -1,0 +1,164 @@
+{
+  "checkedAt": "2026-10-13",
+  "stage": "SDD007C_DEPLOYED_REAL_ACCEPTANCE_PENDING",
+  "backendTests": {
+    "tests": 604,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frontendTests": {
+    "files": 38,
+    "passed": 147
+  },
+  "build": "PASS_WITH_EXISTING_SIZE_WARNINGS",
+  "independentReviews": 1,
+  "acceptedP2Fixed": 2,
+  "secondIndependentReview": false,
+  "health": {
+    "gateway": {
+      "http": 200,
+      "status": "UP"
+    },
+    "user": {
+      "http": 200,
+      "status": "UP"
+    },
+    "market": {
+      "http": 200,
+      "status": "UP"
+    },
+    "prediction": {
+      "http": 200,
+      "status": "UP"
+    },
+    "scheduler": {
+      "http": 200,
+      "status": "UP"
+    },
+    "notification": {
+      "http": 200,
+      "status": "UP"
+    },
+    "algorithm": {
+      "http": 200,
+      "status": "UP"
+    }
+  },
+  "deployment": {
+    "criticalFieldsUnchanged": true,
+    "criticalChanges": [],
+    "countChanges": [
+      {
+        "database": "prediction",
+        "table": "comparison_ai_operation",
+        "before": null,
+        "after": 0
+      },
+      {
+        "database": "prediction",
+        "table": "comparison_ai_result",
+        "before": null,
+        "after": 0
+      },
+      {
+        "database": "prediction",
+        "table": "flyway_schema_history",
+        "before": 8,
+        "after": 9
+      }
+    ],
+    "checks": {
+      "anonymousView": {
+        "http": 401,
+        "expected": 401,
+        "pass": true
+      },
+      "anonymousOperation": {
+        "http": 401,
+        "expected": 401,
+        "pass": true
+      },
+      "internalBlocked": {
+        "http": 404,
+        "expected": 404,
+        "pass": true
+      },
+      "frontendPage": {
+        "http": 200,
+        "pass": true
+      },
+      "comparisonChunk": {
+        "http": 200,
+        "hasAiPanel": true,
+        "pass": true
+      }
+    },
+    "nacos": {
+      "stock-user-service": {
+        "http": 200,
+        "healthyInstances": 1
+      },
+      "stock-market-service": {
+        "http": 200,
+        "healthyInstances": 1
+      },
+      "stock-prediction-service": {
+        "http": 200,
+        "healthyInstances": 1
+      },
+      "stock-scheduler-service": {
+        "http": 200,
+        "healthyInstances": 1
+      },
+      "stock-notification-service": {
+        "http": 200,
+        "healthyInstances": 1
+      },
+      "stock-gateway": {
+        "http": 200,
+        "healthyInstances": 0,
+        "registrationExpected": false,
+        "reason": "Gateway deliberately has register-enabled:false; service health checked independently"
+      }
+    },
+    "pass": true
+  },
+  "predictionSchemaVersion": 9,
+  "comparisonId": "01a31765-75cf-4bf5-95be-df7037e57b81",
+  "featureFlag": {
+    "deployedInitially": false,
+    "enabledAfterExplicitOneCallAuthorization": true
+  },
+  "realMaas": {
+    "authorizedMaximum": 1,
+    "observedComparisonOperations": 0,
+    "status": "WAITING_FOR_USER_SINGLE_CLICK"
+  },
+  "browserAutomation": "KERNEL_PATH_ERROR; authenticated page check requires user assistance",
+  "rollback": {
+    "actualLegacyGateIsolatedProbe": "PASS",
+    "transactionRolledBack": true,
+    "productionOldImageStartup": "NOT_REHEARSED",
+    "oldFlywayWithV9Startup": "NOT_REHEARSED"
+  },
+  "thisSliceProviderCalls": 0,
+  "thisSliceMaasCallsObserved": 0,
+  "thisSliceEmails": 0,
+  "mailWorker": false,
+  "wholeSystemExternalActivity": "Existing scheduled workers are outside this slice count",
+  "comparisonEvidenceAutoUpdate": "PENDING; evidence cutoff 2026-10-09",
+  "modelResearch": "UNCHANGED; no accuracy improvement claimed",
+  "codeArtsEvidence": "PENDING",
+  "myBatisPlus": "PLANNED_NOT_INTEGRATED",
+  "gitRemote": false,
+  "fixCommit": "735d5e6",
+  "testLogs": [
+    "runtime/sdd007c-backend-final.log",
+    "runtime/sdd007c-frontend-final.log",
+    "runtime/sdd007c-frontend-build.log",
+    "runtime/sdd007c-review-red.log",
+    "runtime/sdd007c-review-green.log",
+    "runtime/sdd007c-rollback-probe.log"
+  ]
+}

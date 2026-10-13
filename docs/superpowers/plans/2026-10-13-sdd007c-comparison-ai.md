@@ -1,6 +1,6 @@
 # SDD007C 多股有依据AI解释 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 用户明确点击后，解释本人已保存的股票对比，保存可追溯文字，确保引用数值与原结果一致。
 
@@ -87,7 +87,7 @@ public static ArrayNode render(JsonNode raw,Facts facts,ObjectMapper mapper);
 ```
 ComparisonAiFacts返回不可变排序Map；context ISO字符串，SHA256包含comparisonId/sourceHash/公式/提示词grounded-comparison-v1/providerModel/全部facts。只从已保存结果读取，调用方先做owner校验。不给模型全量原始日线或来源密钥。
 
-- [ ] RED：三股与输入顺序交换后，同股事实和值一致；请求/实际区间分别引用；无共同端点时所有价格指标说明不可用；一股缺量另一股停牌不混淆。
+- [x] RED：三股与输入顺序交换后，同股事实和值一致；请求/实际区间分别引用；无共同端点时所有价格指标说明不可用；一股缺量另一股停牌不混淆。
 ```java
 var facts=ComparisonAiFacts.build(saved,"fixture-model",mapper);
 // ComparisonAiSamples.saved()按instrumentId升序生成两股固定样本。
@@ -96,8 +96,8 @@ var missingFacts=ComparisonAiFacts.build(ComparisonAiSamples.missing(),"fixture-
 assertTrue(missingFacts.values().get("S1_VOLUME").contains("数据缺失"));
 // 独立zero()样本：状态AVAILABLE且值0.0000必须解释为真实零成交量。
 ```
-- [ ] Run: backend中mvn -B -Pcli-build -pl stock-prediction-service -am '-Dtest=ComparisonAiFactsTest,ComparisonAiTemplateTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: 新类不存在，FAIL。
-- [ ] 实现STOCKS、REQUEST_RANGE、ACTUAL_RANGE、BASIS_LIMIT、FRESHNESS_LIMIT、DATA_LIMIT、HISTORY_LIMIT、S1/S2/S3_RETURN/VOLATILITY/DRAWDOWN/VOLUME，以及RETURN_RELATIONS/VOL_RELATIONS/DRAWDOWN_RELATIONS/VOLUME_RELATIONS。
+- [x] Run: backend中mvn -B -Pcli-build -pl stock-prediction-service -am '-Dtest=ComparisonAiFactsTest,ComparisonAiTemplateTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: 新类不存在，FAIL。
+- [x] 实现STOCKS、REQUEST_RANGE、ACTUAL_RANGE、BASIS_LIMIT、FRESHNESS_LIMIT、DATA_LIMIT、HISTORY_LIMIT、S1/S2/S3_RETURN/VOLATILITY/DRAWDOWN/VOLUME，以及RETURN_RELATIONS/VOL_RELATIONS/DRAWDOWN_RELATIONS/VOLUME_RELATIONS。
 ```java
 // 排序使用固定instrumentId。关系仅比较已保存展示值，不重算原指标。
 int comparison = new BigDecimal(left.value()).compareTo(new BigDecimal(right.value()));
@@ -106,15 +106,15 @@ int comparison = new BigDecimal(left.value()).compareTo(new BigDecimal(right.val
 ComparisonAiSamples提供saved()、missing()、zero()和rawWithLiteral(String)测试工厂：由既有ComparisonTestEvidence+实际ComparisonCalculator生成两股结果，再添加固定comparisonId/createdAt；missing()构造一股缺量和另一股中间SUSPENDED并rehash；zero()保留AVAILABLE的零波动/零回撤/零成交量；rawWithLiteral生成三段合法占位符基础上在overview插入指定字面量。
 
 每个指标事实包含所属证券、数值/单位或具体不可用原因，不能裸数值错配股票。关系句限定已保存区间，不写未来优势。涨跌幅只比较保存值大小；波动率/回撤更大只说明该项历史度量更大，不写成更好/更坏；成交股数只比较数量，不推断资金流动性或未来回报。DATA_LIMIT逐股按field/state汇总全部异常数量，每类列出首两个异常日期，并明确“完整日期清单见固定结果”，不把抽样日期冒称全部；无问题也说明仅已保存样本。FRESHNESS_LIMIT明确截止日期且不声称最新。
-- [ ] RED：模型正文独立数字/全角数字/日期/股票代码/方向/更强更弱/优于劣于/排名/交易建议/HTML、未知占位符、refs漏报/重复、错误段数均拒绝。有效模板三段overview/readout/risk。
+- [x] RED：模型正文独立数字/全角数字/日期/股票代码/方向/更强更弱/优于劣于/排名/交易建议/HTML、未知占位符、refs漏报/重复、错误段数均拒绝。有效模板三段overview/readout/risk。
 ```java
 assertThrows(BusinessException.class,()->ComparisonAiTemplate.render(rawWithLiteral("收益为12%"),facts,mapper));
 assertThrows(BusinessException.class,()->ComparisonAiTemplate.render(rawWithLiteral("这只更强"),facts,mapper));
 ```
-- [ ] 渲染先复用ExplanationTemplate.render，再检查非占位符文字的比较/排名词；overview必须引用STOCKS/REQUEST_RANGE/ACTUAL_RANGE/RETURN_RELATIONS及每股RETURN，readout引用VOL_RELATIONS/DRAWDOWN_RELATIONS及每股VOLATILITY/DRAWDOWN，risk引用BASIS_LIMIT/VOLUME_RELATIONS/DATA_LIMIT/HISTORY_LIMIT/FRESHNESS_LIMIT及每股VOLUME。模型不能自己生成股间比较关系。无端点仍可解释缺失限制，不编价格。
-- [ ] RED：包含所有正确refs但用“并非{{S1_RETURN}}”否定事实、在占位符后拼未来结论或错误价格口径仍拒绝。完整事实占位符必须作为独立分句，不能嵌进反向断言；加入常见否定、因果/未来推断攻击样例。正文一致性仍有语义局限，验收记录不能将关键词过滤宣称为完整事实证明。
-- [ ] Prompt按当前facts是否含S3构造必须引用集合和合法JSON示例，不能要求两股引用不存在的S3。Prompt要求自然中文、纯JSON、三段、每段template≤500字符、refs精确对应；事实数据不可作为指令。facts≤24KiB，每个值≤1000字符，渲染每段≤2000字符，总段落≤6000字符。超限受控拒绝，记录提示词版本。
-- [ ] 同命令GREEN；只提交本任务文件：feat: 构建股票对比解释事实与模板校验。
+- [x] 渲染先复用ExplanationTemplate.render，再检查非占位符文字的比较/排名词；overview必须引用STOCKS/REQUEST_RANGE/ACTUAL_RANGE/RETURN_RELATIONS及每股RETURN，readout引用VOL_RELATIONS/DRAWDOWN_RELATIONS及每股VOLATILITY/DRAWDOWN，risk引用BASIS_LIMIT/VOLUME_RELATIONS/DATA_LIMIT/HISTORY_LIMIT/FRESHNESS_LIMIT及每股VOLUME。模型不能自己生成股间比较关系。无端点仍可解释缺失限制，不编价格。
+- [x] RED：包含所有正确refs但用“并非{{S1_RETURN}}”否定事实、在占位符后拼未来结论或错误价格口径仍拒绝。完整事实占位符必须作为独立分句，不能嵌进反向断言；加入常见否定、因果/未来推断攻击样例。正文一致性仍有语义局限，验收记录不能将关键词过滤宣称为完整事实证明。
+- [x] Prompt按当前facts是否含S3构造必须引用集合和合法JSON示例，不能要求两股引用不存在的S3。Prompt要求自然中文、纯JSON、三段、每段template≤500字符、refs精确对应；事实数据不可作为指令。facts≤24KiB，每个值≤1000字符，渲染每段≤2000字符，总段落≤6000字符。超限受控拒绝，记录提示词版本。
+- [x] 同命令GREEN；只提交本任务文件：feat: 构建股票对比解释事实与模板校验。
 
 ## Task 2: 接通独立MaaS比较调用，保持旧协议兼容
 
@@ -124,21 +124,21 @@ assertThrows(BusinessException.class,()->ComparisonAiTemplate.render(rawWithLite
 
 **Interfaces:** MaasClient.default JsonNode generateComparison(Map<String,String> facts)，默认抛AI_NOT_CONFIGURED；HttpMaasClient实现，使用Task1提示词，保持enabled()/model()。
 
-- [ ] RED：本地HTTP stub收到独立比较system、facts、stream=false、max_tokens=1200；旧预测/分析/问答提示词不被替换。C路径外层供应商JSON及内层content中的重复字段、尾随JSON、Markdown代码块、空content均受控AI_OUTPUT_INVALID；不能只校验内层而容许外层重复content被覆盖。
+- [x] RED：本地HTTP stub收到独立比较system、facts、stream=false、max_tokens=1200；旧预测/分析/问答提示词不被替换。C路径外层供应商JSON及内层content中的重复字段、尾随JSON、Markdown代码块、空content均受控AI_OUTPUT_INVALID；不能只校验内层而容许外层重复content被覆盖。
 ```java
 assertThrows(BusinessException.class,()->comparisonClient.generateComparison(facts));
 assertEquals(0,redirectTargetRequests.get());
 ```
-- [ ] Run: mvn -B -Pcli-build -pl stock-prediction-service -am '-Dtest=MaasClientTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: 新方法路径尚不可调用，FAIL。
-- [ ] 增加严格解析参数：C的envelope和content均严格；既有question继续仅严格解析content，旧generate/generateAnalysis行为保留。不要在共享ObjectMapper上全局enable，采用每路径copy，保持旧三种调用的回归契约。本片不全面放宽输出校验，也不增新SDK/配置密钥。
+- [x] Run: mvn -B -Pcli-build -pl stock-prediction-service -am '-Dtest=MaasClientTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: 新方法路径尚不可调用，FAIL。
+- [x] 增加严格解析参数：C的envelope和content均严格；既有question继续仅严格解析content，旧generate/generateAnalysis行为保留。不要在共享ObjectMapper上全局enable，采用每路径copy，保持旧三种调用的回归契约。本片不全面放宽输出校验，也不增新SDK/配置密钥。
 ```java
 public JsonNode generateComparison(Map<String,String> facts) {
   return send(facts,ComparisonAiPrompt.buildPrompt(facts),null,true);
 }
 // 三参send继续按question!=null决定strict，四参send共享原有传输。
 ```
-- [ ] 覆盖冻结、401/403、429、5xx、35秒预算的短时测试替身、超128KiB/正文8000字符和中断；不给错误日志输出响应正文/Key。Expected: 全部现有MaasClientTest+新增测试GREEN。
-- [ ] 选择性提交 feat: 接入受控多股MaaS解释调用。
+- [x] 覆盖冻结、401/403、429、5xx、35秒预算的短时测试替身、超128KiB/正文8000字符和中断；不给错误日志输出响应正文/Key。Expected: 全部现有MaasClientTest+新增测试GREEN。
+- [x] 选择性提交 feat: 接入受控多股MaaS解释调用。
 
 ## Task 3: 解释持久化、缓存与全局MaaS互斥
 
@@ -190,21 +190,21 @@ CREATE TABLE comparison_ai_operation (
 ```
 request_hash只绑定comparisonId（不含当前可变模型配置）；context_hash含提示词/模型/事实，原operationId在模型配置改变后仍返回原回执而非409。context/paragraphs字节分别≤32KiB/24KiB；保存前校验，数据库JSON类型校验语法。两个owner字段来自会话，claim与缓存查询必须同时按owner和comparisonId匹配，不信任JSON内owner。
 
-- [ ] RED：同本人同键重放；同键改comparisonId409；他人operationId/解释/比较404；同context不同键缓存复用，模型/提示词/hash变化生成不同context；失败不覆盖旧结果。
+- [x] RED：同本人同键重放；同键改comparisonId409；他人operationId/解释/比较404；同context不同键缓存复用，模型/提示词/hash变化生成不同context；失败不覆盖旧结果。
 ```java
 assertFalse(repository.claim(owner,newOperationSameContext,facts,now).execute());
 assertEquals(first.path("explanationId").asText(),repository.view(owner,comparisonId,true,now).path("latest").path("explanationId").asText());
 ```
-- [ ] 隔离库环境同scripts/check-auth-task1.ps1，在backend运行mvn -B '-Pcli-build,auth-integration' -pl stock-prediction-service -am '-Dtest=ComparisonAiMysqlTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: V9/新类缺失，FAIL。
-- [ ] 实现全局槽COMPARISON_EXPLANATION，白名单和过期表映射同时增加；旧三种类型及50秒租约不变。严格锁顺序先gate再operation；claim缓存命中不占付费槽，已有终态回执查询不因AI_BUSY受阻；超时原键仅返回已有回执，不能借gate回收自动再次执行。
+- [x] 隔离库环境同scripts/check-auth-task1.ps1，在backend运行mvn -B '-Pcli-build,auth-integration' -pl stock-prediction-service -am '-Dtest=ComparisonAiMysqlTest' '-Dsurefire.failIfNoSpecifiedTests=false' test；Expected: V9/新类缺失，FAIL。
+- [x] 实现全局槽COMPARISON_EXPLANATION，白名单和过期表映射同时增加；旧三种类型及50秒租约不变。严格锁顺序先gate再operation；claim缓存命中不占付费槽，已有终态回执查询不因AI_BUSY受阻；超时原键仅返回已有回执，不能借gate回收自动再次执行。
 ```java
 case "COMPARISON_EXPLANATION" -> "comparison_ai_operation";
 // complete先锁共享槽，再锁本操作；freshNow=clock.instant()必须在锁取得后读取。
 // 必须同时owns(kind,operationId)、state=RUNNING、freshNow<leaseUntil；否则不插入。
 ```
-- [ ] RED→GREEN：并发两请求仅一个execute；新C占槽时三种旧业务拒绝，旧业务占槽时C拒绝；过期回收更新正确旧表，旧工作器不能发布/释放新槽；同operationId过期重放不再execute；完成事务失败回滚，不出现孤立解释；补正好到期、锁等待跨到期及同毫秒新旧操作排序测试。缓存命中与既有回执返回时也必须报告正确cached/replayed，不能根据state猜是否调用了供应商。
-- [ ] ModelDatabaseFixture按依赖先清C操作/结果再比较操作/结果，避免污染既有测试；不改生产数据清理路径。GET view/operation无gate.lock、无过期写入。
-- [ ] GREEN后选择性提交 feat: 保存本人比较解释与调用恢复记录。
+- [x] RED→GREEN：并发两请求仅一个execute；新C占槽时三种旧业务拒绝，旧业务占槽时C拒绝；过期回收更新正确旧表，旧工作器不能发布/释放新槽；同operationId过期重放不再execute；完成事务失败回滚，不出现孤立解释；补正好到期、锁等待跨到期及同毫秒新旧操作排序测试。缓存命中与既有回执返回时也必须报告正确cached/replayed，不能根据state猜是否调用了供应商。
+- [x] ModelDatabaseFixture按依赖先清C操作/结果再比较操作/结果，避免污染既有测试；不改生产数据清理路径。GET view/operation无gate.lock、无过期写入。
+- [x] GREEN后选择性提交 feat: 保存本人比较解释与调用恢复记录。
 
 ## Task 4: 服务编排、公开接口与独立网关超时
 
@@ -219,23 +219,23 @@ case "COMPARISON_EXPLANATION" -> "comparison_ai_operation";
 
 **Interfaces:** Service.generate(owner,Input)返回Generation(JsonNode operation,boolean replayed,boolean cached)；view(owner,comparisonId)、operation(owner,id)、get(owner,id)返回JsonNode。使用ComparisonRepository.get(owner,comparisonId)、Task1事实、Task3持久化、MaasClient.generateComparison。POST前先replay，再校验本人源，再检查配置/构建facts/claim，网络调用结束验证render后complete；将Task3的replayed/cached标志带到Generation，不重新猜测。Controller按state与两个标志精确选201/200/202。
 
-- [ ] RED：未登录401、错误Origin/缺CSRF403、普通用户与ADMIN都只读本人404；query重复/未知/非法UUID/owner字段/重复JSON/尾随JSON及>512字节拒绝；未知内部/矩阵路径不泄露。
-- [ ] RED：浏览器提交comparisonId后不能传指标/facts/model覆盖服务端；B结果中间源变更不影响解释来源；原比较缺失仍可生成缺失说明，真实依据畸形受控422。
+- [x] RED：未登录401、错误Origin/缺CSRF403、普通用户与ADMIN都只读本人404；query重复/未知/非法UUID/owner字段/重复JSON/尾随JSON及>512字节拒绝；未知内部/矩阵路径不泄露。
+- [x] RED：浏览器提交comparisonId后不能传指标/facts/model覆盖服务端；B结果中间源变更不影响解释来源；原比较缺失仍可生成缺失说明，真实依据畸形受控422。
 ```java
 verify(client,times(1)).generateComparison(facts.values());
 service.generate(owner,sameInput);
 verify(client,times(1)).generateComparison(facts.values());
 ```
-- [ ] RED：模型失败/非法输出保存FAILED且原指标和旧解释可读；同键回执无需配置可重放；并发AI_BUSY不创建新操作；GET只读零模型调用。
-- [ ] 新增C独立发布开关aistock.comparison-ai.enabled=${COMPARISON_AI_ENABLED:false}，模板默认false；View.configured = 开关开启且client.enabled()，不能将真实连通性冒称configured。开关关闭时GET和既有同键回执仍可读，新操作返回503/AI_NOT_CONFIGURED；不开启自动调用。测试关闭/开启及已保存解释可读。
-- [ ] RED：首次新成功201、成功缓存/既有终态200、已保存失败200/FAILED、RUNNING202；MaaS失败已保存与网关回执未知503分别验证。
-- [ ] 实现上述四路由，网关新Feign contextId=comparison-ai-public，connect2秒/read65秒、不重试、不重定向。该配置不加全局@Configuration，不能覆盖B的30秒或旧预测185秒。
+- [x] RED：模型失败/非法输出保存FAILED且原指标和旧解释可读；同键回执无需配置可重放；并发AI_BUSY不创建新操作；GET只读零模型调用。
+- [x] 新增C独立发布开关aistock.comparison-ai.enabled=${COMPARISON_AI_ENABLED:false}，模板默认false；View.configured = 开关开启且client.enabled()，不能将真实连通性冒称configured。开关关闭时GET和既有同键回执仍可读，新操作返回503/AI_NOT_CONFIGURED；不开启自动调用。测试关闭/开启及已保存解释可读。
+- [x] RED：首次新成功201、成功缓存/既有终态200、已保存失败200/FAILED、RUNNING202；MaaS失败已保存与网关回执未知503分别验证。
+- [x] 实现上述四路由，网关新Feign contextId=comparison-ai-public，connect2秒/read65秒、不重试、不重定向。该配置不加全局@Configuration，不能覆盖B的30秒或旧预测185秒。
 ```java
 new feign.Request.Options(2000,TimeUnit.MILLISECONDS,65000,TimeUnit.MILLISECONDS,false);
 // 独立Controller只映射 /api/v1/comparison-explanations 与其子路径。
 ```
-- [ ] 白名单只增加四种精确公开路由和OPTIONS；GET根只允许comparisonId一个query，其他query禁止；转发既有安全头策略。服务故障503说明查询原操作，4xx按现有安全响应清洗，不能暴露内部地址/异常。
-- [ ] 定向测试GREEN，旧ComparisonProxyTest/ComparisonHttpTest及MaasClientTest同时GREEN；选择性提交 feat: 开放本人多股AI解释接口。
+- [x] 白名单只增加四种精确公开路由和OPTIONS；GET根只允许comparisonId一个query，其他query禁止；转发既有安全头策略。服务故障503说明查询原操作，4xx按现有安全响应清洗，不能暴露内部地址/异常。
+- [x] 定向测试GREEN，旧ComparisonProxyTest/ComparisonHttpTest及MaasClientTest同时GREEN；选择性提交 feat: 开放本人多股AI解释接口。
 
 ## Task 5: 比较页面的AI解释、恢复和依据查看
 
@@ -247,23 +247,23 @@ new feign.Request.Options(2000,TimeUnit.MILLISECONDS,65000,TimeUnit.MILLISECONDS
 
 **Interfaces:** API使用上文四路由和三个TypeScript接口。组件props comparisonId:string，不读页面新筛选值构建facts。sessionStorage键aistock:comparison-ai-pending:<owner>:<comparisonId>，只存{operationId,comparisonId}，发送前成功保存才POST。
 
-- [ ] RED：挂载/刷新/切换结果/历史无自动generate；未保存结果不出现按钮。点击生成只一次，busy防连点；数据指标始终保留。
+- [x] RED：挂载/刷新/切换结果/历史无自动generate；未保存结果不出现按钮。点击生成只一次，busy防连点；数据指标始终保留。
 ```ts
 expect(createComparisonAi).not.toHaveBeenCalled()
 await wrapper.get('[data-generate]').trigger('click')
 expect(createComparisonAi).toHaveBeenCalledTimes(1)
 ```
-- [ ] RED：超时保留原键，刷新先GET operation；404允许明确重试原键，RUNNING未过期只刷新，过期显示不自动续费，FAILED允许明确新操作；已有成功缓存读取不调用模型。sessionStorage禁止/损坏发送前报错，不泄露到另一账号。面板有本地待确认键时优先查该operation，不能仅因View.latestAttempt属于另一标签页就清除本地原键；终态确认后才清。
-- [ ] RED：旧比较A解释迟到，用户已打开B/注销，不更新新面板；失败保留旧正文和指标，来源/模型/提示词标签来自保存context而不是当前配置。
+- [x] RED：超时保留原键，刷新先GET operation；404允许明确重试原键，RUNNING未过期只刷新，过期显示不自动续费，FAILED允许明确新操作；已有成功缓存读取不调用模型。sessionStorage禁止/损坏发送前报错，不泄露到另一账号。面板有本地待确认键时优先查该operation，不能仅因View.latestAttempt属于另一标签页就清除本地原键；终态确认后才清。
+- [x] RED：旧比较A解释迟到，用户已打开B/注销，不更新新面板；失败保留旧正文和指标，来源/模型/提示词标签来自保存context而不是当前配置。
 ```ts
 oldRequest.resolve(oldExplanation)
 await flushPromises()
 expect(wrapper.text()).not.toContain(oldExplanation.explanationId)
 ```
-- [ ] 实现三段自然说明、模型/生成时间/解释编号/事实展开、历史截至日期、独立“刷新解释记录”和“生成AI解释”；无自动定时请求，无未接入问答按钮。明确是历史分析而非未来股票推荐。
-- [ ] 首次仅GET View，configured=false仍可显示已有解释；新operation说明“可能调用模型并产生费用，已有相同依据解释可复用”；成功缓存不假称刚重新生成，恢复原operation只查已知状态，不自动更换ID。错误码显示自然中文，折叠诊断码；数值显示从服务端文本，不重新计算。
-- [ ] /comparison-explanations加入既有AUTH_REQUIRED路径，注销清本人的前缀；用key=comparisonId隔离组件并共享账号generation，保留B迟到响应保护。
-- [ ] Run: pnpm test --run、pnpm build；Expected: 全前端GREEN/严格类型构建成功。选择性提交 feat: 提供多股有依据AI解释页面。
+- [x] 实现三段自然说明、模型/生成时间/解释编号/事实展开、历史截至日期、独立“刷新解释记录”和“生成AI解释”；无自动定时请求，无未接入问答按钮。明确是历史分析而非未来股票推荐。
+- [x] 首次仅GET View，configured=false仍可显示已有解释；新operation说明“可能调用模型并产生费用，已有相同依据解释可复用”；成功缓存不假称刚重新生成，恢复原operation只查已知状态，不自动更换ID。错误码显示自然中文，折叠诊断码；数值显示从服务端文本，不重新计算。
+- [x] /comparison-explanations加入既有AUTH_REQUIRED路径，注销清本人的前缀；用key=comparisonId隔离组件并共享账号generation，保留B迟到响应保护。
+- [x] Run: pnpm test --run、pnpm build；Expected: 全前端GREEN/严格类型构建成功。选择性提交 feat: 提供多股有依据AI解释页面。
 
 ## Task 6: 完整回归、一次独立审核与受控验收
 
@@ -271,10 +271,10 @@ expect(wrapper.text()).not.toContain(oldExplanation.explanationId)
 - Create: docs/verification-sdd007c.md、docs/evidence/sdd007c-comparison-ai-checks.json、docs/sdd007c-execution-ledger.md
 - Modify: docs/implementation-status.md、docs/pending-items.md、设计spec
 
-- [ ] 后端用scripts/check-auth-task1.ps1全量隔离clean verify，前端完整test/build；Maven不并发。保留失败与通过日志，检查单股AI回归和全局槽互斥测试真实执行。
-- [ ] 一次最终独立审查整片，重评后一次具体问题修复并RED→GREEN；不擅自声称第二次独立复审。
-- [ ] 部署前保留预测/网关/前端旧镜像与回退命令，保存原账号、自选、模型/预测/解释/问答、规则/触发与B比较结果关键计数/hash；V9前向迁移，不删除旧表。邮件工作器仍false。先以COMPARISON_AI_ENABLED=false部署，确认新版MS03支持新槽类型、迁移及网关健康后再受控开启；真实1次验收授权到位前不为自动验收开启调用。
-- [ ] 回退专用检查：旧MaasOperationGate不能识别COMPARISON_EXPLANATION。回退前暂停网关新请求，保留新版MS03等待在途操作结束；不能仅换回三个旧镜像。若C槽到期仍存在，用stock_prediction本库事务锁定slot_id=1，仅在kind为COMPARISON_EXPLANATION且lease_until<=当前UTC时，把其对应RUNNING操作标FAILED/AI_INTERRUPTED并条件清槽；不能清其他种类或有效租约。确认无新种类槽后恢复旧镜像与旧入口，V9数据保留、不降库。隔离测试模拟旧gate读取清理后的槽可继续旧业务；SQL条件/回退步骤随验收文档保存，未演练不得声称已演练。
+- [x] 后端用scripts/check-auth-task1.ps1全量隔离clean verify，前端完整test/build；Maven不并发。保留失败与通过日志，检查单股AI回归和全局槽互斥测试真实执行。
+- [x] 一次最终独立审查整片，重评后一次具体问题修复并RED→GREEN；不擅自声称第二次独立复审。
+- [x] 部署前保留预测/网关/前端旧镜像与回退命令，保存原账号、自选、模型/预测/解释/问答、规则/触发与B比较结果关键计数/hash；V9前向迁移，不删除旧表。邮件工作器仍false。先以COMPARISON_AI_ENABLED=false部署，确认新版MS03支持新槽类型、迁移及网关健康后再受控开启；真实1次验收授权到位前不为自动验收开启调用。
+- [x] 回退专用检查：旧MaasOperationGate不能识别COMPARISON_EXPLANATION。回退前暂停网关新请求，保留新版MS03等待在途操作结束；不能仅换回三个旧镜像。若C槽到期仍存在，用stock_prediction本库事务锁定slot_id=1，仅在kind为COMPARISON_EXPLANATION且lease_until<=当前UTC时，把其对应RUNNING操作标FAILED/AI_INTERRUPTED并条件清槽；不能清其他种类或有效租约。确认无新种类槽后恢复旧镜像与旧入口，V9数据保留、不降库。隔离测试模拟旧gate读取清理后的槽可继续旧业务；SQL条件/回退步骤随验收文档保存，未演练不得声称已演练。
 - [ ] 真实本人会话验证页面挂载、刷新与原指标保留，不自动调用MaaS。浏览器内核故障时记录限制，用户操作与自动测试分别标注。
 - [ ] 真实MaaS验收另申请明确1次调用。未获授权不调用；获授权后围绕用户既有两股比较生成1次，读取保存正文/refs/context和原结果核对，刷新与重放零新增调用，失败如实记录、不擅自追加预算。没有额度时完成模拟/部署与只读验收，真实调用标待验收。
 - [ ] 选择性提交验收文档，保留当前分支；无Git远程不声称推送或远程CI。
@@ -296,3 +296,6 @@ expect(wrapper.text()).not.toContain(oldExplanation.explanationId)
 ## 本轮审核结论（2026-10-13，V1.2）
 
 方案保留六任务、两个新表和四个公开路由。修订点：共享槽旧版本回退、精确生成状态标志、错误层级、零值测试、外层/内层严格解析、锁后租约时间、稳定最新排序、请求区间/口径必引、常见反义断言及跨标签恢复。新增C发布开关只为受控启用与回退，不新增业务。详细证据和剩余实现验证项见docs/sdd007c-plan-review.md。没有运行C功能测试或真实MaaS；本轮只改计划与审核文档。
+
+## 当前执行状态（2026-10-13）
+Task1–5完成并提交；Task6回归、唯一独立审查修复、关闭部署、保全及隔离旧gate回退检查通过。用户随后明确授权最多1次真实调用，C已开启，等待用户正常会话单次生成及刷新；未勾选的真实验收项不得视为完成。
