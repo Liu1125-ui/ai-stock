@@ -1,6 +1,6 @@
 # SDD007B 股票对比指标、本人记录与页面 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 让已登录用户对2—3只股票进行同口径历史比较，保存可复核结果并查看本人历史。
 
@@ -12,7 +12,7 @@
 
 ## 状态与执行方式
 
-2026-10-13：计划V1.1，经第二次自审修订，待审核；B片产品代码尚未编写。保留此前由本会话直接实施的方式；不重新选择执行方式。A片已验收，不重复采集外部行情，不调用MaaS、不发送邮件。13项业务、五服务、两角色和任务书排期不变。
+2026-10-13：计划V1.1已由用户批准并实施；任务1—6完成，用户确认正常，具体证据见docs/verification-sdd007b.md。保留此前由本会话直接实施的方式；不重新选择执行方式。A片已验收，不重复采集外部行情，不调用MaaS、不发送邮件。13项业务、五服务、两角色和任务书排期不变。
 
 ## Global Constraints
 
@@ -87,16 +87,16 @@ record StockResult(String instrumentId,Metric intervalReturn,Metric annualizedVo
 
 **Interfaces:** MS02受保护GET /internal/v1/market/comparison-options?ids=...&period=...返回固定ID、范围、每股状态及RAW头日期；已有GET evidence/{id}不改变。MS03 ComparisonMarketClient.options(ids,period)和evidence(UUID)；不接受浏览器提供内部地址。
 
-- [ ] 写RED：两股最大证据to分别10-09/10-08时anchor=10-08；同截止新短窗不遮蔽旧长窗；筛选合格版本后展示其实际采集时间；1Y覆盖不足指出股票；同日期日历冲突；未知/非ACTIVE/演示股票；候选ID更新不能改变已返回来源。
+- [x] 写RED：两股最大证据to分别10-09/10-08时anchor=10-08；同截止新短窗不遮蔽旧长窗；筛选合格版本后展示其实际采集时间；1Y覆盖不足指出股票；同日期日历冲突；未知/非ACTIVE/演示股票；候选ID更新不能改变已返回来源。
 ~~~java
 assertEquals(LocalDate.of(2026,10,8), options.anchorDate());
 assertEquals(LocalDate.of(2025,10,8), options.from());
 assertEquals("INSUFFICIENT_COVERAGE", unavailable.reason());
 ~~~
-- [ ] RED：无内部令牌401、矩阵路径不能绕过、未知/重复query拒绝；70KiB正常、512KiB+1拒绝、慢流/重定向/坏哈希拒绝。
-- [ ] 运行定向JUnit，确认测试因尚未实现的契约失败。
-- [ ] 实现最新证据选择与固定范围；MS02只读自身库，SQL参数化；对每股明确不可用原因，整体不部分成功。客户端边接收边限长，解析前限制结构规模。
-- [ ] 运行定向JUnit和相关Mysql/HTTP测试，GREEN；选择性提交 feat: 提供股票对比可用来源查询。
+- [x] RED：无内部令牌401、矩阵路径不能绕过、未知/重复query拒绝；70KiB正常、512KiB+1拒绝、慢流/重定向/坏哈希拒绝。
+- [x] 运行定向JUnit，确认测试因尚未实现的契约失败。
+- [x] 实现最新证据选择与固定范围；MS02只读自身库，SQL参数化；对每股明确不可用原因，整体不部分成功。客户端边接收边限长，解析前限制结构规模。
+- [x] 运行定向JUnit和相关Mysql/HTTP测试，GREEN；选择性提交 feat: 提供股票对比可用来源查询。
 
 ## Task 2: 十进制指标计算与缺失语义
 
@@ -107,7 +107,7 @@ assertEquals("INSUFFICIENT_COVERAGE", unavailable.reason());
 
 **Interfaces:** ComparisonCalculator.calculate(Input,List<EvidenceSnapshot>)返回Calculation（请求/实际范围、股票指标、曲线、固定公式）；EvidenceSnapshot是A片Evidence等价只读类型，由ComparisonRecords声明；ComparisonEvidenceVerifier.verify(snapshot)验证内容与状态。
 
-- [ ] 写RED：三日价格100/110/99，成交量10/20/30。下列人工值为独立断言：
+- [x] 写RED：三日价格100/110/99，成交量10/20/30。下列人工值为独立断言：
 ~~~java
 assertEquals("-1.000000", result.intervalReturn().value());
 assertEquals("10.000000", result.maxDrawdown().value());
@@ -115,11 +115,11 @@ assertEquals("20.0000", result.meanVolume().value());
 // 日收益0.1/-0.1，样本方差0.02，年化波动率sqrt(5.04)*100
 assertEquals("224.499443", result.annualizedVolatility().value());
 ~~~
-- [ ] RED：单调涨/跌、创新高后回撤、零方差、价格按10倍缩放、选股顺序变化；单共同点涨跌不可用；只有一个日收益时波动不可用但回撤可算。
-- [ ] RED：中间缺价/停牌阻断波动与回撤，端点收益仍可算、曲线null断线；缺量仅阻断meanVolume；价格缺失但量完整仍按真实成交量判断，不联动归零。无共同端点所有依赖共同区间的指标不可用。
-- [ ] RED：同股错误ID、伪造hash、非正价格、额外/重复/非交易日期、未知状态拒绝；有效数据不覆盖已有来源状态。
-- [ ] 运行定向测试，确认RED；实现共同有效端点和公式，不删除缺失行。volume只检查其所需字段；observationCount为真实使用的有效观测数，波动率计收益条数。
-- [ ] GREEN：DECIMAL128内部计算，最终舍入容差绝对不超过0.0000005个百分点（股数0.00005）；选择性提交 feat: 计算同口径股票对比指标。
+- [x] RED：单调涨/跌、创新高后回撤、零方差、价格按10倍缩放、选股顺序变化；单共同点涨跌不可用；只有一个日收益时波动不可用但回撤可算。
+- [x] RED：中间缺价/停牌阻断波动与回撤，端点收益仍可算、曲线null断线；缺量仅阻断meanVolume；价格缺失但量完整仍按真实成交量判断，不联动归零。无共同端点所有依赖共同区间的指标不可用。
+- [x] RED：同股错误ID、伪造hash、非正价格、额外/重复/非交易日期、未知状态拒绝；有效数据不覆盖已有来源状态。
+- [x] 运行定向测试，确认RED；实现共同有效端点和公式，不删除缺失行。volume只检查其所需字段；observationCount为真实使用的有效观测数，波动率计收益条数。
+- [x] GREEN：DECIMAL128内部计算，最终舍入容差绝对不超过0.0000005个百分点（股数0.00005）；选择性提交 feat: 计算同口径股票对比指标。
 
 ## Task 3: 本人幂等创建、固定结果与历史分页
 
@@ -133,16 +133,16 @@ assertEquals("224.499443", result.annualizedVolatility().value());
 
 表stock_comparison_operation：主键(owner_id,request_id)，fingerprint、input_json、RUNNING/SUCCEEDED/FAILED、lease_until、lease_generation、result_id、error_code、created_at。stock_comparison_result：comparison_id主键、sequence_id自增唯一、owner_id、result_json、source_snapshots_json、source_hash、created_at，索引(owner_id,sequence_id)。仅本库operation.result_id外键；不引用用户库/行情库。
 
-- [ ] RED：同本人同键同配对参数复用；同键改参数409；两人用相同requestId互不干扰；ADMIN查看别人结果/operation与不存在统一404。
-- [ ] RED：并发双创建只保存一份；失败不保存result；崩溃租约过期可显式以原请求恢复；旧工作者不得完成新租约。用lease generation UUID作fencing，完整状态转换需条件更新。
+- [x] RED：同本人同键同配对参数复用；同键改参数409；两人用相同requestId互不干扰；ADMIN查看别人结果/operation与不存在统一404。
+- [x] RED：并发双创建只保存一份；失败不保存result；崩溃租约过期可显式以原请求恢复；旧工作者不得完成新租约。用lease generation UUID作fencing，完整状态转换需条件更新。
 ~~~sql
 UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?
  WHERE owner_id=? AND request_id=? AND state='RUNNING'
  AND lease_generation=? AND lease_until>?;
 ~~~
-- [ ] RED：行情头更新不改变固定ID/指标；市场断线仍能GET已有结果；历史插入新条目后固定upper继续翻页无重复。
-- [ ] 定向Mysql测试确认RED；实现短事务领取45秒租约，事务外最多20秒读来源、计算，再短事务原子插入结果并完成operation。超时回收只读取原input固定来源，不自动换版本；只有RUNNING租约过期允许原POST重新领取。FAILED原键返回已保存失败，新计算新键；GET operation始终只读，不回收租约。complete条件更新必须恰好影响1行，否则整个完成事务（含result插入）回滚；失败写入也必须检查lease_generation，旧工作者不得覆盖新结果。该确定性任务不占MaaS全局slot。
-- [ ] GREEN：数据快照/结果各最多2MiB存储JSON，超限受控失败；失败记录不暴露内部原始错误。result_json只保存轻量结果和sourceRefs，不重复内嵌source_snapshots_json；完整来源后端独立保留供离线复核。历史查询投影摘要列/字段，禁止每页加载10份全量快照。选择性提交 feat: 保存本人股票对比与恢复记录。
+- [x] RED：行情头更新不改变固定ID/指标；市场断线仍能GET已有结果；历史插入新条目后固定upper继续翻页无重复。
+- [x] 定向Mysql测试确认RED；实现短事务领取45秒租约，事务外最多20秒读来源、计算，再短事务原子插入结果并完成operation。超时回收只读取原input固定来源，不自动换版本；只有RUNNING租约过期允许原POST重新领取。FAILED原键返回已保存失败，新计算新键；GET operation始终只读，不回收租约。complete条件更新必须恰好影响1行，否则整个完成事务（含result插入）回滚；失败写入也必须检查lease_generation，旧工作者不得覆盖新结果。该确定性任务不占MaaS全局slot。
+- [x] GREEN：数据快照/结果各最多2MiB存储JSON，超限受控失败；失败记录不暴露内部原始错误。result_json只保存轻量结果和sourceRefs，不重复内嵌source_snapshots_json；完整来源后端独立保留供离线复核。历史查询投影摘要列/字段，禁止每页加载10份全量快照。选择性提交 feat: 保存本人股票对比与恢复记录。
 
 ## Task 4: 公共API与网关安全边界
 
@@ -156,11 +156,11 @@ UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?
 
 **Interfaces:** 使用上文五个公开路由；新增ComparisonPublicClient带query传递，独立connectTimeout=2秒/readTimeout=30秒，禁自动重试、禁重定向，不沿用预测客户端185秒等待；服务身份从现有Actor解析，禁止接受owner字段。
 
-- [ ] RED：未登录401、写入缺CSRF/错误Origin403、账号服务故障503；普通用户与ADMIN均只访问本人；比较专用Feign超时为30秒且无自动POST重试；不改现有预测/分析超时。
-- [ ] RED：1/4股、重复股票、重复evidenceID、非法UUID/date、未知/重复字段/query、2KiB+1请求拒绝；ids与证据映射冲突422；同键改参数409。
-- [ ] RED：网关只透传已声明路由与query，未知query必须拒绝而非悄悄丢弃；矩阵/编码斜杠/额外路径不能访问internal。详情/operation未知404，依赖不可用503，超大请求413。
-- [ ] 定向测试RED后实现；HTTP创建成功首次201、已有成功结果恢复200、进行中202；创建依赖失败503并保存FAILED回执，GET operation以200返回明确Operation和错误码；GET只读不采集、不创建。
-- [ ] GREEN并选择性提交 feat: 开放受保护的股票对比接口。
+- [x] RED：未登录401、写入缺CSRF/错误Origin403、账号服务故障503；普通用户与ADMIN均只访问本人；比较专用Feign超时为30秒且无自动POST重试；不改现有预测/分析超时。
+- [x] RED：1/4股、重复股票、重复evidenceID、非法UUID/date、未知/重复字段/query、2KiB+1请求拒绝；ids与证据映射冲突422；同键改参数409。
+- [x] RED：网关只透传已声明路由与query，未知query必须拒绝而非悄悄丢弃；矩阵/编码斜杠/额外路径不能访问internal。详情/operation未知404，依赖不可用503，超大请求413。
+- [x] 定向测试RED后实现；HTTP创建成功首次201、已有成功结果恢复200、进行中202；创建依赖失败503并保存FAILED回执，GET operation以200返回明确Operation和错误码；GET只读不采集、不创建。
+- [x] GREEN并选择性提交 feat: 开放受保护的股票对比接口。
 
 ## Task 5: 对比页面、入口与本人历史
 
@@ -174,18 +174,18 @@ UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?
 
 **Interfaces:** comparisons.ts严格定义Options/Input/Operation/Result/History类型并通过现有request()请求；路由/comparisons及/comparisons?comparisonId=UUID，单股入口仅预选，不自动开始。
 
-- [ ] RED：默认3M、2—3股校验、搜索只允许当前支持列表；自选入口预选至多3股但明确显示，不擅自增加第四股。选股/周期变更重新加载options，旧响应丢弃。
-- [ ] RED：开始按钮loading禁连点，网络超时保留选择与requestId并显示查询状态入口；发送前将完整原Input按owner命名空间写入sessionStorage，刷新后先GET operation，不自动POST。404表示尚无已保存操作，可由用户明确重试原POST；RUNNING未过期只能查询，RUNNING过期允许明确恢复原POST；FAILED显示失败且新计算生成新键。存储不可用时发送前提示，不能丢掉恢复条件后继续发送。完成后URL携comparisonId，刷新GET固定结果。
-- [ ] RED：改变选择后旧结果保留但标注“上次结果”，不能把新筛选标题贴到旧指标上；readonly历史加载错误保留筛选与已显示结果。
-- [ ] RED：五项内容（曲线+四类指标）以及单位、252约定、后复权口径、实际/请求日期、数据截止、采集时间与历史快照状态均可见；缺失不是0，逐股原因可见，不显示买卖排名。
+- [x] RED：默认3M、2—3股校验、搜索只允许当前支持列表；自选入口预选至多3股但明确显示，不擅自增加第四股。选股/周期变更重新加载options，旧响应丢弃。
+- [x] RED：开始按钮loading禁连点，网络超时保留选择与requestId并显示查询状态入口；发送前将完整原Input按owner命名空间写入sessionStorage，刷新后先GET operation，不自动POST。404表示尚无已保存操作，可由用户明确重试原POST；RUNNING未过期只能查询，RUNNING过期允许明确恢复原POST；FAILED显示失败且新计算生成新键。存储不可用时发送前提示，不能丢掉恢复条件后继续发送。完成后URL携comparisonId，刷新GET固定结果。
+- [x] RED：改变选择后旧结果保留但标注“上次结果”，不能把新筛选标题贴到旧指标上；readonly历史加载错误保留筛选与已显示结果。
+- [x] RED：五项内容（曲线+四类指标）以及单位、252约定、后复权口径、实际/请求日期、数据截止、采集时间与历史快照状态均可见；缺失不是0，逐股原因可见，不显示买卖排名。
 ~~~ts
 expect(chartOptions(series).series[0].connectNulls).toBe(false)
 expect(wrapper.text()).toContain('数据截至 2026-10-09')
 expect(wrapper.text()).toContain('成交量缺失')
 ~~~
-- [ ] RED：历史10条分页固定upper，大于2^53的游标原样字符串传递，列表不包含完整sourceSnapshots；打开本人快照，/comparisons返回401触发既有登录流程；注销清除本用户临时operation键，不能下账号复用。sessionStorage损坏/禁用、刷新恢复404/RUNNING/过期/FAILED均分别测试。
-- [ ] 测试RED后实现Vue script setup，沿用白底卡片、蓝色交互、可键盘操作，移动端结果卡片换行，主导航新增入口不溢出。图表仅把后端字符串转展示浮点，不重新计算收益；不提供尚未接入的可点击AI按钮。
-- [ ] GREEN：pnpm test --run、pnpm build；选择性提交 feat: 提供股票对比与本人历史页面。
+- [x] RED：历史10条分页固定upper，大于2^53的游标原样字符串传递，列表不包含完整sourceSnapshots；打开本人快照，/comparisons返回401触发既有登录流程；注销清除本用户临时operation键，不能下账号复用。sessionStorage损坏/禁用、刷新恢复404/RUNNING/过期/FAILED均分别测试。
+- [x] 测试RED后实现Vue script setup，沿用白底卡片、蓝色交互、可键盘操作，移动端结果卡片换行，主导航新增入口不溢出。图表仅把后端字符串转展示浮点，不重新计算收益；不提供尚未接入的可点击AI按钮。
+- [x] GREEN：pnpm test --run、pnpm build；选择性提交 feat: 提供股票对比与本人历史页面。
 
 ## Task 6: 集成验收、独立审核与部署
 
@@ -194,14 +194,14 @@ expect(wrapper.text()).toContain('成交量缺失')
 - Modify: docs/implementation-status.md、docs/pending-items.md、docs/superpowers/specs/2026-10-12-sdd007-stock-comparison-design.md
 - Create: scripts/check-comparison-snapshot.ps1、对应scripts/README说明
 
-- [ ] 运行backend隔离clean verify（scripts/check-auth-task1.ps1，使用现有测试库配置、cli-build/auth-integration）；前端完整test/build；不并发Maven，不重复未改动算法实验。
-- [ ] 一次独立最终代码审查；修复具体问题后重跑受影响测试。审查不能代替真实接口/页面验收；只记录实际发生的审查次数。
-- [ ] 保存当前市场/预测/网关/前端镜像摘要和精确回退命令，升级对应服务；数据库新增表使用前向修复，不删除旧表。MySQL迁移编号冲突先修计划再部署。
-- [ ] 使用已有三份证据验证3M/6M/1Y，无外部行情/AI调用；以独立Python Decimal离线复算对照服务结果，报告每项误差与输入hash。
-- [ ] 经正常已登录会话创建、刷新、查看历史，核对两角色本人隔离；不读取密码、不伪造登录token。源头更新场景用隔离测试，不为验收主动触发真实行情更新。
-- [ ] 上线前后核对原用户、自选、模型发布、预测及分析/问答、预警、固定比较证据数量与关键hash；不因业务部署开启邮件投递。
-- [ ] 实际浏览器工具仍不可用时记录限制，完成接口与自动化组件验收，向用户请求本机页面核对；不得写“视觉验收通过”。
-- [ ] 选择性提交 docs: 记录股票对比指标与页面验收；没有Git远程不声称已推送。
+- [x] 运行backend隔离clean verify（scripts/check-auth-task1.ps1，使用现有测试库配置、cli-build/auth-integration）；前端完整test/build；不并发Maven，不重复未改动算法实验。
+- [x] 一次独立最终代码审查；修复具体问题后重跑受影响测试。审查不能代替真实接口/页面验收；只记录实际发生的审查次数。
+- [x] 保存当前市场/预测/网关/前端镜像摘要和精确回退命令，升级对应服务；数据库新增表使用前向修复，不删除旧表。MySQL迁移编号冲突先修计划再部署。
+- [x] 使用已有三份证据验证3M/6M/1Y，无外部行情/AI调用；以独立Python Decimal离线复算对照服务结果，报告每项误差与输入hash。
+- [x] 经正常已登录会话创建、刷新、查看历史，核对两角色本人隔离；不读取密码、不伪造登录token。源头更新场景用隔离测试，不为验收主动触发真实行情更新。
+- [x] 上线前后核对原用户、自选、模型发布、预测及分析/问答、预警、固定比较证据数量与关键hash；不因业务部署开启邮件投递。
+- [x] 实际浏览器工具仍不可用时记录限制，完成接口与自动化组件验收，向用户请求本机页面核对；不得写“视觉验收通过”。
+- [x] 选择性提交 docs: 记录股票对比指标与页面验收；没有Git远程不声称已推送。
 
 ## 计划自审
 
@@ -228,3 +228,6 @@ expect(wrapper.text()).toContain('成交量缺失')
 10. 补充并发保护：每个MS03实例确定性比较同时执行上限4（配置项aistock.comparison.max-concurrent，默认4），非阻塞准入，满额429 COMPARISON_BUSY且不新建操作；已保存成功/失败回执查询先于准入，不因繁忙阻断读取。该上限不是集群全局配额；不引入Redis分布式锁。
 
 附加测试归属：任务1加入新短窗/一致性读取；任务2加入“一股缺价另一股风险仍可算”和未哈希元数据校验；任务3加入失租约失败写入/事务回滚/并发429不建操作/已完成不占准入；任务4加入专用超时配置与429透传；任务5加入401事件/恢复/超大游标/轻量列表；任务6明确记录持续比较证据更新仍待完成。
+
+## 实施差异和验证范围
+执行裁定见docs/sdd007b-execution-ledger.md：固定checkout、Windows账本、独立有界客户端、JsonNode快照、摘要列、独立曲线组件、upper-only首页重读、逐日dataIssues。任务6本人创建/刷新/历史由用户真实操作确认；两角色隔离为HTTP/数据库测试，不冒称两个浏览器账号交叉验收。窄屏视觉矩阵仍为待办，实际回退未演练。没有Git远程，选择性本地提交，不推送。

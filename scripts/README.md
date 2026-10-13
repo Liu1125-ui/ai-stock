@@ -37,3 +37,6 @@ register-model-candidates.ps1：通过本机MS-03受认证内部接口导入三�
 
 初始化管理员.cmd：打开现有init-admin.ps1的交互入口，邮箱与昵称由本机输入，密码使用SecureString隐藏输入；通过临时非Web初始化容器运行，不将凭据写入命令参数或文件；本机可信初始化不属于普通用户邮箱验证码注册流程。初始化工具拒绝已注册邮箱或已经存在管理员；窗口保留受控完成/失败提示。
 SDD007A：prepare-comparison-evidence.ps1 -From yyyy-MM-dd -To yyyy-MM-dd；最多3股各一次RAW/后复权/日历采集，使用KeyPrefix在runtime保留无凭据候选，重运行同KeyPrefix复用候选不重复采集，不改行情头。仅内部证据，不代表用户比较页面完成。
+
+## 股票对比离线复核
+check-comparison-snapshot.ps1使用已有SDD007A证据运行正式Java计算器，再由verify-comparison-metrics.py以Decimal独立复算三股三个周期的全部指标/曲线。依赖已构建后端JAR、JDK和Python，不调用供应商、不写业务数据库；结果保存到忽略的runtime/sdd007b/audit。
