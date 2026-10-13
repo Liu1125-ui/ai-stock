@@ -11,3 +11,7 @@ Task1: in progress. Task2–6 pending. No provider, MaaS or mail calls.
 Task1: complete — 7/7 new tests pass; missing-class RED and final GREEN logs runtime/sdd007c-task1-red.log and task1-green.log. Fixed values/order/hash, missing vs suspended, genuine zero, dynamic stock count and unsupported assertions covered. Initial regex compile escape corrected before GREEN.
 Ruling: full fact placeholders are independent clauses with small connector allowlist; natural-language correctness is not universally guaranteed.
 Task2: in progress; dedicated comparison client and strict parsing.
+
+Task2: complete — 17/17 comparison facts/template plus old MaasClientTest and new ComparisonMaasClientTest passed; missing generateComparison RED observed. Logs task2-red/green. C strict inner+outer JSON; old question inner-only parsing unchanged; no external calls.
+Ruling: dedicated ComparisonMaasClientTest file rather than expanding old compressed test — preserves old tests and isolates new cases.
+Task3: in progress; isolated MySQL tests first.
