@@ -52,6 +52,7 @@ public class ComparisonEvidenceService {
         if(bars.isEmpty())throw ComparisonEvidenceValidator.invalid("COMPARISON_RAW_UNAVAILABLE");
         return new RawWindow(instrument,UUID.fromString(id),(String)row.get("content_hash"),"baostock","RAW",from,to,bars.stream().map(b->new RawPoint(b.date(),number(b.open()),number(b.high()),number(b.low()),number(b.close()),number(b.volumeShares()),number(b.amountYuan()),b.tradeStatus())).toList(),calendar);
     }
+    public ComparisonEvidenceOptions.Options options(List<String> ids,String period){return repository.options(ids,period);}
     public Evidence version(UUID id){return repository.version(id);}
     private String hash(Candidate c){
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(c)));}

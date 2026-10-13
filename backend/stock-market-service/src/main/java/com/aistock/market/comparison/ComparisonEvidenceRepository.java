@@ -52,6 +52,30 @@ final class ComparisonEvidenceRepository {
             return new Publication(UUID.fromString(saved),v.contentHash(),false);
         });
     }
+    ComparisonEvidenceOptions.Options options(List<String> ids,String period) {
+        ComparisonEvidenceOptions.validate(ids,period);
+        var read=new TransactionTemplate(Objects.requireNonNull(tx.getTransactionManager()));
+        read.setReadOnly(true);read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);read.setTimeout(5);
+        return read.execute(status->{
+            var candidates=new LinkedHashMap<String,List<Evidence>>();var heads=new HashMap<String,java.time.LocalDate>();
+            for(String id:ids){
+                var active=jdbc.queryForList("SELECT instrument_id FROM instrument WHERE instrument_id=? AND listing_status='ACTIVE' AND demo_only=false",String.class,id);
+                if(active.isEmpty()){candidates.put(id,List.of());continue;}
+                var latest=jdbc.queryForList("SELECT evidence_id FROM comparison_evidence_version WHERE instrument_id=? ORDER BY JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.to')) DESC,created_at DESC,evidence_id DESC LIMIT 1",String.class,id);
+                candidates.put(id,latest.isEmpty()?List.of():List.of(version(UUID.fromString(latest.get(0)))));
+                var dates=jdbc.queryForList("SELECT v.coverage_end FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE'",java.sql.Date.class,id);
+                if(!dates.isEmpty())heads.put(id,dates.get(0).toLocalDate());
+            }
+            var today=clock.instant().atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate();
+            var first=ComparisonEvidenceOptions.select(ids,period,candidates,heads,today);
+            if(first.to()==null)return first;
+            for(String id:ids){if(candidates.get(id).isEmpty())continue;
+                var eligible=jdbc.queryForList("SELECT evidence_id FROM comparison_evidence_version WHERE instrument_id=? AND JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.from'))<=? AND JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.to'))>=? ORDER BY created_at DESC,evidence_id DESC LIMIT 1",String.class,id,first.from().toString(),first.to().toString());
+                if(!eligible.isEmpty()){var chosen=version(UUID.fromString(eligible.get(0)));var latest=candidates.get(id).get(0);candidates.put(id,chosen.evidenceId().equals(latest.evidenceId())?List.of(chosen):List.of(chosen,latest));}
+            }
+            return ComparisonEvidenceOptions.select(ids,period,candidates,heads,today);
+        });
+    }
     Evidence version(UUID id) {
         if(id==null)throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
         var rows=jdbc.queryForList("SELECT evidence_json FROM comparison_evidence_version WHERE evidence_id=?",String.class,id.toString());

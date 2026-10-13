@@ -17,6 +17,13 @@ public class ComparisonEvidenceController {
             throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
         return ApiResponse.success(service.rawWindow(instrumentId,from,to),TraceIds.normalize(trace));
     }
+    @GetMapping("/internal/v1/market/comparison-options")
+    public ApiResponse<ComparisonEvidenceOptions.Options> options(@RequestParam String ids,@RequestParam String period,
+        jakarta.servlet.http.HttpServletRequest request,@RequestHeader(value="X-Trace-Id",required=false)String trace){
+        if(!request.getParameterMap().keySet().equals(java.util.Set.of("ids","period"))||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)||ids.length()>32)
+            throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
+        return ApiResponse.success(service.options(java.util.List.of(ids.split(",",-1)),period),TraceIds.normalize(trace));
+    }
     @PostMapping("/internal/v1/market/comparison-evidence")
     public ApiResponse<Publication> publish(@RequestBody Candidate candidate,
         @RequestHeader(value="X-Trace-Id",required=false)String trace){

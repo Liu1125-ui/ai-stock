@@ -19,7 +19,11 @@ class ComparisonEvidenceHttpTest {
    mvc.perform(post(root+"comparison-evidence;x").header("X-Service-Token","fixture")
      .contentType("application/json").content("x".repeat(65))).andExpect(status().isPayloadTooLarge());
   }
+  mvc.perform(get("/internal/v1/market/comparison-options")).andExpect(status().isUnauthorized());
+  mvc.perform(get("/internal/v1/market;x/comparison-options;x")).andExpect(status().isUnauthorized());
   verifyNoInteractions(s);
+  mvc.perform(get("/internal/v1/market/comparison-options").header("X-Service-Token","fixture").param("ids","SH600030,SH600276").param("period","3M").param("extra","x")).andExpect(status().isUnprocessableEntity());
+
   mvc.perform(get("/internal/v1/market/comparison-raw-window").header("X-Service-Token","fixture")
     .param("instrumentId","SH600030").param("from","2026-10-08").param("to","2026-10-09"))
     .andExpect(status().isOk());
