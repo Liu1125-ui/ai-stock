@@ -25,6 +25,15 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  comparison-update:
+    plan-enabled: ${COMPARISON_UPDATE_PLAN_ENABLED:false}
+    worker-enabled: ${COMPARISON_UPDATE_WORKER_ENABLED:false}
+    instruments: ${COMPARISON_UPDATE_INSTRUMENTS:SH600030,SH600276,SZ000002}
+    scan-poll-ms: ${COMPARISON_UPDATE_SCAN_POLL_MS:60000}
+    max-attempts: ${COMPARISON_UPDATE_MAX_ATTEMPTS:3}
+    retry-first-seconds: ${COMPARISON_UPDATE_RETRY_FIRST_SECONDS:900}
+    retry-second-seconds: ${COMPARISON_UPDATE_RETRY_SECOND_SECONDS:1800}
+    market-url: ${COMPARISON_UPDATE_MARKET_URL:http://127.0.0.1:18082}
   alert:
     plan-enabled: ${ALERT_PLAN_ENABLED:false}
     worker-enabled: ${ALERT_WORKER_ENABLED:false}

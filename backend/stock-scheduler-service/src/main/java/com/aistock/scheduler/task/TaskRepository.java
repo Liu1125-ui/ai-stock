@@ -109,6 +109,14 @@ import org.springframework.transaction.support.TransactionTemplate;
      if(allowed==null||!Set.of("MARKET_REFRESH","PREDICTION_VERIFY","COMPARISON_UPDATE").containsAll(allowed))throw error("TASK_TYPE_INVALID",HttpStatus.UNPROCESSABLE_ENTITY);
      return allowed.stream().sorted().toList();
     }
+    public void markComparisonUnknown(Claim claim,Instant now) {
+        tx.executeWithoutResult(status->{
+            var task=locked(claim.taskId());
+            if(!"COMPARISON_UPDATE".equals(task.taskType())||!"RUNNING".equals(task.state())||!claim.attemptId().equals(task.currentAttempt()))return;
+            jdbc.update("update task_attempt set state='UNKNOWN',error_code='RESULT_UNKNOWN' where attempt_id=? and state='RUNNING'",claim.attemptId());
+            jdbc.update("update scheduled_task set state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? where task_id=?",ts(now),task.taskId());
+        });
+    }
     public boolean finish(Claim claim,MarketRefreshClient.Result result,Instant now) {
         return finish(claim,result,now,false);
     }
