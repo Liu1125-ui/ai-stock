@@ -23,13 +23,16 @@ final class ComparisonEvidenceRepository {
         tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
     }
     Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator) {
+        return publish(c,requestHash,validator,()->{});
+    }
+    Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator,Runnable beforeReturn) {
         return tx.execute(status -> {
             jdbc.update("INSERT INTO comparison_evidence_operation(operation_id,request_hash,created_at) VALUES(?,?,?) ON DUPLICATE KEY UPDATE operation_id=operation_id",c.operationId(),requestHash,Timestamp.from(clock.instant()));
             var op=jdbc.queryForMap("SELECT * FROM comparison_evidence_operation WHERE operation_id=? FOR UPDATE",c.operationId());
             if(!requestHash.equals(op.get("request_hash")))throw error("COMPARISON_OPERATION_CONFLICT",HttpStatus.CONFLICT);
             if(op.get("evidence_id")!=null) {
                 var e=version(UUID.fromString((String)op.get("evidence_id")));
-                return new Publication(e.evidenceId(),e.contentHash(),true);
+                beforeReturn.run();return new Publication(e.evidenceId(),e.contentHash(),true);
             }
             var rows=jdbc.queryForList("SELECT * FROM market_data_version WHERE version_id=? FOR SHARE",c.rawVersionId().toString());
             if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
@@ -49,7 +52,7 @@ final class ComparisonEvidenceRepository {
                 id.toString(),c.instrumentId(),c.rawVersionId().toString(),v.contentHash(),json(evidence),Timestamp.from(clock.instant()));
             var saved=jdbc.queryForObject("SELECT evidence_id FROM comparison_evidence_version WHERE content_hash=? FOR UPDATE",String.class,v.contentHash());
             jdbc.update("UPDATE comparison_evidence_operation SET evidence_id=? WHERE operation_id=?",saved,c.operationId());
-            return new Publication(UUID.fromString(saved),v.contentHash(),false);
+            beforeReturn.run();return new Publication(UUID.fromString(saved),v.contentHash(),false);
         });
     }
     ComparisonEvidenceOptions.Options options(List<String> ids,String period) {
