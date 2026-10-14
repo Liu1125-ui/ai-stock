@@ -109,7 +109,7 @@ public ComparisonEvidenceService.RawWindow fixedWindow(Request request);
 
 Item.state为READY/CURRENT/NO_RAW_VERSION/RAW_LAGGING/CALENDAR_UNAVAILABLE/INSUFFICIENT_HISTORY/SOURCE_INCOMPATIBLE。非READY/CURRENT给reason，未知UUID/hash/日期不得塞空串。就绪整体参数非法422，单股前置不可用是该Item状态，不吞掉其他股。
 
-- [ ] Step1 写测试工具和纯合成fixtures（不是交易所真实日历）。ComparisonUpdateSamples给固定Clock、raw发布及配对候选，所有日期参数显式传入。Samples静态方法在测试中用静态import；imports使用java.time/java.util/java.math及文中已给实际包名。核心可直接使用：
+- [x] Step1 写测试工具和纯合成fixtures（不是交易所真实日历）。ComparisonUpdateSamples给固定Clock、raw发布及配对候选，所有日期参数显式传入。Samples静态方法在测试中用静态import；imports使用java.time/java.util/java.math及文中已给实际包名。核心可直接使用：
 ```java
 static List<TradingDay> calendar(LocalDate from,LocalDate to) {
  return from.datesUntil(to.plusDays(1)).map(d->new TradingDay(d,
@@ -160,7 +160,7 @@ static final class MutableClock extends Clock {
 }
 ```
 
-- [ ] Step2 写RED。Policy测试19:59:59目标昨日、20:00目标当日、周末仍最后开放日、日历缺口/重复拒绝；过期/future fetchedAt在Query用CalendarSnapshot验证（纯target函数没有采集时间，不承担TTL）。leap目标2028-02-29窗口起点2027-02-28。示例：
+- [x] Step2 写RED。Policy测试19:59:59目标昨日、20:00目标当日、周末仍最后开放日、日历缺口/重复拒绝；过期/future fetchedAt在Query用CalendarSnapshot验证（纯target函数没有采集时间，不承担TTL）。leap目标2028-02-29窗口起点2027-02-28。示例：
 ```java
 var days=calendar(LocalDate.of(2026,10,1),LocalDate.of(2026,10,13));
 assertEquals(LocalDate.of(2026,10,12),ComparisonUpdatePolicy.target(days,Instant.parse("2026-10-13T11:59:59Z"),20));
@@ -168,13 +168,13 @@ assertEquals(LocalDate.of(2026,10,13),ComparisonUpdatePolicy.target(days,Instant
 ```
 Query真实MySQL测试：末行停牌仍READY、RAW未到目标RAW_LAGGING、无一年INSUFFICIENT_HISTORY；旧绑定RAW在新头发布后fixedWindow仍返回指定原ID/hash；窗口内价格/量/状态/日历任一改变为READY，数值10.0/10.000不误判；只扩窗口外休市日历为CURRENT。证据目标日MISSING不得CURRENT，历史其他缺失仍显式保留。options前后表计数不变、CalendarCollector零调用。
 
-- [ ] Step3 Run RED：
+- [x] Step3 Run RED：
 ```powershell
 ./scripts/check-comparison-update.ps1 -Modules stock-market-service -Tests 'ComparisonUpdatePolicyTest,ComparisonUpdateQueryMysqlTest,ComparisonUpdateHttpTest' *> runtime/sdd007d-task1-red.log
 ```
 Expected: 新类型/方法缺失或上述业务断言失败，不能以fixture编译错误、库连接错误冒充RED。
 
-- [ ] Step4 实现Record/Policy/Query。窗口筛选后按date/close.stripTrailingZeros/volumeShares/status及连续日历比较；不要比较open/high/amount或窗口外日期。Query用只读REPEATABLE_READ事务、5秒SQL预算固定头和候选证据；Options.asOf规范到毫秒，MS04存储同一毫秒值，避免DATETIME(3)损失精度后上下文比较不一致；CalendarService.covering后仍验证snapshot来源/hash/TTL/连续性。CURRENT需证据覆盖一年、to==target、目标日非MISSING；否则READY或明确前置状态。fixedWindow按传入rawVersionId查询AVAILABLE/baostock/RAW、证券和hash、完整窗口日历，不重选head，拒绝未来/错范围。
+- [x] Step4 实现Record/Policy/Query。窗口筛选后按date/close.stripTrailingZeros/volumeShares/status及连续日历比较；不要比较open/high/amount或窗口外日期。Query用只读REPEATABLE_READ事务、5秒SQL预算固定头和候选证据；Options.asOf规范到毫秒，MS04存储同一毫秒值，避免DATETIME(3)损失精度后上下文比较不一致；CalendarService.covering后仍验证snapshot来源/hash/TTL/连续性。CURRENT需证据覆盖一年、to==target、目标日非MISSING；否则READY或明确前置状态。fixedWindow按传入rawVersionId查询AVAILABLE/baostock/RAW、证券和hash、完整窗口日历，不重选head，拒绝未来/错范围。
 
 
 ```java
@@ -194,9 +194,9 @@ private static Map<LocalDate,List<String>> projection(List<RawBar> bars,LocalDat
 ```
 `sameWindow`除上述投影外，还比较from..to内逐日日历的日期与开放状态；重复或不连续日历受控失败。数值为null的记录不补零，由既有证据校验保留缺失状态。
 
-- [ ] Step5 实现GET `/internal/v1/market/comparison-update-options`，只允许ids单query、最多449字符/1—50唯一SH/SZ ID。沿用CandidateRequestFilter的先认证，缺身份畸形参数401；未知/重复query422，受控错误统一响应。MockMvc测试矩阵路径认证及verifyNoInteractions源采集器。
+- [x] Step5 实现GET `/internal/v1/market/comparison-update-options`，只允许ids单query、最多449字符/1—50唯一SH/SZ ID。沿用CandidateRequestFilter的先认证，缺身份畸形参数401；未知/重复query422，受控错误统一响应。MockMvc测试矩阵路径认证及verifyNoInteractions源采集器。
 
-- [ ] Step6 同命令GREEN并加旧ComparisonEvidenceMysqlTest/ComparisonEvidenceOptionsMysqlTest/ComparisonEvidenceHttpTest，预期全部通过。选择性提交：`feat: 核对比较更新就绪与固定数据窗口`；记录具体test数和日志，不把纯合成日历当真实交易日历。
+- [x] Step6 同命令GREEN并加旧ComparisonEvidenceMysqlTest/ComparisonEvidenceOptionsMysqlTest/ComparisonEvidenceHttpTest，预期全部通过。选择性提交：`feat: 核对比较更新就绪与固定数据窗口`；记录具体test数和日志，不把纯合成日历当真实交易日历。
 
 ## Task 2: 有界采集、持久回执和原子发布
 
@@ -225,7 +225,7 @@ Publication publish(Candidate candidate,String requestHash,ComparisonEvidenceVal
 ```
 现有三参数publish委托无额外guard的四参数版本，原手工契约不变；guard在已有回放和新插入的每条返回路径执行。接收端完整成功由外层回执事务提交，不能publish先commit再单独finish。
 
-- [ ] Step1 先写数据库约束与状态断言测试；下列为随后GREEN实现使用的目标DDL（不要在RED前先实现）：
+- [x] Step1 先写数据库约束与状态断言测试；下列为随后GREEN实现使用的目标DDL（不要在RED前先实现）：
 ```sql
 CREATE TABLE comparison_refresh_receipt (
  operation_id CHAR(36) PRIMARY KEY, request_hash CHAR(64) NOT NULL,
@@ -244,9 +244,9 @@ CREATE TABLE comparison_refresh_receipt (
 ```
 先写测试再添加迁移/实现。MarketDatabaseFixture清理新增回执在comparison_evidence_operation/version和RAW之前，防止全套测试FK失败；不能改现用清理脚本。
 
-- [ ] Step2 写RED本地HTTP测试。ComparisonCollectorClient构造器(String base,String token,ObjectMapper)生产30秒；包内测试构造器另接Duration timeout。向既有`/internal/v1/market/comparison-collect`只发operationId/instrumentId/rawVersionId/start/end五字段，不把lease/hash/definition塞给Python。模拟AVAILABLE及四种SOURCE失败、超时/慢流、>2MiB、301/401/500、未知/重复/尾随JSON、身份/范围/op/源definition不符。捕获请求确认假Token仅在服务头，body不含Token。根形状为state/candidate/errorCode三字段，不能照抄RAW采集器的operationId根协议。
+- [x] Step2 写RED本地HTTP测试。ComparisonCollectorClient构造器(String base,String token,ObjectMapper)生产30秒；包内测试构造器另接Duration timeout。向既有`/internal/v1/market/comparison-collect`只发operationId/instrumentId/rawVersionId/start/end五字段，不把lease/hash/definition塞给Python。模拟AVAILABLE及四种SOURCE失败、超时/慢流、>2MiB、301/401/500、未知/重复/尾随JSON、身份/范围/op/源definition不符。捕获请求确认假Token仅在服务头，body不含Token。根形状为state/candidate/errorCode三字段，不能照抄RAW采集器的operationId根协议。
 
-- [ ] Step3 写RED接收端MySQL核心测试：
+- [x] Step3 写RED接收端MySQL核心测试：
 ```java
 var f=new MarketDatabaseFixture();var clock=new MutableClock(Instant.parse("2026-10-13T12:05:00Z"));
 var from=LocalDate.of(2025,10,13);var to=LocalDate.of(2026,10,13);
@@ -262,17 +262,17 @@ assertFalse(repo.begin(r).execute());
 ```
 补service测试mock collector只调用一次，重复同ID包括终态租约过去仍回放；同ID换raw/hash/start/end/lease409；并发同ID仅一个execute；成功响应丢失重启后lookup成功；到期GET只读派生FAILED、不写新表或调用源。
 
-- [ ] Step4 写真正的锁等待/回滚RED：连接A锁指定comparison_evidence_version的contentHash行，线程B的complete等待；等待确认后推进MutableClock跨lease，释放A锁，断言新证据/operation映射/AVAILABLE回执都未提交。另用数据库触发器或错误约束使回执最终UPDATE失败，断言版本与映射一起回滚、旧版本仍在。不要只在调用前advance就宣称“锁等待跨期”。测试误线程须Future超时及finally关闭连接/线程。
+- [x] Step4 写真正的锁等待/回滚RED：连接A锁指定comparison_evidence_version的contentHash行，线程B的complete等待；等待确认后推进MutableClock跨lease，释放A锁，断言新证据/operation映射/AVAILABLE回执都未提交。另用数据库触发器或错误约束使回执最终UPDATE失败，断言版本与映射一起回滚、旧版本仍在。不要只在调用前advance就宣称“锁等待跨期”。测试误线程须Future超时及finally关闭连接/线程。
 
-- [ ] Step5 RED命令：
+- [x] Step5 RED命令：
 ```powershell
 ./scripts/check-comparison-update.ps1 -Modules stock-market-service -Tests 'ComparisonCollectorHttpTest,ComparisonRefreshMysqlTest,ComparisonRefreshHttpTest' *> runtime/sdd007d-task2-red.log
 ```
 Expected: 缺新功能或业务断言失败；检查失败名称，再实现。
 
-- [ ] Step6 实现transport：HttpClient连接2秒/NONE重定向，sendAsync配Future.get(30s)覆盖响应body，订阅累计2MiB，finally取消Future和subscription。严格duplicate+trailing+unknown JSON及Candidate反序列化；AVAILABLE必须有配对candidate/error=null，失败无candidate且code与state一致；未知状态SOURCE_INVALID。不记原文、Token；超时SOURCE_TIMEOUT，传输SOURCE_UNAVAILABLE；严格畸形SOURCE_INVALID。
+- [x] Step6 实现transport：HttpClient连接2秒/NONE重定向，sendAsync配Future.get(30s)覆盖响应body，订阅累计2MiB，finally取消Future和subscription。严格duplicate+trailing+unknown JSON及Candidate反序列化；AVAILABLE必须有配对candidate/error=null，失败无candidate且code与state一致；未知状态SOURCE_INVALID。不记原文、Token；超时SOURCE_TIMEOUT，传输SOURCE_UNAVAILABLE；严格畸形SOURCE_INVALID。
 
-- [ ] Step7 实现refresh：结构及原回执优先→固定RAW preflight（不存在不先触发FK原始异常）→短事务begin→事务外collect→完整绑定/目标日/范围核对→complete。参数hash使用固定字段与毫秒lease，不可同ID换租约。begin用INSERT IGNORE+行锁判断execute，正在运行返回RUNNING，不重采。
+- [x] Step7 实现refresh：结构及原回执优先→固定RAW preflight（不存在不先触发FK原始异常）→短事务begin→事务外collect→完整绑定/目标日/范围核对→complete。参数hash使用固定字段与毫秒lease，不可同ID换租约。begin用INSERT IGNORE+行锁判断execute，正在运行返回RUNNING，不重采。
 ```java
 var known=records.replay(r);if(known!=null)return known;
 query.fixedWindow(r);
@@ -283,9 +283,9 @@ var source=collector.collect(r);
 ```
 complete成功事务锁回执并校验参数与Clock，内部调用guarded publish，再UPDATE AVAILABLE，最后重新读取Clock并校验，过期抛异常回滚。原RAW头不变、不写RAW last_error。失败保存只改本回执；已过期返回/保存ATTEMPT_EXPIRED。lookup状态读取不调用begin/collect/publish，终态优先，RUNNING到期派生失败。sha256序列化Request前严格要求毫秒精度，避免DB截断导致不同hash。
 
-- [ ] Step8 实现POST八字段及GET UUID路由，Controller mapper开启unknown/duplicate/trailing拒绝；unknown/重复query拒绝，日期/UUID严格形状，lease上限120秒。CandidateRequestFilter在规范化`/internal/v1/market/comparison-refresh`路径使用Math.min(limit,4096)，身份检查仍优先。测试无身份畸形401、有效身份4097字节413、重复键/尾JSON422、未知UUID404、GET零采集。Configuration复用现有Clock及aistock.algorithm.url/token，不创建第二个Clock bean。
+- [x] Step8 实现POST八字段及GET UUID路由，Controller mapper开启unknown/duplicate/trailing拒绝；unknown/重复query拒绝，日期/UUID严格形状，lease上限120秒。CandidateRequestFilter在规范化`/internal/v1/market/comparison-refresh`路径使用Math.min(limit,4096)，身份检查仍优先。测试无身份畸形401、有效身份4097字节413、重复键/尾JSON422、未知UUID404、GET零采集。Configuration复用现有Clock及aistock.algorithm.url/token，不创建第二个Clock bean。
 
-- [ ] Step9 GREEN定向及旧RefreshMysqlTest/ComparisonEvidenceMysqlTest/ComparisonEvidenceHttpTest，选择性提交`feat: 受控刷新比较证据并保存执行回执`。记录source/DB异常分类，不把本地HTTP当真实供应商。
+- [x] Step9 GREEN定向及旧RefreshMysqlTest/ComparisonEvidenceMysqlTest/ComparisonEvidenceHttpTest，选择性提交`feat: 受控刷新比较证据并保存执行回执`。记录source/DB异常分类，不把本地HTTP当真实供应商。
 
 ## Task 3: 持久比较任务、固定上下文与周期预算
 
@@ -307,7 +307,7 @@ public List<TaskRepository.Claim> pendingReceipts(Set<String> allowedTypes);
 ```
 保留旧claim(now)/pendingReceipts()入口，默认旧两类型；旧Task/Claim record签名不扩充。JdbcTemplate单参构造器保留给现有fixture；新增标记@Autowired的构造器接比较退避秒数900/1800，校验正值，旧退避硬规则不变。createComparison键由服务生成，固定context同事务，回放原任务不替换当日快照；不使用原RAW create()的key正则（该正则不允许冒号），新键不是用户输入。
 
-- [ ] Step1 写RED：一日两次扫描、不同RAW同周期、两个并发创建都同taskId/context；cycleDate与planAsOf/now不符、未知证券/过期asOf/一年范围/错definition非法；重复getContext纯读。
+- [x] Step1 写RED：一日两次扫描、不同RAW同周期、两个并发创建都同taskId/context；cycleDate与planAsOf/now不符、未知证券/过期asOf/一年范围/错definition非法；重复getContext纯读。
 ```java
 var legacy=new TaskMysqlTest();var repo=legacy.repo();var now=Instant.parse("2026-10-13T12:05:00Z");
 var snapshot=new ComparisonTaskRecords.Snapshot("SH600030",UUID.randomUUID(),"a".repeat(64),
@@ -319,13 +319,13 @@ assertNull(repo.claim(now,Set.of("MARKET_REFRESH","PREDICTION_VERIFY")));
 assertEquals(first.taskId(),repo.claim(now,Set.of("COMPARISON_UPDATE")).taskId());
 ```
 
-- [ ] Step2 运行RED：
+- [x] Step2 运行RED：
 ```powershell
 ./scripts/check-comparison-update.ps1 -Modules stock-scheduler-service -Tests 'ComparisonTaskMysqlTest' *> runtime/sdd007d-task3-red.log
 ```
 Expected: 新比较创建/上下文/筛选缺失，不能由已有库清理FK异常替代RED。
 
-- [ ] Step3 加迁移并实现原子创建：
+- [x] Step3 加迁移并实现原子创建：
 ```sql
 CREATE TABLE comparison_update_context (
  task_id CHAR(36) PRIMARY KEY, cycle_date DATE NOT NULL,
@@ -340,7 +340,7 @@ CREATE TABLE comparison_update_context (
 ```
 scheduled_task.task_type=COMPARISON_UPDATE，idempotency_key=`comp-update:<cycle>:<stock>:v1`，target_date=context.end。父/子同事务插入，任一失败全回滚。已有当日业务键返回已有上下文，不把新RAW塞入旧任务；显式上下文查询校验父类型与字段一致。TaskMysqlTest.repo()清理comparison_update_context在task_attempt/scheduled_task之前。
 
-- [ ] Step4 实现claim/pendingReceipts双重类型白名单（仅三种合法type，空集合不查询执行）；用参数占位符构建IN，不拼入调用方任意SQL。过期扫描和领取都按allowedTypes筛选，关闭类型不能因其他工作器tick变为执行。比较QUEUED/RETRY_WAIT的cycleDate早于当前上海日期，直接FAILED/COMPARISON_CYCLE_EXPIRED，不创建尝试；RUNNING先转RECONCILING并核对，不能强当失败。
+- [x] Step4 实现claim/pendingReceipts双重类型白名单（仅三种合法type，空集合不查询执行）；用参数占位符构建IN，不拼入调用方任意SQL。过期扫描和领取都按allowedTypes筛选，关闭类型不能因其他工作器tick变为执行。比较QUEUED/RETRY_WAIT的cycleDate早于当前上海日期，直接FAILED/COMPARISON_CYCLE_EXPIRED，不创建尝试；RUNNING先转RECONCILING并核对，不能强当失败。
 
 
 ```java
@@ -355,7 +355,7 @@ String sql="SELECT * FROM scheduled_task WHERE task_type IN ("+marks+") "
 ```
 已核对当前TaskRepository的旧类型为MARKET_REFRESH和PREDICTION_VERIFY；保留两者及历史数据。此片不向公开API暴露allowedTypes。
 
-- [ ] Step5 写并GREEN预算测试：第一次失败60秒不领取、900秒后领取；第二次1800秒后；第三次终态FAILED；原类型仍60/120。比较上限按COUNT(task_attempt)与context.attempt_limit，人工retry不清零总历史、到上限受控409、跨周期拒绝；attemptLimit=1首次失败即终态，不能修改旧context到3。无效数据直接停止，不将所有错误一律重试。
+- [x] Step5 写并GREEN预算测试：第一次失败60秒不领取、900秒后领取；第二次1800秒后；第三次终态FAILED；原类型仍60/120。比较上限按COUNT(task_attempt)与context.attempt_limit，人工retry不清零总历史、到上限受控409、跨周期拒绝；attemptLimit=1首次失败即终态，不能修改旧context到3。无效数据直接停止，不将所有错误一律重试。
 ```java
 var claim=repo.claim(now,Set.of("COMPARISON_UPDATE"));
 repo.finish(claim,new MarketRefreshClient.Result(claim.attemptId(),"FAILED",null,"SOURCE_TIMEOUT"),now.plusSeconds(1));
@@ -364,7 +364,7 @@ assertNotNull(repo.claim(now.plusSeconds(901),Set.of("COMPARISON_UPDATE")));
 ```
 比较新失败策略仅允许SOURCE_BUSY/SOURCE_TIMEOUT/SOURCE_UNAVAILABLE/ATTEMPT_EXPIRED。保存成功versionId就是evidenceId；原finish/reconcile令牌代次保护不变。并发claim唯一、旧令牌不能finish新尝试、上下文/任务回滚无孤儿都需真实MySQL覆盖。
 
-- [ ] Step6 GREEN ComparisonTaskMysqlTest及已核实存在的旧TaskMysqlTest/TaskVerificationMysqlTest/RevisionScanMysqlTest。选择性提交`feat: 持久化比较更新任务与预算`。
+- [x] Step6 GREEN ComparisonTaskMysqlTest及已核实存在的旧TaskMysqlTest/TaskVerificationMysqlTest/RevisionScanMysqlTest。选择性提交`feat: 持久化比较更新任务与预算`。
 
 ## Task 4: 计划、独立HTTP、开关隔离与未知结果恢复
 
@@ -395,25 +395,25 @@ public synchronized void runComparisonOnce(); // explicit new-type execution, no
 ```
 生产tick根据两开关生成allowedTypes再调用内部runTypes，both false不调用；不能把runOnce()原来用于测试的false绕过行为复制到生产tick。
 
-- [ ] Step1 RED本地HTTP：GET就绪字段、READY完整快照、未知/重复JSON、future asOf/非法日期、错误股票/definition、未知状态、超限/慢流/重定向。execute body恰好八字段，operationId=claim.attemptId，lease同原claim；AVAILABLE必须合法UUID且无error，FAILED非空安全码/无version，RUNNING无version/error。
+- [x] Step1 RED本地HTTP：GET就绪字段、READY完整快照、未知/重复JSON、future asOf/非法日期、错误股票/definition、未知状态、超限/慢流/重定向。execute body恰好八字段，operationId=claim.attemptId，lease同原claim；AVAILABLE必须合法UUID且无error，FAILED非空安全码/无version，RUNNING无version/error。
 固定传输45/3/5秒真实配置，包内测试注入Duration缩短超时；不能只assert new Options对象而不测试实际HTTP。GET404只转换MissingReceipt；网络/5xx/畸形成功响应标未知，不伪造已保存失败；明确4xx验证错误允许返回FAILED安全码，409先查回执，401/403受控权限故障不泄漏头。响应中请求操作ID不符视未知。
 
-- [ ] Step2 RED Plan：19:59不GET、不创建；20点后只READY建日任务；CURRENT/RAW_LAGGING/CALENDAR_UNAVAILABLE不创建。响应asOf超过5秒、definition/范围/ID不符拒绝。HTTP跨上海午夜时重读Clock，不能用旧asOf建新周期；同日RAW变化仍原快照，重启只补当前计划日。空/重复/超50配置启动受控失败，不静默截断。代码断言：
+- [x] Step2 RED Plan：19:59不GET、不创建；20点后只READY建日任务；CURRENT/RAW_LAGGING/CALENDAR_UNAVAILABLE不创建。响应asOf超过5秒、definition/范围/ID不符拒绝。HTTP跨上海午夜时重读Clock，不能用旧asOf建新周期；同日RAW变化仍原快照，重启只补当前计划日。空/重复/超50配置启动受控失败，不静默截断。代码断言：
 ```java
 verify(client,never()).execute(any(),any()); // Plan永远只options
 verify(repository,never()).createComparison(any(),any(),anyInt(),any()); // 19:59/CURRENT情形
 ```
 
-- [ ] Step3 RED Worker：四种开关组合验证实际tick的allowedTypes与旧调用次数；C false/old true即使数据库有比较QUEUED也不领取。C true/old false不领取两旧任务。UNKNOWN类型注入仍受控unsupported、不打RAW/预测/比较接口。
+- [x] Step3 RED Worker：四种开关组合验证实际tick的allowedTypes与旧调用次数；C false/old true即使数据库有比较QUEUED也不领取。C true/old false不领取两旧任务。UNKNOWN类型注入仍受控unsupported、不打RAW/预测/比较接口。
 丢失execute响应→GET AVAILABLE→原任务成功且attempt数1；GET unavailable保持RECONCILING，未过期404不重发，到期404映射ATTEMPT_EXPIRED并按周期预算决定下一尝试。RUNNING原回执只查询，FAILED不再POST原编号；同ID终态重放不执行源。跨日旧尝试在途只查不续费。
 
-- [ ] Step4 RED命令：
+- [x] Step4 RED命令：
 ```powershell
 ./scripts/check-comparison-update.ps1 -Modules stock-scheduler-service -Tests 'ComparisonUpdatePlanTest,ComparisonTaskClientTest,ComparisonTaskWorkerTest' *> runtime/sdd007d-task4-red.log
 ```
 Expected: 缺新计划/客户端/分支或上述断言失败。
 
-- [ ] Step5 实现独立HTTP与Plan。Job配置如下，不能覆盖RAW/预警配置：
+- [x] Step5 实现独立HTTP与Plan。Job配置如下，不能覆盖RAW/预警配置：
 ```yaml
 # scheduler application.yml, under aistock:
 comparison-update:
@@ -428,9 +428,9 @@ comparison-update:
 ```
 Compose仅scheduler服务传上述八键，market-url固定内部http://stock-market-service:8080；.env.example两开关false、不提交真实.env。max-attempts只1..3，写入新周期Context；改变配置不能重写旧周期。
 
-- [ ] Step6 Worker runTypes：先按allowedTypes恢复原回执，再claim同集合；使用注入Clock，每次完成/到期判定取freshNow；比较读取本库Context交client.execute，收到终态才finish，否则recover。不要new网络调用包在TaskRepository事务中。手动runOnce仅旧类型、runComparisonOnce仅新类型都复用同逻辑；tick按配置选集合。现有三处测试构造器更新，保留旧业务断言，不删难通过测试。TaskConfiguration使用既有schedulerClock并新增client bean，禁止重复Clock。
+- [x] Step6 Worker runTypes：先按allowedTypes恢复原回执，再claim同集合；使用注入Clock，每次完成/到期判定取freshNow；比较读取本库Context交client.execute，收到终态才finish，否则recover。不要new网络调用包在TaskRepository事务中。手动runOnce仅旧类型、runComparisonOnce仅新类型都复用同逻辑；tick按配置选集合。现有三处测试构造器更新，保留旧业务断言，不删难通过测试。TaskConfiguration使用既有schedulerClock并新增client bean，禁止重复Clock。
 
-- [ ] Step7 GREEN定向与所有scheduler tests，检查旧比较B30秒、AI65秒、预测185秒未改；选择性提交`feat: 调度比较证据更新并恢复未知结果`。保留两新开关false，不在此步做真实采集。
+- [x] Step7 GREEN定向与所有scheduler tests，检查旧比较B30秒、AI65秒、预测185秒未改；选择性提交`feat: 调度比较证据更新并恢复未知结果`。保留两新开关false，不在此步做真实采集。
 
 ## Task 5: 完整回归、一次独立审查、受控推进与保全
 
@@ -497,4 +497,7 @@ $acceptedTaskIds是操作者从本轮三股任务详情记录获得的3个已验
 
 自审覆盖：spec第1—5节→Task1/3/4；第6节预算→Task3/4/5；第7—8节回执/协议→Task2/4；第9节新旧结果→Task5；第10—11节部署/回退/边界→五Task与Review Focus；第12节四交付中MS04拆为Task3持久化和Task4执行，两者各可独立测试，没有新增业务。
 
-当前未实施，未运行本计划产品测试/采集，开关未更改。计划编写后的审核按writing-plans Execution Handoff进行；用户已选Native，审核通过后使用executing-plans执行，不再询问是否分派子任务。
+2026-10-14：用户确认计划后已按Native实施Task1—4及Task5回归/工具；后端656、前端148、Python18通过。唯一独立审查因账户额度失败，用户选择保存并等待恢复；Task5部署、真实首验与启用尚未完成，新开关未改，新增真实数据/MaaS/邮件调用0。具体交接见docs/sdd007d-execution-ledger.md。
+
+
+Task5步骤状态：Step1/2完成；Step3独立审查未完成；Step4镜像/基线保留完成、部署未执行；Step5隔离旧程序探针通过、完整镜像启动未演练；Step6真实首验未开始；Step7工具实现及旧样本离线审计通过、新更新证据导出未执行；Step8/9未执行；Step10本次阶段证据已保存，不代表整片完工。

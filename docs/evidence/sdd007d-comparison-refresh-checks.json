@@ -1,0 +1,64 @@
+{
+  "date": "2026-10-14",
+  "status": "IMPLEMENTED_NOT_DEPLOYED_REVIEW_PENDING",
+  "codeRange": "4442217..ea00fac",
+  "backend": {
+    "tests": 656,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "buildPassed": true,
+    "log": "runtime/sdd007d-backend-final.log"
+  },
+  "frontend": {
+    "tests": 148,
+    "buildPassed": true
+  },
+  "python": {
+    "tests": 18,
+    "warnings": 2,
+    "realSupplierCalls": false
+  },
+  "savedBaselineMetricAudit": {
+    "checks": 36,
+    "passed": true,
+    "newUpdateAcceptance": false,
+    "path": "runtime/sdd007d/audit-saved-baseline"
+  },
+  "legacyProbe": {
+    "actualOldRepository": true,
+    "actualOldWorker": true,
+    "matchingOldPredictionInterface": true,
+    "passed": true,
+    "rolledBack": true,
+    "fullOldImageFlywayBoot": false
+  },
+  "databaseMigrations": {
+    "isolated": {
+      "market": 12,
+      "scheduler": 7
+    },
+    "production": {
+      "market": 11,
+      "scheduler": 6
+    }
+  },
+  "runtimeDeployed": false,
+  "independentReview": {
+    "completed": false,
+    "reason": "account_usage_limit",
+    "userDecision": "save_and_resume_independent_review_after_recovery"
+  },
+  "realSdkQueries": 0,
+  "maasCalls": 0,
+  "mailSent": 0,
+  "pending": [
+    "independent_review",
+    "controlled_deployment",
+    "preservation_after_deploy",
+    "three_stock_real_acceptance",
+    "new_comparison_page_acceptance",
+    "enable_normal_cycles",
+    "long_run_observation"
+  ]
+}
