@@ -1,9 +1,11 @@
 #requires -Version 7.0
-param([string]$FixtureDirectory='runtime/sdd007a/live/acceptance-20261012')
+param([string]$FixtureDirectory='runtime/sdd007a/live/acceptance-20261012',[string]$OutputDirectory='runtime/sdd007b/audit')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $fixture=(Resolve-Path (Join-Path $root $FixtureDirectory)).Path
-$output=Join-Path $root 'runtime/sdd007b/audit'
+$output=[IO.Path]::GetFullPath((Join-Path $root $OutputDirectory))
+$runtime=[IO.Path]::GetFullPath((Join-Path $root 'runtime'))+[IO.Path]::DirectorySeparatorChar
+if(-not $output.StartsWith($runtime,[StringComparison]::OrdinalIgnoreCase)){throw 'Audit output must remain inside project runtime'}
 New-Item -ItemType Directory -Force $output | Out-Null
 $jar=Join-Path $root 'backend/stock-prediction-service/target/stock-prediction-service-0.1.0-SNAPSHOT.jar'
 if(-not (Test-Path -LiteralPath $jar)){throw 'Build backend before auditing'}

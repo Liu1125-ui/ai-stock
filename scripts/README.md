@@ -42,3 +42,5 @@ SDD007A：prepare-comparison-evidence.ps1 -From yyyy-MM-dd -To yyyy-MM-dd；最�
 check-comparison-snapshot.ps1使用已有SDD007A证据运行正式Java计算器，再由verify-comparison-metrics.py以Decimal独立复算三股三个周期的全部指标/曲线。依赖已构建后端JAR、JDK和Python，不调用供应商、不写业务数据库；结果保存到忽略的runtime/sdd007b/audit。
 
 check-comparison-update.ps1：仅对市场/调度模块执行指定测试，读取本机忽略的隔离库配置，不打印密码；禁止配置到现用数据库。
+
+比较持续更新审计：export-comparison-update-evidence.ps1仅接受本轮三股成功COMPARISON_UPDATE任务UUID，只读导出固定证据到runtime/sdd007d/live；check-comparison-snapshot.ps1可指定runtime内OutputDirectory，原B目录默认保留。真实首验未完成前不得把旧样本审计当作新数据验收。
