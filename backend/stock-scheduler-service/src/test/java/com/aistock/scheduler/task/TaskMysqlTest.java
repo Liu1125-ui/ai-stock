@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
         var ds=new DriverManagerDataSource(url,"root",secret);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
         jdbc=new JdbcTemplate(ds);assertEquals("stock_scheduler_test",jdbc.queryForObject("select database()",String.class));
-        jdbc.update("delete from task_attempt");jdbc.update("delete from scheduled_task");jdbc.update("delete from market_update_plan");jdbc.update("delete from verification_scan");jdbc.update("delete from verification_revision_scan");return new TaskRepository(jdbc);
+        jdbc.update("delete from comparison_update_context");jdbc.update("delete from task_attempt");jdbc.update("delete from scheduled_task");jdbc.update("delete from market_update_plan");jdbc.update("delete from verification_scan");jdbc.update("delete from verification_revision_scan");return new TaskRepository(jdbc);
     }
     @Test void keyReplayAndConflict() {
         var r=repo();var first=r.create("SH600030",date,"key-1",now);

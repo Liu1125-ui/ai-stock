@@ -16,3 +16,5 @@ D3B3新增RevisionVerificationPlan：按持久RAW发布事件逐证券分页重�
 
 ## 跨日修复决定
 active事件每个持久轮次固定cutoff；跨北京时间20点或跨日后仅前进cutoff，清空after并增加revision，重新扫描当前到期范围。提交时再次检查cutoff，旧页不得完成事件。事件HTTP返回后重新读取clock。任务key改为raw-加SHA256(predictionId,eventId,rawVersionId,ruleVersion,实际dueThrough)，同轮重复去重，新截止不冲突，长度68。保留MS03的due不回退保护；未完成事件不会只核对过时前缀而永久完成。
+
+COMPARISON_UPDATE上下文在MS04本库固定周期、RAW引用、窗口和尝试上限，日键由服务生成。claim与pendingReceipts按启用类型筛选；比较退避900/1800秒，人工retry按累计尝试守住原预算。
