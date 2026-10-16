@@ -91,7 +91,8 @@ import org.springframework.transaction.support.TransactionTemplate;
                 jdbc.update("UPDATE task_attempt SET state='UNKNOWN',error_code='RESULT_UNKNOWN' WHERE attempt_id=? AND state='RUNNING'",t.currentAttempt());
                 jdbc.update("UPDATE scheduled_task SET state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? WHERE task_id=?",ts(now),t.taskId());
             }
-            var queued=jdbc.query("SELECT * FROM scheduled_task WHERE task_type IN ("+marks+") AND state IN ('QUEUED','RETRY_WAIT') AND next_at<=? ORDER BY next_at,created_at,task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,expiryArgs.toArray());
+            var claimArgs=new ArrayList<Object>(expiryArgs);claimArgs.add(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
+            var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
             if(queued.isEmpty())return null;
             var t=queued.get(0);
             if("COMPARISON_UPDATE".equals(t.taskType())&&attemptTotal(t.taskId())>=comparisonContext(t.taskId()).attemptLimit()){

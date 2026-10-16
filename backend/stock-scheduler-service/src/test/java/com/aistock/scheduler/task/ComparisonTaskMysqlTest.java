@@ -86,4 +86,17 @@ class ComparisonTaskMysqlTest {
   var t=r.createComparison(snapshot(NOW),DAY,3,NOW);
   assertThrows(org.springframework.dao.DataAccessException.class,()->f.jdbc.update("update scheduled_task set prediction_id=? where task_id=?",UUID.randomUUID().toString(),t.taskId()));
  }
+
+ @Test void moreThanHundredExpiredCyclesCannotLeakIntoClaim(){
+  var f=new TaskMysqlTest();var r=f.repo();
+  for(int i=1;i<=101;i++){
+   var cycle=DAY.minusDays(i);var asOf=cycle.atTime(20,5).atZone(ZoneId.of("Asia/Shanghai")).toInstant();
+   var s=new ComparisonTaskRecords.Snapshot("SH600030",UUID.randomUUID(),"a".repeat(64),cycle.minusYears(1),cycle,
+    "baostock-comparison-backward-close-v1",asOf);
+   r.createComparison(s,cycle,3,asOf);
+  }
+  var current=r.createComparison(snapshot(NOW),DAY,3,NOW);
+  var claim=r.claim(NOW,TYPES);assertNotNull(claim);assertEquals(current.taskId(),claim.taskId());
+  assertEquals(0,f.jdbc.queryForObject("select count(*) from task_attempt a join comparison_update_context c on c.task_id=a.task_id where c.cycle_date<?",Integer.class,DAY));
+ }
 }
