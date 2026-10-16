@@ -21,14 +21,16 @@ public final class ComparisonRefreshRepository {
    throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
  }
  public Result replay(Request r){
-  validate(r);var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=?",r.operationId().toString());
-  if(rows.isEmpty())return null;verify(rows.get(0),r);return result(rows.get(0));
+  validate(r);return tx.execute(s->{
+   var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=? for share",r.operationId().toString());
+   if(rows.isEmpty())return null;verify(rows.get(0),r);return result(rows.get(0));
+  });
  }
  public Claim begin(Request r){
   validate(r);
+  // Finish the read transaction before admission; absent-row share locks must not be upgraded.
+  var old=replay(r);if(old!=null)return new Claim(false,old);
   return tx.execute(s->{
-   // A terminal replay is allowed after the original lease expires.
-   var old=replay(r);if(old!=null)return new Claim(false,old);
    if(!clock.instant().isBefore(r.leaseUntil())||r.leaseUntil().isAfter(clock.instant().plusSeconds(120)))throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
    int inserted=jdbc.update("insert ignore into comparison_refresh_receipt(operation_id,request_hash,instrument_id,raw_version_id,raw_content_hash,range_start,target_date,definition,lease_until,state,created_at) values(?,?,?,?,?,?,?,?,?,'RUNNING',?)",
     r.operationId().toString(),hash(r),r.instrumentId(),r.rawVersionId().toString(),r.rawContentHash(),r.start(),r.end(),r.definition(),Timestamp.from(r.leaseUntil()),Timestamp.from(clock.instant()));
@@ -66,9 +68,13 @@ public final class ComparisonRefreshRepository {
  }
  public Result lookup(UUID op){
   if(op==null)throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
-  var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=?",op.toString());
-  if(rows.isEmpty())throw error("COMPARISON_REFRESH_NOT_FOUND",HttpStatus.NOT_FOUND);
-  return result(rows.get(0));
+  // A current locking read waits for an in-flight publisher before inferring expiry.
+  // Lock/transaction timeout propagates as unknown, never as a terminal receipt.
+  return tx.execute(s->{
+   var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=? for share",op.toString());
+   if(rows.isEmpty())throw error("COMPARISON_REFRESH_NOT_FOUND",HttpStatus.NOT_FOUND);
+   return result(rows.get(0));
+  });
  }
  private Map<String,Object> lock(Request r){
   var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=? for update",r.operationId().toString());

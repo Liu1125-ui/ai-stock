@@ -88,4 +88,36 @@ class ComparisonRefreshMysqlTest {
   assertThrows(org.springframework.dao.DataAccessException.class,()->f.jdbc().update("update comparison_refresh_receipt set state='AVAILABLE'"));
   assertEquals("COMPARISON_REFRESH_NOT_FOUND",assertThrows(BusinessException.class,()->records.lookup(UUID.randomUUID())).code());
  }
+
+ @Test void receiptReadWaitsForPublishingCommitInsteadOfReportingFalseExpiry()throws Exception{
+  var f=new MarketDatabaseFixture();var clock=new MutableClock(NOW.instant());
+  var id=raw(f,"commit-raw",START,END,"10",false,0,clock);var r=request(f,id,START,END,clock);var records=repo(f,clock);
+  records.begin(r);
+  var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(3);
+  var outer=new org.springframework.transaction.support.TransactionTemplate(
+   new org.springframework.jdbc.datasource.DataSourceTransactionManager(f.jdbc().getDataSource()));
+  try{
+   var writer=pool.submit(()->outer.execute(status->{
+    var done=records.complete(r,candidate(r,"10","20",clock),null);
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+     new org.springframework.transaction.support.TransactionSynchronization(){
+      @Override public void beforeCommit(boolean readOnly){
+       entered.countDown();
+       try{if(!release.await(4,TimeUnit.SECONDS))throw new IllegalStateException("Commit barrier timed out");}
+       catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
+      }
+     });
+    return done;
+   }));
+   assertTrue(entered.await(3,TimeUnit.SECONDS),"writer reached the real pre-commit barrier");
+   clock.advance(Duration.ofSeconds(91));
+   var lookup=pool.submit(()->records.lookup(r.operationId()));var replay=pool.submit(()->records.replay(r));
+   assertThrows(TimeoutException.class,()->lookup.get(150,TimeUnit.MILLISECONDS),"GET must not expose a false terminal failure");
+   assertThrows(TimeoutException.class,()->replay.get(150,TimeUnit.MILLISECONDS),"replay must wait for the publishing transaction");
+   release.countDown();
+   var saved=writer.get(5,TimeUnit.SECONDS);assertEquals("AVAILABLE",saved.state());
+   assertEquals(saved,lookup.get(5,TimeUnit.SECONDS));assertEquals(saved,replay.get(5,TimeUnit.SECONDS));
+   assertEquals(1,f.jdbc().queryForObject("select count(*) from comparison_evidence_version",Integer.class));
+  }finally{release.countDown();pool.shutdownNow();}
+ }
 }
