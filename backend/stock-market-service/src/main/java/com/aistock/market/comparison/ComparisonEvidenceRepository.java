@@ -64,7 +64,7 @@ final class ComparisonEvidenceRepository {
             for(String id:ids){
                 var active=jdbc.queryForList("SELECT instrument_id FROM instrument WHERE instrument_id=? AND listing_status='ACTIVE' AND demo_only=false",String.class,id);
                 if(active.isEmpty()){candidates.put(id,List.of());continue;}
-                var latest=jdbc.queryForList("SELECT evidence_id FROM comparison_evidence_version WHERE instrument_id=? ORDER BY JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.to')) DESC,created_at DESC,evidence_id DESC LIMIT 1",String.class,id);
+                var latest=jdbc.queryForList("SELECT v.evidence_id FROM comparison_evidence_version v "+activationJoin()+" WHERE v.instrument_id=? ORDER BY JSON_UNQUOTE(JSON_EXTRACT(v.evidence_json,'$.to')) DESC,"+activationOrder()+" LIMIT 1",String.class,id);
                 candidates.put(id,latest.isEmpty()?List.of():List.of(version(UUID.fromString(latest.get(0)))));
                 var dates=jdbc.queryForList("SELECT v.coverage_end FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE'",java.sql.Date.class,id);
                 if(!dates.isEmpty())heads.put(id,dates.get(0).toLocalDate());
@@ -73,12 +73,21 @@ final class ComparisonEvidenceRepository {
             var first=ComparisonEvidenceOptions.select(ids,period,candidates,heads,today);
             if(first.to()==null)return first;
             for(String id:ids){if(candidates.get(id).isEmpty())continue;
-                var eligible=jdbc.queryForList("SELECT evidence_id FROM comparison_evidence_version WHERE instrument_id=? AND JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.from'))<=? AND JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.to'))>=? ORDER BY created_at DESC,evidence_id DESC LIMIT 1",String.class,id,first.from().toString(),first.to().toString());
-                if(!eligible.isEmpty()){var chosen=version(UUID.fromString(eligible.get(0)));var latest=candidates.get(id).get(0);candidates.put(id,chosen.evidenceId().equals(latest.evidenceId())?List.of(chosen):List.of(chosen,latest));}
+                var chosen=latestCovering(id,first.from(),first.to());
+                if(chosen!=null){var latest=candidates.get(id).get(0);candidates.put(id,chosen.evidenceId().equals(latest.evidenceId())?List.of(chosen):List.of(chosen,latest));}
             }
             return ComparisonEvidenceOptions.select(ids,period,candidates,heads,today);
         });
     }
+    // Shared by public comparison selection and update readiness.
+    Evidence latestCovering(String id,java.time.LocalDate from,java.time.LocalDate to) {
+        var ids=jdbc.queryForList("SELECT v.evidence_id FROM comparison_evidence_version v "+activationJoin()+
+            " WHERE v.instrument_id=? AND JSON_UNQUOTE(JSON_EXTRACT(v.evidence_json,'$.from'))<=? AND JSON_UNQUOTE(JSON_EXTRACT(v.evidence_json,'$.to'))>=? ORDER BY "+activationOrder()+" LIMIT 1",
+            String.class,id,from.toString(),to.toString());
+        return ids.isEmpty()?null:version(UUID.fromString(ids.get(0)));
+    }
+    private static String activationJoin(){return "LEFT JOIN (SELECT evidence_id,MAX(publication_sequence) seq FROM comparison_evidence_operation WHERE evidence_id IS NOT NULL GROUP BY evidence_id) a ON a.evidence_id=v.evidence_id";}
+    private static String activationOrder(){return "COALESCE(a.seq,0) DESC,v.created_at DESC,v.evidence_id DESC";}
     Evidence version(UUID id) {
         if(id==null)throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
         var rows=jdbc.queryForList("SELECT evidence_json FROM comparison_evidence_version WHERE evidence_id=?",String.class,id.toString());

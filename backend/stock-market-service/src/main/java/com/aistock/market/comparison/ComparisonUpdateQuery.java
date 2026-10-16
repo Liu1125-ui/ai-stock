@@ -46,19 +46,20 @@ public class ComparisonUpdateQuery {
   if(bars.stream().noneMatch(b->b.date().equals(target)))return state(id,"RAW_LAGGING",raw,hash,from,target,null);
   try{ComparisonUpdatePolicy.calendar(rawDays,from,target);}
   catch(BusinessException e){return state(id,"INSUFFICIENT_HISTORY",raw,hash,from,target,null);}
-  var versions=jdbc.queryForList("SELECT evidence_id FROM comparison_evidence_version WHERE instrument_id=? ORDER BY JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.to')) DESC,created_at DESC,evidence_id DESC",String.class,id);
   ComparisonEvidenceRecords.Evidence latest=null;
-  for(var version:versions){
-   var e=evidence.version(UUID.fromString(version));if(latest==null)latest=e;
-   if(!"baostock".equals(e.provider())||!"BACKWARD".equals(e.basis())||!target.equals(e.to())||e.from().isAfter(from)
-     ||e.days().stream().noneMatch(d->target.equals(d.date())&&!"MISSING".equals(d.priceState())))continue;
+  for(var period:List.of("1Y","6M","3M")){
+   var windowStart=ComparisonEvidenceOptions.start(target,period);
+   var e=evidence.latestCovering(id,windowStart,target);if(latest==null)latest=e;
+   if(e==null||!"baostock".equals(e.provider())||!"BACKWARD".equals(e.basis())||!target.equals(e.to())
+     ||e.days().stream().noneMatch(d->target.equals(d.date())&&!"MISSING".equals(d.priceState())))
+    return state(id,"READY",raw,hash,from,target,latest);
    var bound=jdbc.queryForList("SELECT content_hash,status,provider,price_basis FROM market_data_version WHERE version_id=?",e.rawVersionId().toString());
    if(bound.isEmpty()||!e.rawContentHash().equals(bound.get(0).get("content_hash"))||!"AVAILABLE".equals(bound.get(0).get("status"))
-     ||!"baostock".equals(bound.get(0).get("provider"))||!"RAW".equals(bound.get(0).get("price_basis")))continue;
-   if(ComparisonUpdatePolicy.sameWindow(bars,rawDays,market.bars(e.rawVersionId().toString()),market.calendar(e.rawVersionId().toString()),from,target))
-    return state(id,"CURRENT",raw,hash,from,target,e);
+     ||!"baostock".equals(bound.get(0).get("provider"))||!"RAW".equals(bound.get(0).get("price_basis"))
+     ||!ComparisonUpdatePolicy.sameWindow(bars,rawDays,market.bars(e.rawVersionId().toString()),market.calendar(e.rawVersionId().toString()),windowStart,target))
+    return state(id,"READY",raw,hash,from,target,latest);
   }
-  return state(id,"READY",raw,hash,from,target,latest);
+  return state(id,"CURRENT",raw,hash,from,target,latest);
  }
  private Item state(String id,String state,UUID raw,String hash,LocalDate from,LocalDate target,ComparisonEvidenceRecords.Evidence e){
   return new Item(id,state,Set.of("READY","CURRENT").contains(state)?null:state,raw,hash,from,target,e==null?null:e.evidenceId(),e==null?null:e.to());

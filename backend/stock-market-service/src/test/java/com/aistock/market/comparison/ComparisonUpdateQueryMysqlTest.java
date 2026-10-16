@@ -97,4 +97,50 @@ class ComparisonUpdateQueryMysqlTest {
   assertThrows(BusinessException.class,()->q.fixedWindow(request(f,id,START.plusDays(1),END,NOW)));
   assertThrows(BusinessException.class,()->q.fixedWindow(request(f,id,START.plusDays(1),END.plusDays(1),NOW)));
  }
+
+ @Test void matchingYearCannotHideAnActiveIncompatibleShortWindow(){
+  var f=new MarketDatabaseFixture();var clock=new MutableClock(NOW.instant());var market=new MarketVersionRepository(f.jdbc());
+  var service=new ComparisonEvidenceService(market,clock);
+  var a=raw(f,"year-A",START,END,"10",false,0,clock);
+  service.publish(candidate(request(f,a,START,END,clock),"10","20",clock));
+  var b=raw(f,"short-B",START,END,"11",false,1,clock);
+  // Same timestamp deliberately checks the deterministic publication tie breaker.
+  service.publish(candidate(request(f,b,END.minusMonths(6),END,clock),"11","21",clock));
+  assertEquals(a,raw(f,"year-A-reverted",START,END,"10",false,2,clock));
+  var query=new ComparisonUpdateQuery(market,validCalendar(END.minusDays(10),END,clock),clock);
+  assertEquals("READY",query.options(List.of("SH600030")).items().get(0).state());
+  service.publish(candidate(request(f,a,START,END,clock),"10","20",clock));
+  assertEquals("CURRENT",query.options(List.of("SH600030")).items().get(0).state());
+ }
+
+ @Test void rawReversionAndReusedEvidenceAgreeWithNewComparisonSelection(){
+  var f=new MarketDatabaseFixture();var clock=new MutableClock(NOW.instant());var market=new MarketVersionRepository(f.jdbc());
+  var service=new ComparisonEvidenceService(market,clock);
+  var a=raw(f,"raw-A",START,END,"10",false,0,clock);
+  var ea=service.publish(candidate(request(f,a,START,END,clock),"10","20",clock)).evidenceId();
+  clock.advance(Duration.ofMillis(10));
+  var b=raw(f,"raw-B",START,END,"11",false,1,clock);
+  var eb=service.publish(candidate(request(f,b,START,END,clock),"11","21",clock)).evidenceId();
+  clock.advance(Duration.ofMillis(10));
+  assertEquals(a,raw(f,"raw-A-reverted",START,END,"10",false,2,clock));
+  var other="SH600276";
+  var otherRaw=new com.aistock.market.ingestion.PublicationService(market,new com.aistock.market.ingestion.CandidateValidator()).publish(
+   new com.aistock.market.ingestion.MarketCandidate("other",other,other,other,true,"ACTIVE","baostock","RAW",clock.instant(),null,
+    "a".repeat(64),bars(START,END,"10",false),calendar(START,END),0L));
+  var oid=UUID.fromString(otherRaw.versionId());
+  var or=new ComparisonUpdateRecords.Request(UUID.randomUUID(),other,oid,rawHash(f,oid),START,END,
+   ComparisonEvidenceValidator.DEFINITION,clock.instant().plusSeconds(90));
+  service.publish(candidate(or,"10","20",clock));
+  var query=new ComparisonUpdateQuery(market,validCalendar(END.minusDays(10),END,clock),clock);
+  assertEquals("READY",query.options(List.of("SH600030")).items().get(0).state(),"older matching evidence is not the active selection");
+  var reused=service.publish(candidate(request(f,a,START,END,clock),"10","20",clock)).evidenceId();
+  assertEquals(ea,reused);
+  var ready=query.options(List.of("SH600030")).items().get(0);assertEquals("CURRENT",ready.state());assertEquals(ea,ready.evidenceId());
+  for(var period:List.of("3M","6M","1Y")){
+   var selected=service.options(List.of("SH600030",other),period);assertTrue(selected.available());
+   assertEquals(ea,selected.stocks().get(0).evidenceId(),"new comparison must use republished A for "+period);
+  }
+  assertEquals("21",service.version(eb).days().get(0).backwardClose(),"historical B remains immutable");
+  assertEquals(2,f.jdbc().queryForObject("select count(*) from comparison_evidence_version where instrument_id='SH600030'",Integer.class));
+ }
 }
