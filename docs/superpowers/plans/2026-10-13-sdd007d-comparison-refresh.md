@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-13-sdd007d-comparison-refresh-design.md`。用户2026-10-13明确确认书面设计并要求编写实施计划。
 
-**Execution:** 保留已选择的Native方式：当前会话逐任务实施，整片一次独立审查；不逐任务分派、不再询问执行方式。当前只是计划，用户审阅本文件后才编码。
+**Execution:** 保留已选择的Native方式：当前会话逐任务实施，整片一次独立审查；不逐任务分派、不再询问执行方式。用户已确认本计划并实施，当前交付状态见文末2026-10-17记录。
 
 ## Global Constraints
 
@@ -440,9 +440,9 @@ Compose仅scheduler服务传上述八键，market-url固定内部http://stock-ma
 - Modify scripts/check-comparison-snapshot.ps1（增加可选OutputDirectory，默认旧路径不变，D显式写runtime/sdd007d/audit，禁止覆盖B证据）、scripts/README.md；Create scripts/export-comparison-update-evidence.ps1（仅内部GET导出）。
 - Add targeted tests to `backend/stock-market-service/src/test/java/com/aistock/market/comparison/ComparisonEvidenceOptionsMysqlTest.java`和`backend/stock-prediction-service/src/test/java/com/aistock/prediction/comparison/ComparisonServiceTest.java`，只补跨新旧证据选择/旧固定结果行为，不改计算公式。
 
-- [ ] Step1 写RED/GREEN混合窗口测试：两股新to=2026-10-13/from=2025-10-13、一股旧to=2026-10-09/from=2025-10-09，1Y共同起点2025-10-09；新两股要选它们保留的旧版本，不能选不完整新窗口。全部推进后to=10-13；日历冲突不可比较。查询旧结果与AI说明只GET、不自动创建/生成；sourceHash不变。
+- [x] Step1 写RED/GREEN混合窗口测试：两股新to=2026-10-13/from=2025-10-13、一股旧to=2026-10-09/from=2025-10-09，1Y共同起点2025-10-09；新两股要选它们保留的旧版本，不能选不完整新窗口。全部推进后to=10-13；日历冲突不可比较。查询旧结果与AI说明只GET、不自动创建/生成；sourceHash不变。
 
-- [ ] Step2 运行一次最终全量：
+- [x] Step2 运行一次最终全量：
 ```powershell
 ./scripts/check-auth-task1.ps1 *> runtime/sdd007d-backend-final.log
 pnpm --dir frontend test *> runtime/sdd007d-frontend-final.log
@@ -451,18 +451,18 @@ docker exec aistock-sdd001-algorithm-1 python -m pytest tests/test_comparison_pr
 ```
 Expected: 全量后端0失败/错误/跳过，前端全绿/严格构建，Python相关既有契约全绿；记录实际数量，不把上轮606/148当本轮实跑结果。Maven串行；本地HTTP/SDK测试不访问供应商。
 
-- [ ] Step3 整片一次独立审查（executing-plans规定的最终review），五Review Focus全部列入审查包。重评分级后Important一次修复RED→GREEN及全套回归；无第二次独立复审假称，Minor记待办。最终证据包含计划执行ruling与未演练项。
+- [x] Step3 整片一次独立审查（executing-plans规定的最终review），五Review Focus全部列入审查包。重评分级后Important一次修复RED→GREEN及全套回归；无第二次独立复审假称，Minor记待办。最终证据包含计划执行ruling与未演练项。
 
-- [ ] Step4 保留MS02/MS04旧镜像摘要/标签与runtime回退override；用各库自有账户快照关键计数/hash，不读取session/password/token内容。记录市场/调度迁移末号，原比较ID01a31765-75cf-4bf5-95be-df7037e57b81、成功解释IDa4b1997e-8aeb-4ac4-a74c-92b33a599144的hash；已有RAW工作器可以自然推进，不能将其活动算成本片新增采集。
+- [x] Step4 保留MS02/MS04旧镜像摘要/标签与runtime回退override；用各库自有账户快照关键计数/hash，不读取session/password/token内容。记录市场/调度迁移末号，原比较ID01a31765-75cf-4bf5-95be-df7037e57b81、成功解释IDa4b1997e-8aeb-4ac4-a74c-92b33a599144的hash；已有RAW工作器可以自然推进，不能将其活动算成本片新增采集。
 ```powershell
 docker compose --env-file .env -f deploy/compose.yaml build stock-market-service stock-scheduler-service
 docker compose --env-file .env -f deploy/compose.yaml up -d --no-build --no-deps stock-market-service stock-scheduler-service
 ```
 新比较开关保持false，先MS02新接收端和迁移健康，再MS04。检查V12/V7实际成功、六Java/算法UP/Nacos、内路由匿名401/网关404，旧行为和数据保全。若末迁移号变动，只顺延新文件并记ruling，不能覆盖已有迁移。
 
-- [ ] Step5 隔离回退验证：保留当前新版MS02处理在途，关闭比较新计划，冻结比较新claim，QUEUED/RETRY_WAIT通过已有cancel保留历史；RUNNING/RECONCILING查原回执至终态或过期。确认新类型无可领取/待恢复行后才切旧MS04/MS02镜像。隔离库同时加载基线d44300c的真实旧TaskRepository与TaskWorker（git show后复制到本片runtime并统一重命名Legacy类），验证新类型被unsupported以及清理后旧任务可继续；不能只换旧Worker却沿用新Repository的类型过滤，那样会掩盖旧版本问题。整个探针用隔离库事务回滚或独立测试fixture，HTTP依赖mock、零供应商调用，别仅写一句“可以回退”。新增表/数据保留，不降库；旧镜像/Flyway完整启动若未做明确未演练，不以隔离探针替代。
+- [x] Step5 隔离回退验证：保留当前新版MS02处理在途，关闭比较新计划，冻结比较新claim，QUEUED/RETRY_WAIT通过已有cancel保留历史；RUNNING/RECONCILING查原回执至终态或过期。确认新类型无可领取/待恢复行后才切旧MS04/MS02镜像。隔离库同时加载基线d44300c的真实旧TaskRepository与TaskWorker（git show后复制到本片runtime并统一重命名Legacy类），验证新类型被unsupported以及清理后旧任务可继续；不能只换旧Worker却沿用新Repository的类型过滤，那样会掩盖旧版本问题。整个探针用隔离库事务回滚或独立测试fixture，HTTP依赖mock、零供应商调用，别仅写一句“可以回退”。新增表/数据保留，不降库；旧镜像/Flyway完整启动若未做明确未演练，不以隔离探针替代。
 
-- [ ] Step6 真实首验逐股控制。使用仅含非敏感字段的runtime/sdd007d-acceptance.override.yaml叠加：
+- [x] Step6 真实首验逐股控制。使用仅含非敏感字段的runtime/sdd007d-acceptance.override.yaml叠加：
 ```yaml
 services:
   stock-scheduler-service:
@@ -476,7 +476,7 @@ services:
 
 既有MS04工作器不受关闭比较影响，生产tick按类型过滤已经测试；源调用统计依据应用执行操作及SDK query调用点，不假冒供应商计费token或底层包记录。若执行时间未到上海20点或就绪RAW/日历不足，先保留未验收，不人为推进时钟或改数据制造成功。
 
-- [ ] Step7 先增加只读导出工具。export-comparison-update-evidence.ps1参数为TaskIds（恰好3个唯一UUID）、RunName（^[A-Za-z0-9_-]{1,48}$，默认acceptance）。输出固定在runtime/sdd007d/live/<RunName>，从忽略的.env本机读取SERVICE_TOKEN，只供HTTP头使用，finally清引用；不打印授权值。对每个任务仅GET`http://127.0.0.1:18084/internal/v1/tasks/{id}`，要求data.task.taskType=COMPARISON_UPDATE/state=SUCCEEDED且versionId为UUID；再GET`http://127.0.0.1:18082/internal/v1/market/comparison-evidence/{versionId}`，要求证据ID、instrumentId与任务一致、to==task.targetDate、provider=baostock/basis=BACKWARD及hash形状正确。既有Evidence记录不包含definition字段，不能对不存在的字段做断言。恰好三只配置股且无重复，保存裸data为evidence-<instrumentId>.json（不是统一响应wrapper），以及非敏感任务摘要。工具不能POST、采集或选择未成功任务；错误立即停止。TaskIds取本轮实际三股任务详情，不能硬填历史任务ID。
+- [x] Step7 先增加只读导出工具。export-comparison-update-evidence.ps1参数为TaskIds（恰好3个唯一UUID）、RunName（^[A-Za-z0-9_-]{1,48}$，默认acceptance）。输出固定在runtime/sdd007d/live/<RunName>，从忽略的.env本机读取SERVICE_TOKEN，只供HTTP头使用，finally清引用；不打印授权值。对每个任务仅GET`http://127.0.0.1:18084/internal/v1/tasks/{id}`，要求data.task.taskType=COMPARISON_UPDATE/state=SUCCEEDED且versionId为UUID；再GET`http://127.0.0.1:18082/internal/v1/market/comparison-evidence/{versionId}`，要求证据ID、instrumentId与任务一致、to==task.targetDate、provider=baostock/basis=BACKWARD及hash形状正确。既有Evidence记录不包含definition字段，不能对不存在的字段做断言。恰好三只配置股且无重复，保存裸data为evidence-<instrumentId>.json（不是统一响应wrapper），以及非敏感任务摘要。工具不能POST、采集或选择未成功任务；错误立即停止。TaskIds取本轮实际三股任务详情，不能硬填历史任务ID。
 
 调整已有check-comparison-snapshot.ps1的param增加`[string]$OutputDirectory='runtime/sdd007b/audit'`，令$output由该参数解析（限制在项目runtime内），原默认保持；D的独立路径防止覆盖B原始毕业设计证据。该脚本已核对会编译实际ComparisonCalculator并输出calculation-3M/6M/1Y.json；独立Python需要fixture与output两个目录参数。实际执行为：
 ```powershell
@@ -487,11 +487,11 @@ python scripts/verify-comparison-metrics.py runtime/sdd007d/live/acceptance runt
 ```
 $acceptedTaskIds是操作者从本轮三股任务详情记录获得的3个已验证UUID，不是虚构占位ID，不含凭据。Expected：真实完整样本36指标/曲线/sourceHash复核通过。脚本当前要求真实样本完整VERIFIED；若真实出现MISSING/SUSPENDED，不改数据来凑36通过，记录各状态及对应指标UNAVAILABLE，完整数值样本验收标未完成，按测试和实际数据分别报告。
 
-- [ ] Step8 只读审计三股新证据范围/hash、目标日、逐日RAW close/volume/status配对、calendar及缺失状态。通过正常本人登录新建一份对比，确认新日期及指标/刷新；原旧比较与解释hash仍相同。无浏览器工具时如实用用户确认，不伪造Cookie/会话，不调用AI做验收。
+- [x] Step8 只读审计三股新证据范围/hash、目标日、逐日RAW close/volume/status配对、calendar及缺失状态。通过正常本人登录新建一份对比，确认新日期及指标/刷新；原旧比较与解释hash仍相同。无浏览器工具时如实用用户确认，不伪造Cookie/会话，不调用AI做验收。
 
-- [ ] Step9 全部通过后将实际新计划/工作器开为true、INSTRUMENTS现三股、MAX_ATTEMPTS=3；已首验周期attemptLimit=1仍不改写，下一新周期使用3。文档明确一次推进不等于长期连续运行，后续持续观察为待办。部署回退/真实供应商失败保留与用户页面状态分别记录。
+- [x] Step9 全部通过后将实际新计划/工作器开为true、INSTRUMENTS现三股、MAX_ATTEMPTS=3；已首验周期attemptLimit=1仍不改写，下一新周期使用3。文档明确一次推进不等于长期连续运行，后续持续观察为待办。部署回退/真实供应商失败保留与用户页面状态分别记录。
 
-- [ ] Step10 选择性提交验收文档，保留当前分支无remote不push。不把比较自动更新冒充全系统完工，不删CodeArts/MyBatis-Plus/视觉/自然邮件待办。
+- [x] Step10 选择性提交验收文档，保留当前分支无remote不push。不把比较自动更新冒充全系统完工，不删CodeArts/MyBatis-Plus/视觉/自然邮件待办。
 
 ## 计划自审与执行门禁
 
@@ -500,4 +500,6 @@ $acceptedTaskIds是操作者从本轮三股任务详情记录获得的3个已验
 2026-10-14：用户确认计划后已按Native实施Task1—4及Task5回归/工具；后端656、前端148、Python18通过。唯一独立审查因账户额度失败，用户选择保存并等待恢复；Task5部署、真实首验与启用尚未完成，新开关未改，新增真实数据/MaaS/邮件调用0。具体交接见docs/sdd007d-execution-ledger.md。
 
 
-Task5步骤状态：Step1/2完成；Step3独立审查未完成；Step4镜像/基线保留完成、部署未执行；Step5隔离旧程序探针通过、完整镜像启动未演练；Step6真实首验未开始；Step7工具实现及旧样本离线审计通过、新更新证据导出未执行；Step8/9未执行；Step10本次阶段证据已保存，不代表整片完工。
+2026-10-14历史状态：Step1/2完成；Step3独立审查未完成；Step4镜像/基线保留完成、部署未执行；Step5隔离旧程序探针通过、完整镜像启动未演练；Step6真实首验未开始；Step7工具实现及旧样本离线审计通过、新更新证据导出未执行；Step8/9未执行；Step10本次阶段证据已保存，不代表整片完工。
+
+2026-10-17最终状态：Task5各交付步骤完成，原审查3项Important一次修复轮次通过完整660/148/18验证；市场13/调度7部署、三股真实首验9次query方法路径、36项指标及页面刷新通过，正常周期已启用。Step5完成的是实际旧程序隔离探针与边界记录，完整旧镜像/Flyway启动仍未演练，不能宣称完整回退通过；长期运行独立保留待办。
