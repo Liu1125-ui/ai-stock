@@ -3,7 +3,7 @@
   "baseCommit": "d44f5c2",
   "implementationHead": "16e3c67",
   "stage": "SDD008A",
-  "status": "DEPLOYED_AUTOMATED_CHECKS_PASSED_USER_ENTRY_PENDING",
+  "status": "DEPLOYED_USER_SAVE_REFRESH_CONFIRMED",
   "frontend": {
     "tests": 170,
     "files": 41,
@@ -31,7 +31,12 @@
     "stockSelection": true,
     "basicKeyboard": true,
     "currentNarrowViewport": true,
-    "realWrite": "pending user",
+    "realWrite": {
+      "status": "user confirmed saved and persisted after refresh",
+      "evidence": "user reply 已保存，刷新后仍在",
+      "savedValuesReadByAgent": false,
+      "roleReconfirmed": false
+    },
     "ordinaryUserBrowser": "pending"
   },
   "realSupplierCalls": 0,
@@ -92,7 +97,7 @@
     "adminBrowserStockSelectionPassed": true,
     "keyboardTabToSavePassed": true,
     "narrowScreenFormInspected": true,
-    "realWriteAcceptance": "pending user input",
+    "realWriteAcceptance": "user confirmed save and refresh",
     "productionWritesByAgent": 0,
     "otherServicesRecreated": false
   },
