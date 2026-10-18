@@ -22,6 +22,8 @@ jobs:
       MARKET_TEST_DB_PASSWORD: isolated-ci-test-password
       MAIL_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_notification_test?serverTimezone=UTC
       MAIL_TEST_DB_PASSWORD: isolated-ci-test-password
+      PREDICTION_TEST_DB_URL: jdbc:mysql://127.0.0.1:13316/stock_prediction_test?serverTimezone=UTC
+      PREDICTION_TEST_DB_PASSWORD: isolated-ci-test-password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,7 +34,7 @@ jobs:
       - name: Create service test databases
         env:
           MYSQL_PWD: isolated-ci-test-password
-        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test; CREATE DATABASE stock_scheduler_test;'
+        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test; CREATE DATABASE stock_scheduler_test; CREATE DATABASE stock_prediction_test;'
       - name: Backend and isolated MySQL tests
         working-directory: backend
         run: mvn -B -Pauth-integration,cli-build clean verify
@@ -54,5 +56,6 @@ jobs:
       - name: Python algorithm tests
         working-directory: backend/algorithm
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt -r requirements-inference.txt
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0+cpu
           python -m pytest tests -q -p no:cacheprovider
