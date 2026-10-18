@@ -10,6 +10,7 @@ export const router = createRouter({
     { path:'/predictions',component:()=>import('../pages/prediction-history/HistoryPage.vue'),meta:{requiresAuth:true} },
     { path:'/messages',component:()=>import('../pages/messages/MessagesPage.vue'),meta:{requiresAuth:true} },
     { path:'/alerts',component:()=>import('../pages/alerts/AlertsPage.vue'),meta:{requiresAuth:true} },
+    { path:'/portfolio',component:()=>import('../pages/portfolio/PortfolioPage.vue'),meta:{requiresAuth:true} },
     { path:'/watchlist',component:()=>import('../pages/watchlist/WatchlistPage.vue'),meta:{requiresAuth:true} },
     { path:'/diagnostics',component:()=>import('../pages/EngineeringPage.vue'),meta:{requiresAuth:true} },
     { path:'/login',component:()=>import('../pages/auth/LoginPage.vue') },
