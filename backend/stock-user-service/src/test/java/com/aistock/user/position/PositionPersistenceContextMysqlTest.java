@@ -34,9 +34,17 @@ import static org.junit.jupiter.api.Assertions.*;
  }
 
  @Test void repeatedMigrationPreservesExistingWatchlist(){
-  var f=new AuthDatabaseFixture();var jdbc=f.jdbc();var owner=UUID.randomUUID().toString();
+  var f=new AuthDatabaseFixture();var jdbc=f.jdbc();
+  assertEquals("stock_user_test",jdbc.queryForObject("select database()",String.class));
+  // Strictly disposable schema only: build V2 with pre-existing data before applying the current migration.
+  org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).schemas("stock_user_test").cleanDisabled(false).load().clean();
+  org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").target("2").load().migrate();
+  var owner=UUID.randomUUID().toString();
   jdbc.update("INSERT INTO user_account(user_id,email,email_normalized,email_verified_at,password_hash,role_code,status,nickname,credential_version,created_at) VALUES (?,?,?,now(3),'fixture','USER','ENABLED','fixture',1,now(3))",owner,owner+"@example.com",owner+"@example.com");
   jdbc.update("insert into watchlist values(?,'SH600030',now(3))",owner);
+  org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load().migrate();
+  assertEquals(1,jdbc.queryForObject("select count(*) from watchlist where user_id=?",Integer.class,owner));
+  assertEquals("3",jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1",String.class));
   org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load().migrate();
   assertEquals(1,jdbc.queryForObject("select count(*) from watchlist where user_id=?",Integer.class,owner));
  }
