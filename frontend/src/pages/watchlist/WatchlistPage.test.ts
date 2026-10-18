@@ -6,6 +6,7 @@ import ElementPlus,{ElPagination} from 'element-plus'
 import WatchlistPage from './WatchlistPage.vue'
 import {summaries,type Summary} from '../../api/market'
 import {useWatchlistStore} from '../../stores/watchlist'
+vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(async()=>({items:[],headRevision:0}))}))
 vi.mock('../../api/market',()=>({summaries:vi.fn()}))
 vi.mock('../../stores/watchlist',()=>({useWatchlistStore:vi.fn()}))
 it('keeps the newer page quotes when an older quote request finishes later',async()=>{

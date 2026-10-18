@@ -3,10 +3,10 @@ import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {ApiError} from '../../api/auth'
 import {useAuthStore} from '../../stores/auth'
-import {publishedModels,createPrediction,prediction,type PublishedModel,type PredictionInput,type PredictionRecord} from '../../api/predictions'
+import {publishedModels,supportsFiveDayPrediction,createPrediction,prediction,type PublishedModel,type PredictionInput,type PredictionRecord} from '../../api/predictions'
 import PredictionResult from './PredictionResult.vue'
 const route=useRoute(),auth=useAuthStore(),models=ref<PublishedModel[]>([]),selected=ref(''),error=ref(''),busy=ref(false),loading=ref(false),record=ref<PredictionRecord|null>(null),pending=ref<PredictionInput|null>(null)
-const stock=computed(()=>String(route.params.id||'')),owner=computed(()=>auth.profile?.userId||''),supported=computed(()=>models.value.filter(m=>m.horizon===5&&m.instruments.includes(stock.value))),canSubmit=computed(()=>!busy.value&&!loading.value&&!!owner.value&&(!!pending.value||supported.value.some(m=>m.modelId===selected.value)))
+const stock=computed(()=>String(route.params.id||'')),owner=computed(()=>auth.profile?.userId||''),supported=computed(()=>models.value.filter(m=>supportsFiveDayPrediction(m,stock.value))),canSubmit=computed(()=>!busy.value&&!loading.value&&!!owner.value&&(!!pending.value||supported.value.some(m=>m.modelId===selected.value)))
 let turn=0,timer:ReturnType<typeof setTimeout>|undefined
 const key=()=>`aistock:prediction-request:${owner.value}:${stock.value}`
 function remember(){try{if(pending.value)sessionStorage.setItem(key(),JSON.stringify(pending.value));else sessionStorage.removeItem(key())}catch{}}

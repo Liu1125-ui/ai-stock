@@ -10,8 +10,8 @@ onMounted(() => { void engineering.load() })
   <main class="page">
     <el-card class="panel" shadow="never">
       <h1>股票时序分析与辅助决策系统</h1>
-      <el-tag type="warning">工程联调阶段</el-tag>
-      <p>当前页面只检查网关接口是否可达。行情、自选股、五日预测和 AI 解释将在业务开发及数据核验后开放。</p>
+      <el-tag type="warning">工程连接检查</el-tag>
+      <p>当前页面只检查工程连接状态。行情、自选股、五日预测和AI解释请从对应业务页面使用；连接正常不代表所有数据、模型和业务均已通过验收。</p>
       <el-button :loading="engineering.loading" @click="engineering.load">重新检查</el-button>
       <el-alert v-if="engineering.error" type="error" :title="engineering.error" :closable="false" show-icon />
       <el-descriptions v-if="engineering.status" :column="1" border>

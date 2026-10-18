@@ -1,5 +1,7 @@
 import {request} from './auth'
 export interface PublishedModel{modelId:string;artifactId:string;window:number;horizon:number;instruments:string[];recommended:boolean;featureDefinition:string;trainingCutoff:string}
+// Shared display eligibility; the prediction service still validates publication and fresh inputs on submit.
+export const supportsFiveDayPrediction=(model:PublishedModel,instrumentId:string)=>model.horizon===5&&model.instruments.includes(instrumentId)
 export interface PredictionInput{operationId:string;modelId:string;instrumentId:string;horizon:number}
 export interface PredictionPoint{step:number;targetDate:string;ratio:string;referencePrice:string}
 export interface PredictionRecord{predictionId:string;operationId:string;modelId:string;instrumentId:string;horizon:number;state:'RUNNING'|'SUCCEEDED'|'FAILED';errorCode:string|null;hidden:boolean;createdAt:string;expiresAt:string;modelSnapshot:{artifactId:string;manifestHash:string;checkpointHash:string;revision:number;manifest:{trainingCutoff:string}};snapshot:null|{input:{inputVersionId:string;rawVersionId:string;inputHash:string;rawContentHash:string;originDate:string;originRawClose:string};prediction:{points:PredictionPoint[];publicationRevision:number;referenceBasis:string}}}

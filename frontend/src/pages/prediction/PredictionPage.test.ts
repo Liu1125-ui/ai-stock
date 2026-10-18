@@ -6,7 +6,7 @@ import {useAuthStore} from '../../stores/auth'
 import PredictionPage from './PredictionPage.vue'
 import * as api from '../../api/predictions'
 vi.mock('vue-router',()=>({useRoute:()=>({params:{id:'SH600030'}})}))
-vi.mock('../../api/predictions',()=>({publishedModels:vi.fn(),createPrediction:vi.fn(),prediction:vi.fn()}))
+vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(),createPrediction:vi.fn(),prediction:vi.fn()}))
 beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'user-one',role:'USER'} as never})
 describe('five day prediction',()=>{
  it('explains empty published catalog without allowing a request',async()=>{vi.mocked(api.publishedModels).mockResolvedValue({items:[],headRevision:0});const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}});await flushPromises();expect(w.text()).toContain('暂无已发布');expect(w.get('[data-test="predict"]').attributes('disabled')).toBeDefined();w.unmount()})
