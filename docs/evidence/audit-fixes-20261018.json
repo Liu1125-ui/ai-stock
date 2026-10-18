@@ -5,7 +5,7 @@
     "AUDIT-01",
     "AUDIT-02"
   ],
-  "status": "DEPLOYED_AUTOMATED_CHECKS_PASSED_AUTHENTICATED_UI_PENDING",
+  "status": "DEPLOYED_AUTOMATED_AND_ADMIN_NAVIGATION_CHECKS_PASSED",
   "watchlistRed": {
     "tests": 8,
     "failed": 6,
@@ -63,7 +63,18 @@
     "productRepositoryChanged": false,
     "singleSequentialFollowupSameNow": true
   },
-  "authenticatedBrowserAcceptance": "pending user login",
+  "authenticatedBrowserAcceptance": {
+    "status": "passed",
+    "role": "ADMIN",
+    "instrumentId": "SH600030",
+    "paths": [
+      "home watchlist card -> prediction form",
+      "watchlist page card -> prediction form"
+    ],
+    "publishedArtifact": "transformer-s3-2023-seed43-9a96167ecb00234d",
+    "predictionSubmitClicked": false,
+    "ordinaryUserBrowserRecheck": false
+  },
   "commits": {
     "frontend": "e26c9f5",
     "ci": "98d4aef",
