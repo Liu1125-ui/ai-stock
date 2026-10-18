@@ -17,6 +17,7 @@ public class UserApiProxyController {
     public ResponseEntity<byte[]> proxy(HttpServletRequest request,@RequestParam Map<String,String> query,@RequestBody(required=false)byte[] body){
         String path=request.getRequestURI();String method=request.getMethod();
         if(!ProxyHeaderPolicy.allowed(method,path))throw new BusinessException("RESOURCE_NOT_FOUND","接口不存在",HttpStatus.NOT_FOUND);
+        if(path.startsWith("/api/v1/users/me/positions")&&!request.getParameterMap().isEmpty())throw new BusinessException("VALIDATION_FAILED","持仓接口不接受额外查询参数",HttpStatus.BAD_REQUEST);
         var safeQuery=new LinkedHashMap<String,String>();
         for(String name:new String[]{"q","status","page","size"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
         var headers=ProxyHeaderPolicy.request(request);String relative=path.substring("/api/v1/".length());
@@ -28,7 +29,7 @@ public class UserApiProxyController {
                 case "POST" -> client.post(relative,safeQuery,headers,payload);
                 case "PATCH" -> client.patch(relative,safeQuery,headers,payload);
                 case "PUT" -> client.put(relative,safeQuery,headers,payload);
-                case "DELETE" -> client.delete(relative,safeQuery,headers);
+                case "DELETE" -> path.startsWith("/api/v1/users/me/positions/")?client.deleteWithBody(relative,safeQuery,headers,payload):client.delete(relative,safeQuery,headers);
                 case "OPTIONS" -> client.options(relative,headers);
                 default -> throw new IllegalStateException("Unsupported public method");
             };
