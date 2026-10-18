@@ -19,13 +19,31 @@ class ComparisonTaskMysqlTest {
   assertEquals(1,repo.list().size());assertNull(repo.claim(NOW));assertEquals(task.taskId(),repo.claim(NOW,TYPES).taskId());
   assertTrue(repo.pendingReceipts().isEmpty());assertEquals(1,repo.pendingReceipts(TYPES).size());
  }
- @Test void concurrentCreationAndClaimEachHaveOneOwner()throws Exception{
+ @RepeatedTest(10) void concurrentCreationAndClaimEachHaveOneOwner()throws Exception{
   var f=new TaskMysqlTest();var r=f.repo();var s=snapshot(NOW);var pool=Executors.newFixedThreadPool(2);
   try{
    var a=pool.submit(()->r.createComparison(s,DAY,3,NOW));var b=pool.submit(()->r.createComparison(s,DAY,3,NOW));
-   assertEquals(a.get(5,TimeUnit.SECONDS).taskId(),b.get(5,TimeUnit.SECONDS).taskId());
+   var task=a.get(5,TimeUnit.SECONDS);assertEquals(task.taskId(),b.get(5,TimeUnit.SECONDS).taskId());
    var c=pool.submit(()->r.claim(NOW,TYPES));var d=pool.submit(()->r.claim(NOW,TYPES));
-   assertEquals(1,java.util.stream.Stream.of(c.get(5,TimeUnit.SECONDS),d.get(5,TimeUnit.SECONDS)).filter(Objects::nonNull).count());
+   var owners=new ArrayList<TaskRepository.Claim>();
+   var first=c.get(5,TimeUnit.SECONDS);var second=d.get(5,TimeUnit.SECONDS);
+   if(first!=null)owners.add(first);if(second!=null)owners.add(second);
+   assertTrue(owners.size()<=1,"Concurrent transactions must never create duplicate owners");
+   // SKIP LOCKED may transiently skip both scans; after both transactions end the original task must be claimable.
+   if(owners.isEmpty()){
+    var queued=f.jdbc.queryForMap("select * from scheduled_task where task_id=?",task.taskId());
+    assertEquals("QUEUED",queued.get("state"));assertEquals(0,((Number)queued.get("attempt_count")).intValue());
+    assertNull(queued.get("current_attempt"));assertNull(queued.get("lease_until"));
+    assertEquals(0,f.jdbc.queryForObject("select count(*) from task_attempt",Integer.class));
+    assertEquals(1,f.jdbc.queryForObject("select count(*) from comparison_update_context",Integer.class));
+    var next=r.claim(NOW,TYPES);assertNotNull(next);owners.add(next);
+   }
+   assertEquals(1,owners.size());var owner=owners.get(0);assertEquals(task.taskId(),owner.taskId());
+   var running=f.jdbc.queryForMap("select * from scheduled_task where task_id=?",task.taskId());
+   assertEquals("RUNNING",running.get("state"));assertEquals(1,((Number)running.get("attempt_count")).intValue());
+   assertEquals(owner.attemptId(),running.get("current_attempt"));
+   assertEquals(1,f.jdbc.queryForObject("select count(*) from task_attempt where task_id=? and attempt_id=? and ordinal=1 and state='RUNNING'",Integer.class,task.taskId(),owner.attemptId()));
+   assertNull(r.claim(NOW,TYPES));assertEquals(1,f.jdbc.queryForObject("select count(*) from task_attempt",Integer.class));
    assertEquals(1,f.jdbc.queryForObject("select count(*) from comparison_update_context",Integer.class));
   }finally{pool.shutdownNow();}
  }
