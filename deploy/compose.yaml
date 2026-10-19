@@ -93,6 +93,10 @@ services:
       MARKET_URL: ""
       ALGORITHM_URL: http://algorithm:8090
       FORECAST_MARKET_URL: http://stock-market-service:8080
+      PORTFOLIO_USER_URL: http://stock-user-service:8080
+      PORTFOLIO_MARKET_URL: http://stock-market-service:8080
+      PORTFOLIO_MAX_CONCURRENT: ${PORTFOLIO_MAX_CONCURRENT:-2}
+      PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT: ${PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT:-50}
     ports:
       - "127.0.0.1:18083:8080"
     depends_on:

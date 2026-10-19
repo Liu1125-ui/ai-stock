@@ -16,6 +16,11 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  portfolio:
+    user-url: ${PORTFOLIO_USER_URL:http://127.0.0.1:18081}
+    market-url: ${PORTFOLIO_MARKET_URL:http://127.0.0.1:18082}
+    concentration-threshold-percent: ${PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT:50}
+    max-concurrent: ${PORTFOLIO_MAX_CONCURRENT:2}
   comparison-ai:
     enabled: ${COMPARISON_AI_ENABLED:false}
   maas:

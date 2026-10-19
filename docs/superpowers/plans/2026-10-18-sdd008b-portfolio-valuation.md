@@ -126,18 +126,18 @@ assertNull(partial.lines().get(0).weightPercent());
 
 **Interfaces:** POST `/api/v1/portfolio-analyses`只含requestId（1KiB上限）；GET列表仅before/upper，GET `/{id}`读取固定结果，GET `/operations/{requestId}`读取原操作。`PortfolioService.create(Actor,SessionToken,Request)`→Creation，其他GET只需Actor；内部SnapshotRequest.token只在本次调用内存流转。
 
-- [ ] Step1：模拟依赖前先写编排测试：Actor=A但快照owner=B拒绝；合法session创建快照后被撤销，revision重查401则不保存结果；相同owner但bookRevision改变返回409/PORTFOLIO_CHANGED；获取报价后修改平均成本不得混算；失败仍能读取原有分析。
+- [x] Step1：模拟依赖前先写编排测试：Actor=A但快照owner=B拒绝；合法session创建快照后被撤销，revision重查401则不保存结果；相同owner但bookRevision改变返回409/PORTFOLIO_CHANGED；获取报价后修改平均成本不得混算；失败仍能读取原有分析。
 ```java
 when(user.revision(session)).thenReturn(revisionOf(owner,"2"));
 assertEquals("PORTFOLIO_CHANGED",createFailure(owner,session,request));
 assertEquals(0,resultCount(request.requestId()));
 assertEquals(oldResult,repository.get(owner,oldResultId));
 ```
-- [ ] Step2：按PredictionSessionFilter同样的Cookie选择语义提取本次有效AISTOCK_SESSION，不从JSON/查询参数接受token/userId；新SessionToken.toString始终脱敏。内部用户接口解析会话后返回owner，消费者同时比较已认证Actor；不持久化/打印token。测试重复同名Cookie与身份错配，不能因两个解析位置选择不同cookie产生跨用户读取。
-- [ ] Step3：编排顺序claim→本人snapshot→固定asOfDate报价batch→计算→本人revision重查→完成写入。revision接口再次验证会话有效及owner匹配；无HTTP跨库事务。第二次检查之后持仓再改变，结果仍属于旧bookRevision，前端明确旧版本，不覆盖历史。
-- [ ] Step4：PortfolioDependencyHttp复用既有BoundedComparisonHttp的流式限长思路但独立错误码/边界：连接2秒、snapshot5秒/quote8秒/revision3秒、响应256KiB、重定向禁止、无自动重试；超限/错误JSON受控失败。URL仅服务端配置，开发默认127.0.0.1:18081/18082，compose对应容器DNS；不能采纳客户端baseURL。市场调用纳入现有MarketDependencyGuard，熔断时返回不可用，不补造基线价格。
-- [ ] Step5：本进程并发上限默认2，可配1—8；已存在请求先读回执，容量满429不生成额外操作或收费。设置30秒编排deadline，每阶段前后及最终提交前验证，同时45秒租约防晚写；不声称这些检查构成整个分布式网络严格墙钟证明。BodySubscriber/future在超时后取消，响应一旦失败不继续读取。
-- [ ] Step6：公开Controller严格JSON/UUID/query及CSRF/Origin，401/404/409/413/422/429/503均返回统一失败结构。RUNNING202、首次成功201、重放200、终态失败在operation可查；不从浏览器POST导入价格或“更正”系统结果。源回执404与用户会话401保留语义，普通异常映射503，不暴露body。真实本地HTTP覆盖慢分块、重定向、大响应、缺服务身份及断连接。运行预测服务回归后提交`feat: 编排本人持仓估值与权限接口`。
+- [x] Step2：按PredictionSessionFilter同样的Cookie选择语义提取本次有效AISTOCK_SESSION，不从JSON/查询参数接受token/userId；新SessionToken.toString始终脱敏。内部用户接口解析会话后返回owner，消费者同时比较已认证Actor；不持久化/打印token。测试重复同名Cookie与身份错配，不能因两个解析位置选择不同cookie产生跨用户读取。
+- [x] Step3：编排顺序claim→本人snapshot→固定asOfDate报价batch→计算→本人revision重查→完成写入。revision接口再次验证会话有效及owner匹配；无HTTP跨库事务。第二次检查之后持仓再改变，结果仍属于旧bookRevision，前端明确旧版本，不覆盖历史。
+- [x] Step4：PortfolioDependencyHttp复用既有BoundedComparisonHttp的流式限长思路但独立错误码/边界：连接2秒、snapshot5秒/quote8秒/revision3秒、响应256KiB、重定向禁止、无自动重试；超限/错误JSON受控失败。URL仅服务端配置，开发默认127.0.0.1:18081/18082，compose对应容器DNS；不能采纳客户端baseURL。市场调用纳入现有MarketDependencyGuard，熔断时返回不可用，不补造基线价格。
+- [x] Step5：本进程并发上限默认2，可配1—8；已存在请求先读回执，容量满429不生成额外操作或收费。设置30秒编排deadline，每阶段前后及最终提交前验证，同时45秒租约防晚写；不声称这些检查构成整个分布式网络严格墙钟证明。BodySubscriber/future在超时后取消，响应一旦失败不继续读取。
+- [x] Step6：公开Controller严格JSON/UUID/query及CSRF/Origin，401/404/409/413/422/429/503均返回统一失败结构。RUNNING202、首次成功201、重放200、终态失败在operation可查；不从浏览器POST导入价格或“更正”系统结果。源回执404与用户会话401保留语义，普通异常映射503，不暴露body。真实本地HTTP覆盖慢分块、重定向、大响应、缺服务身份及断连接。运行预测服务回归后提交`feat: 编排本人持仓估值与权限接口`。
 
 ## Task 5:网关、页面与固定结果恢复
 
