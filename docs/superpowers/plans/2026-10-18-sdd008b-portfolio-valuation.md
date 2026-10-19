@@ -145,11 +145,11 @@ assertEquals(oldResult,repository.get(owner,oldResultId));
 
 **Interfaces:** 前端`createPortfolioAnalysis(requestId)`、`portfolioAnalysisOperation(requestId)`、`portfolioAnalysis(id)`、`listPortfolioAnalyses(before?,upper?)`；数值为字符串。面板接收当前bookRevision，显示选定analysisId的固定证据，不能把刷新后的当前数量成本重新套进旧结果。
 
-- [ ] Step1：先测试POST体只带requestId，网页GET/刷新不生成分析；owner切换及晚返回不显示旧结果；网络未知先查原操作，不换编号自动重发；历史选中结果只显示其自身的数量、成本、日期与原始bookRevision。
-- [ ] Step2：面板支持明确生成、状态查询、本人历史选择；只在生成前写当前owner键的requestId到sessionStorage，不保存股票/数量/成本/token。刷新恢复该原请求状态，SUCCEEDED读取原analysisId、FAILED显示失败且保留先前选中结果，RUNNING仅查询状态；新生成必须由用户另按按钮取新UUID。切账号清内存并使用另一owner键，未完成请求不串账号。
-- [ ] Step3：展示行市值/成本/浮盈/收益率；结果状态、覆盖条数、实际日期/新鲜度、来源/版本和公式版本可查看。PARTIAL/MIXED_DATES醒目显示“可估值部分合计”，完整总计/占比/集中度不展示为0。COMPLETE才显示持仓占比；零成本收益率显示无法计算。旧bookRevision提示“持仓已修改，当前分析基于旧版本”；查询当前版本失败显示“暂无法核对当前持仓版本”，不能默认“当前”。
-- [ ] Step4：持仓新增/修改/删除并完成list加载后，面板对比bookRevision但不自动生成分析。空持仓生成固定EMPTY结果可供追溯（positionCount/valuedCount=0，小计三金额均0.00，完整totals为空，权重与收益率为空）；所有行缺价保留缺失列表和空小计金额（不能用0成本/0市值暗示全组合为零）。测试同日有旧价、不同日期、全缺、空集合、等于阈值和舍入提示。
-- [ ] Step5：精确放行新公开路径，转发Cookie/Origin/XSRF/TraceId且no-store，不开放内部snapshot。新增独立Nginx持仓分析路由read_timeout60秒，网关该客户端连接2秒/read50秒；普通其他API保持8秒，不复用190秒AI预算。采用真实本地9秒服务探针验证不被默认8秒提前截断，探针不连接供应商/AI。
+- [x] Step1：先测试POST体只带requestId，网页GET/刷新不生成分析；owner切换及晚返回不显示旧结果；网络未知先查原操作，不换编号自动重发；历史选中结果只显示其自身的数量、成本、日期与原始bookRevision。
+- [x] Step2：面板支持明确生成、状态查询、本人历史选择；只在生成前写当前owner键的requestId到sessionStorage，不保存股票/数量/成本/token。刷新恢复该原请求状态，SUCCEEDED读取原analysisId、FAILED显示失败且保留先前选中结果，RUNNING仅查询状态；新生成必须由用户另按按钮取新UUID。切账号清内存并使用另一owner键，未完成请求不串账号。
+- [x] Step3：展示行市值/成本/浮盈/收益率；结果状态、覆盖条数、实际日期/新鲜度、来源/版本和公式版本可查看。PARTIAL/MIXED_DATES醒目显示“可估值部分合计”，完整总计/占比/集中度不展示为0。COMPLETE才显示持仓占比；零成本收益率显示无法计算。旧bookRevision提示“持仓已修改，当前分析基于旧版本”；查询当前版本失败显示“暂无法核对当前持仓版本”，不能默认“当前”。
+- [x] Step4：持仓新增/修改/删除并完成list加载后，面板对比bookRevision但不自动生成分析。空持仓生成固定EMPTY结果可供追溯（positionCount/valuedCount=0，小计三金额均0.00，完整totals为空，权重与收益率为空）；所有行缺价保留缺失列表和空小计金额（不能用0成本/0市值暗示全组合为零）。测试同日有旧价、不同日期、全缺、空集合、等于阈值和舍入提示。
+- [x] Step5：精确放行新公开路径，转发Cookie/Origin/XSRF/TraceId且no-store，不开放内部snapshot。新增独立Nginx持仓分析路由read_timeout60秒，网关该客户端连接2秒/read50秒；普通其他API保持8秒，不复用190秒AI预算。采用真实本地9秒服务探针验证不被默认8秒提前截断，探针不连接供应商/AI。
 - [ ] Step6：完整前端测试/严格构建、网关实际HTTP错误状态、基础键盘和当前窄屏检查；金额从后端展示，不在JS里重新浮点计算；验证持仓CRUD/原预测入口仍正常。提交`feat: 展示可追溯持仓估值与历史结果`。
 
 ## Task 6:完整回归、备份、审查与部署验收
@@ -172,3 +172,7 @@ assertEquals(oldResult,repository.get(owner,oldResultId));
 自查同时关闭了两处协议歧义：Creation/Claim显式携带replayed用于201/200状态；持久完成在取得锁后重新读Clock，防止旧时间绕过超时。
 
 本轮仅编写/自查计划，未实现008B、未执行上述测试、未调用供应商/AI。请用户审核后沿用当前Native执行，不重复询问执行方式。重大业务取舍变化再修订设计，常规代码细节按既定规则推进。
+
+## 2026-10-19 实施进展
+
+Task1—4代码及各服务回归已完成；Task5代码已接入并通过前端187项、构建及真实网关/隔离Nginx探针。浏览器自动验收因无法可靠确认当前URL被工具停止，尚未通过窄屏/键盘及真人业务验收。Task5第6步保留未勾选；先继续不依赖浏览器的整片审查、完整回归和部署准备，不声称已上线或全部验收通过。
