@@ -67,7 +67,7 @@
     "generation": "user_confirmed_pass",
     "refresh_persistence": "user_confirmed_pass",
     "display_fields": "user_confirmed_normal",
-    "history_selection": "pending"
+    "history_selection": "user_confirmed_pass"
   },
   "independent_saved_result_recalculation": {
     "analysis_id": "e9a812d1-11e1-4067-9623-d3b16838a04f",
@@ -79,9 +79,10 @@
     "database_writes": 0,
     "external_calls": 0
   },
-  "keyboard_narrow_screen": "pending",
+  "keyboard_narrow_screen": "user_confirmed_pass",
   "manual_supplier_calls": 0,
   "manual_maas_calls": 0,
   "manual_mail_sends": 0,
-  "existing_background_settings_changed": false
+  "existing_background_settings_changed": false,
+  "slice_acceptance": "passed_with_deferred_minor"
 }
