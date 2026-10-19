@@ -69,7 +69,16 @@
     "display_fields": "user_confirmed_normal",
     "history_selection": "pending"
   },
-  "independent_saved_result_recalculation": "pending",
+  "independent_saved_result_recalculation": {
+    "analysis_id": "e9a812d1-11e1-4067-9623-d3b16838a04f",
+    "scope": "latest result restricted to the two user-provided account identities; private input processed in memory only",
+    "independent_decimal_recalculation": true,
+    "all_checks_passed": true,
+    "check_count": 15,
+    "private_values_reported": false,
+    "database_writes": 0,
+    "external_calls": 0
+  },
   "keyboard_narrow_screen": "pending",
   "manual_supplier_calls": 0,
   "manual_maas_calls": 0,
