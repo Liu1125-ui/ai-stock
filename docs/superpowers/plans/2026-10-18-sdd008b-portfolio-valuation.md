@@ -70,7 +70,7 @@ record MoneyLine(UUID positionId,String instrumentId,String quantity,String aver
 
 **Interfaces:** POST `/internal/v1/positions/snapshot`与`/internal/v1/positions/revision`，请求均恰含token，内部X-Service-Token必需。snapshot响应PositionSnapshot；revision响应ownerId/sourceService/bookRevision三字段；两者都在用户服务通过SessionService.resolve(token)决定owner，不能接受userId。
 
-- [ ] Step1：先写真实隔离库+会话测试：USER读取自己且不读ADMIN、ADMIN读取自己且不读USER；伪userId字段400、仅服务token而缺会话401、会话撤销/过期401、错误服务token先于正文解析401、缺内部认证配置503。先看到端点/行为缺失的失败。
+- [x] Step1：先写真实隔离库+会话测试：USER读取自己且不读ADMIN、ADMIN读取自己且不读USER；伪userId字段400、仅服务token而缺会话401、会话撤销/过期401、错误服务token先于正文解析401、缺内部认证配置503。先看到端点/行为缺失的失败。
 ```java
 var result=snapshot(validSessionOfA,validServiceToken);
 assertEquals(a,result.ownerId());
@@ -79,8 +79,8 @@ revoke(sessionOfA);
 assertEquals(401,snapshotStatus(sessionOfA,validServiceToken));
 ```
 测试辅助函数在PositionSnapshotControllerTest通过真实MockMvc与SessionService建立，凭据只用合成隔离fixture。
-- [ ] Step2：内部服务认证常量时间比较，先校验服务身份再严格读取JSON（1024字节、仅token、token格式与SessionService一致）。DTO.toString脱敏。快照复用现有一致性list事务；revision通过PositionService.list取得当前版本也可接受当前100条开销，不另开不一致读取逻辑。
-- [ ] Step3：证明GET公共持仓/既有CRUD不变，内部接口不能经Nginx或网关路由访问；不修改会话主表和用户库迁移。运行新增测试与用户服务回归，提交`feat: 提供本人授权的持仓快照接口`。
+- [x] Step2：内部服务认证常量时间比较，先校验服务身份再严格读取JSON（1024字节、仅token、token格式与SessionService一致）。DTO.toString脱敏。快照复用现有一致性list事务；revision通过PositionService.list取得当前版本也可接受当前100条开销，不另开不一致读取逻辑。
+- [x] Step3：证明GET公共持仓/既有CRUD不变，内部接口不能经Nginx或网关路由访问；不修改会话主表和用户库迁移。运行新增测试与用户服务回归，提交`feat: 提供本人授权的持仓快照接口`。
 
 ## Task 2:批量未复权收盘价证据
 
@@ -88,17 +88,17 @@ assertEquals(401,snapshotStatus(sessionOfA,validServiceToken));
 
 **Interfaces:** POST `/internal/v1/market/valuation-quotes`，请求QuoteRequest，最多100只、去重、证券代码规范，体积4096字节；返回QuoteBatch。服务内部验证X-Service-Token；客户端不得指定版本/价格/用户持仓正文。
 
-- [ ] Step1：固定Clock写隔离MySQL测试：只能用RAW/AVAILABLE/baostock；不得用STAGING或其他证券/复权价格；不得取晚于asOfDate的bar；重复代码拒绝；缺失明确NO_DATA/NO_VALID_CLOSE；100只完整返回且无截断。记录源Collector mock调用数为0。
+- [x] Step1：固定Clock写隔离MySQL测试：只能用RAW/AVAILABLE/baostock；不得用STAGING或其他证券/复权价格；不得取晚于asOfDate的bar；重复代码拒绝；缺失明确NO_DATA/NO_VALID_CLOSE；100只完整返回且无截断。记录源Collector mock调用数为0。
 ```java
 assertEquals("RAW",quote.priceBasis());
 assertFalse(quote.priceDate().isAfter(request.asOfDate()));
 assertNull(missing.close());
 verifyNoInteractions(collector);
 ```
-- [ ] Step2：一个只读REPEATABLE_READ事务读取完整股票集合的head/version和价格，事务超时5秒；查询owner不存在，此接口只含公共证券数据。不在事务内做HTTP。每只固定当前已发布head版本，读取其`trade_status=1 AND trade_date<=asOfDate`的最后有效close，保留versionId/contentHash。最近一条trade_date<=asOfDate的已保存bar停牌时只沿用最近实际交易日价格并标记retainedPrice；无有效实际交易日不借用复权价、不造0元或当日成交。
-- [ ] Step3：asOfDate上界为北京时间每日20点前前一自然日、20点后当日；预测服务也使用相同策略，跨午夜旧请求仍可查询其原固定日期（合法历史日期不会被改成今天）。不把asOfDate解释为“当时已知全部信息”的历史回测知识时点；capturedAt单独表示这次读取时刻。
-- [ ] Step4：使用CalendarService.covering(priceDate,asOfDate)只读日历，记录日历版本/hash/expected最新开市日；有效日历覆盖且priceDate等于expected才FRESH，早于expected为STALE，日历缺失/过TTL/不连续为UNKNOWN；有效日历明确表明priceDate非开市日或价格日超过expected，则该行CALENDAR_CONFLICT不可估值，不能冒充FRESH。价格本身有效时未知日历不删除价格。测试周末/假期、停牌、旧日历、未来fetchedAt和不同日期。
-- [ ] Step5：每只返回一项，所有请求ID与返回ID集合完全一致；证券不存在也给明确不可估值行，不能静默略过。扫描大版本只取索引最后一条，不全量加载每只多年K线。测试事务快照遇并发head切换不拼接；运行市场回归后提交`feat: 提供只读批量持仓估值行情`。
+- [x] Step2：一个只读REPEATABLE_READ事务读取完整股票集合的head/version和价格，事务超时5秒；查询owner不存在，此接口只含公共证券数据。不在事务内做HTTP。每只固定当前已发布head版本，读取其`trade_status=1 AND trade_date<=asOfDate`的最后有效close，保留versionId/contentHash。最近一条trade_date<=asOfDate的已保存bar停牌时只沿用最近实际交易日价格并标记retainedPrice；无有效实际交易日不借用复权价、不造0元或当日成交。
+- [x] Step3：asOfDate上界为北京时间每日20点前前一自然日、20点后当日；预测服务也使用相同策略，跨午夜旧请求仍可查询其原固定日期（合法历史日期不会被改成今天）。不把asOfDate解释为“当时已知全部信息”的历史回测知识时点；capturedAt单独表示这次读取时刻。
+- [x] Step4：使用CalendarService.covering(priceDate,asOfDate)只读日历，记录日历版本/hash/expected最新开市日；有效日历覆盖且priceDate等于expected才FRESH，早于expected为STALE，日历缺失/过TTL/不连续为UNKNOWN；有效日历明确表明priceDate非开市日或价格日超过expected，则该行CALENDAR_CONFLICT不可估值，不能冒充FRESH。价格本身有效时未知日历不删除价格。测试周末/假期、停牌、旧日历、未来fetchedAt和不同日期。
+- [x] Step5：每只返回一项，所有请求ID与返回ID集合完全一致；证券不存在也给明确不可估值行，不能静默略过。扫描大版本只取索引最后一条，不全量加载每只多年K线。测试事务快照遇并发head切换不拼接；运行市场回归后提交`feat: 提供只读批量持仓估值行情`。
 
 ## Task 3:确定性计算及不可变分析仓储
 
@@ -106,7 +106,7 @@ verifyNoInteractions(collector);
 
 **Interfaces:** `PortfolioCalculator.calculate(PositionSnapshot,QuoteBatch,BigDecimal threshold)`→Calculation；`PortfolioSourceVerifier.verify(snapshot,batch,expectedOwner,asOf)`拒绝身份/集合/hash/格式不符。Repository方法`claim(owner,requestId,now,asOf,threshold)`、`complete(owner,requestId,generation,calculation,snapshot,quotes,Clock)`、`fail(owner,requestId,generation,errorCode,Clock)`、`operation(owner,requestId,now)`、`get(owner,id)`、`list(owner,before,upper)`。
 
-- [ ] Step1：先写纯计算测试，固定设计两股人工样例，校验5000市值、1000浮盈、50%不触发；甲价格30则3000/5500严格触发。加入零成本、正但舍入为0成本、单行半分、合计舍入、0总市值、空持仓、全部缺价/部分缺价、日期混合、日期混合同时缺价、100条。重复同输入结果值和sourceHash必须一致，不用当前系统时间参与公式。
+- [x] Step1：先写纯计算测试，固定设计两股人工样例，校验5000市值、1000浮盈、50%不触发；甲价格30则3000/5500严格触发。加入零成本、正但舍入为0成本、单行半分、合计舍入、0总市值、空持仓、全部缺价/部分缺价、日期混合、日期混合同时缺价、100条。重复同输入结果值和sourceHash必须一致，不用当前系统时间参与公式。
 ```java
 assertEquals("5000.00",result.totals().marketValue());
 assertEquals("1000.00",result.totals().floatingProfit());
@@ -114,11 +114,11 @@ assertFalse(result.lines().get(0).concentrationTriggered());
 assertNull(partial.totals());
 assertNull(partial.lines().get(0).weightPercent());
 ```
-- [ ] Step2：Calculator先校验owner/sourceService/bookRevision、positionId/证券唯一、完整条数、整数/定点字符串、RAW/来源/版本/hash及价格日。缺价必须有明确原因；响应遗漏一只或重复一只属于协议错误，不能自动补成合法NO_DATA。close为正且最多6位小数；无效价格应由行情行明确不可估值，伪造/矛盾响应整次拒绝。sourceHash以固定排序的owner/持仓版本/原始数量成本/报价证据/规则/阈值计算，不包含会话token。
-- [ ] Step3：金额先各行HALF_UP到2位，再加总；浮盈是已舍入市值减已舍入成本。收益率=浮盈/成本×100，成本为0为空；占比以已舍入行市值/已舍入总市值计算，仅显示百分比舍入2位。阈值用`lineValue*100 > totalValue*threshold`精确比较，不先舍入比例。UNKNOWN/STALE按行透明保留，COMPLETE只代表覆盖与同日，不代表新鲜或能获利。
-- [ ] Step4：V10新增portfolio_analysis_operation及portfolio_analysis_result，所有行带owner_id；(owner_id,request_id)唯一、结果独立UUID、历史自增序号用于固定上界分页20条。operation固定acceptedAt/asOfDate/threshold/formula/lease_generation/lease_until；result保存固定snapshot_json/quotes_json/result_json/source_hash/created_at。仅预测库建表，不FK用户或行情库。
-- [ ] Step5：真实MySQL测试同requestId并发只一个执行者、成功后重放不重算、FAILED原请求只读重放、事务回滚不留孤立结果、跨owner结果404和分页固定上界。操作期45秒，过期RUNNING变FAILED/PORTFOLIO_OPERATION_EXPIRED，不接管同请求重新读取新价格；原worker仅在generation匹配、state=RUNNING且租约未过期时可完成。重启/超时后要生成新分析须用户明确使用新requestId，不自动重试或删除旧结果。claim或operation查询仅按本人原请求条件终结已过期状态，不扫描他人数据、不生成新结果。complete/fail注入Clock，取得行锁后及最终条件更新前重新读真实时钟，不能用等锁前传入的旧Instant通过租约；增加锁等待跨过30秒deadline/45秒租约的真实MySQL回归。
-- [ ] Step6：客户端POST仅requestId，不携带可变快照，入库时固定配置；操作claim后才读取持仓/行情。JSON不含token，事务超时5秒，持仓/报价/结果JSON分别256KiB/256KiB/512KiB上限。验证旧V9到V10升级保留对比/预测且重复迁移安全；提交`feat: 计算并保存不可变持仓估值结果`。
+- [x] Step2：Calculator先校验owner/sourceService/bookRevision、positionId/证券唯一、完整条数、整数/定点字符串、RAW/来源/版本/hash及价格日。缺价必须有明确原因；响应遗漏一只或重复一只属于协议错误，不能自动补成合法NO_DATA。close为正且最多6位小数；无效价格应由行情行明确不可估值，伪造/矛盾响应整次拒绝。sourceHash以固定排序的owner/持仓版本/原始数量成本/报价证据/规则/阈值计算，不包含会话token。
+- [x] Step3：金额先各行HALF_UP到2位，再加总；浮盈是已舍入市值减已舍入成本。收益率=浮盈/成本×100，成本为0为空；占比以已舍入行市值/已舍入总市值计算，仅显示百分比舍入2位。阈值用`lineValue*100 > totalValue*threshold`精确比较，不先舍入比例。UNKNOWN/STALE按行透明保留，COMPLETE只代表覆盖与同日，不代表新鲜或能获利。
+- [x] Step4：V10新增portfolio_analysis_operation及portfolio_analysis_result，所有行带owner_id；(owner_id,request_id)唯一、结果独立UUID、历史自增序号用于固定上界分页20条。operation固定acceptedAt/asOfDate/threshold/formula/lease_generation/lease_until；result保存固定snapshot_json/quotes_json/result_json/source_hash/created_at。仅预测库建表，不FK用户或行情库。
+- [x] Step5：真实MySQL测试同requestId并发只一个执行者、成功后重放不重算、FAILED原请求只读重放、事务回滚不留孤立结果、跨owner结果404和分页固定上界。操作期45秒，过期RUNNING变FAILED/PORTFOLIO_OPERATION_EXPIRED，不接管同请求重新读取新价格；原worker仅在generation匹配、state=RUNNING且租约未过期时可完成。重启/超时后要生成新分析须用户明确使用新requestId，不自动重试或删除旧结果。claim或operation查询仅按本人原请求条件终结已过期状态，不扫描他人数据、不生成新结果。complete/fail注入Clock，取得行锁后及最终条件更新前重新读真实时钟，不能用等锁前传入的旧Instant通过租约；增加锁等待跨过30秒deadline/45秒租约的真实MySQL回归。
+- [x] Step6：客户端POST仅requestId，不携带可变快照，入库时固定配置；操作claim后才读取持仓/行情。JSON不含token，事务超时5秒，持仓/报价/结果JSON分别256KiB/256KiB/512KiB上限。验证旧V9到V10升级保留对比/预测且重复迁移安全；提交`feat: 计算并保存不可变持仓估值结果`。
 
 ## Task 4:跨服务编排、身份重查及公开接口
 
