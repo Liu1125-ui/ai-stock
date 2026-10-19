@@ -17,4 +17,13 @@ class PositionProxyHttpTest {
   }finally{server.stop(0);}
  }
  @Test void onlyPrecisePositionMethodsAreAllowed(){var base="/api/v1/users/me/positions";var id="33333333-3333-3333-3333-333333333333";assertTrue(ProxyHeaderPolicy.allowed("GET",base));assertTrue(ProxyHeaderPolicy.allowed("POST",base));assertTrue(ProxyHeaderPolicy.allowed("PUT",base+"/"+id));assertTrue(ProxyHeaderPolicy.allowed("GET",base+"/operations/"+id));assertFalse(ProxyHeaderPolicy.allowed("PATCH",base+"/"+id));assertFalse(ProxyHeaderPolicy.allowed("GET",base+"/someone"));}
+ @Test void privatePositionSnapshotRoutesNeverReachUserProxy()throws Exception{
+  var client=org.mockito.Mockito.mock(UserPublicClient.class);
+  var mvc=MockMvcBuilders.standaloneSetup(new UserApiProxyController(client,new ObjectMapper())).setControllerAdvice(new ApiExceptionHandler()).build();
+  for(var route:new String[]{"/internal/v1/positions/snapshot","/internal/v1/positions/revision","/api/v1/users/me/positions/snapshot","/api/v1/users/me/positions/revision"}){
+   assertFalse(ProxyHeaderPolicy.allowed("POST",route));
+   mvc.perform(post(route).header("X-Service-Token","forged").contentType("application/json").content("{}")).andExpect(status().isNotFound());
+  }
+  org.mockito.Mockito.verifyNoInteractions(client);
+ }
 }

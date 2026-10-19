@@ -64,7 +64,7 @@ record MoneyLine(UUID positionId,String instrumentId,String quantity,String aver
 ```
 结果Calculation包含formulaVersion=`portfolio-valuation-v1`、bookRevision、asOfDate、capturedAt、state、freshness、mixedDates、positionCount/valuedCount、lines、subtotal（已估值部分成本/市值/浮盈）、totals（仅COMPLETE）、concentrationThresholdPercent、sourceHash；完整结构由PortfolioRecords.java一次定义并供前后端同名接口使用，不把空金额用字符串"null"代替。
 
-## Task1：经本人会话授权的持仓快照读取
+## Task 1:经本人会话授权的持仓快照读取
 
 **Files:** 用户position/PositionSnapshotController.java、PositionSnapshotRecords.java、README及PositionSnapshotControllerTest.java。
 
@@ -82,7 +82,7 @@ assertEquals(401,snapshotStatus(sessionOfA,validServiceToken));
 - [ ] Step2：内部服务认证常量时间比较，先校验服务身份再严格读取JSON（1024字节、仅token、token格式与SessionService一致）。DTO.toString脱敏。快照复用现有一致性list事务；revision通过PositionService.list取得当前版本也可接受当前100条开销，不另开不一致读取逻辑。
 - [ ] Step3：证明GET公共持仓/既有CRUD不变，内部接口不能经Nginx或网关路由访问；不修改会话主表和用户库迁移。运行新增测试与用户服务回归，提交`feat: 提供本人授权的持仓快照接口`。
 
-## Task2：批量未复权收盘价证据
+## Task 2:批量未复权收盘价证据
 
 **Files:** 市场valuation目录上述5个文件及2个测试，复用已发布RAW表/交易日历；不新增行情表。
 
@@ -100,7 +100,7 @@ verifyNoInteractions(collector);
 - [ ] Step4：使用CalendarService.covering(priceDate,asOfDate)只读日历，记录日历版本/hash/expected最新开市日；有效日历覆盖且priceDate等于expected才FRESH，早于expected为STALE，日历缺失/过TTL/不连续为UNKNOWN；有效日历明确表明priceDate非开市日或价格日超过expected，则该行CALENDAR_CONFLICT不可估值，不能冒充FRESH。价格本身有效时未知日历不删除价格。测试周末/假期、停牌、旧日历、未来fetchedAt和不同日期。
 - [ ] Step5：每只返回一项，所有请求ID与返回ID集合完全一致；证券不存在也给明确不可估值行，不能静默略过。扫描大版本只取索引最后一条，不全量加载每只多年K线。测试事务快照遇并发head切换不拼接；运行市场回归后提交`feat: 提供只读批量持仓估值行情`。
 
-## Task3：确定性计算及不可变分析仓储
+## Task 3:确定性计算及不可变分析仓储
 
 **Files:** 预测portfolioanalysis/PortfolioRecords.java、PortfolioCalculator.java、PortfolioSourceVerifier.java、PortfolioRepository.java、V10迁移及对应测试。
 
@@ -120,7 +120,7 @@ assertNull(partial.lines().get(0).weightPercent());
 - [ ] Step5：真实MySQL测试同requestId并发只一个执行者、成功后重放不重算、FAILED原请求只读重放、事务回滚不留孤立结果、跨owner结果404和分页固定上界。操作期45秒，过期RUNNING变FAILED/PORTFOLIO_OPERATION_EXPIRED，不接管同请求重新读取新价格；原worker仅在generation匹配、state=RUNNING且租约未过期时可完成。重启/超时后要生成新分析须用户明确使用新requestId，不自动重试或删除旧结果。claim或operation查询仅按本人原请求条件终结已过期状态，不扫描他人数据、不生成新结果。complete/fail注入Clock，取得行锁后及最终条件更新前重新读真实时钟，不能用等锁前传入的旧Instant通过租约；增加锁等待跨过30秒deadline/45秒租约的真实MySQL回归。
 - [ ] Step6：客户端POST仅requestId，不携带可变快照，入库时固定配置；操作claim后才读取持仓/行情。JSON不含token，事务超时5秒，持仓/报价/结果JSON分别256KiB/256KiB/512KiB上限。验证旧V9到V10升级保留对比/预测且重复迁移安全；提交`feat: 计算并保存不可变持仓估值结果`。
 
-## Task4：跨服务编排、身份重查及公开接口
+## Task 4:跨服务编排、身份重查及公开接口
 
 **Files:** PortfolioDependencyHttp/Sources/Service/Controller/Configuration、相关预测安全配置/URL配置、PortfolioServiceTest、PortfolioDependencyHttpTest、PortfolioControllerTest。
 
@@ -139,7 +139,7 @@ assertEquals(oldResult,repository.get(owner,oldResultId));
 - [ ] Step5：本进程并发上限默认2，可配1—8；已存在请求先读回执，容量满429不生成额外操作或收费。设置30秒编排deadline，每阶段前后及最终提交前验证，同时45秒租约防晚写；不声称这些检查构成整个分布式网络严格墙钟证明。BodySubscriber/future在超时后取消，响应一旦失败不继续读取。
 - [ ] Step6：公开Controller严格JSON/UUID/query及CSRF/Origin，401/404/409/413/422/429/503均返回统一失败结构。RUNNING202、首次成功201、重放200、终态失败在operation可查；不从浏览器POST导入价格或“更正”系统结果。源回执404与用户会话401保留语义，普通异常映射503，不暴露body。真实本地HTTP覆盖慢分块、重定向、大响应、缺服务身份及断连接。运行预测服务回归后提交`feat: 编排本人持仓估值与权限接口`。
 
-## Task5：网关、页面与固定结果恢复
+## Task 5:网关、页面与固定结果恢复
 
 **Files:** 网关PortfolioApiProxyController/PortfolioProxyHttpTest、ProxyHeaderPolicy；frontend/nginx.conf、portfolioAnalyses.ts/测试、PortfolioAnalysisPanel.vue/测试、PortfolioPage.vue/测试、README；auth.ts的401识别路径。
 
@@ -152,7 +152,7 @@ assertEquals(oldResult,repository.get(owner,oldResultId));
 - [ ] Step5：精确放行新公开路径，转发Cookie/Origin/XSRF/TraceId且no-store，不开放内部snapshot。新增独立Nginx持仓分析路由read_timeout60秒，网关该客户端连接2秒/read50秒；普通其他API保持8秒，不复用190秒AI预算。采用真实本地9秒服务探针验证不被默认8秒提前截断，探针不连接供应商/AI。
 - [ ] Step6：完整前端测试/严格构建、网关实际HTTP错误状态、基础键盘和当前窄屏检查；金额从后端展示，不在JS里重新浮点计算；验证持仓CRUD/原预测入口仍正常。提交`feat: 展示可追溯持仓估值与历史结果`。
 
-## Task6：完整回归、备份、审查与部署验收
+## Task 6:完整回归、备份、审查与部署验收
 
 **Files:** docs/verification-sdd008b.md、docs/evidence/sdd008b.json、pending-items/implementation-status；相关tests/scripts README。
 
