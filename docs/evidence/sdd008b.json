@@ -63,7 +63,12 @@
   "frontend_html_matches_build": true,
   "anonymous_analysis_status": 401,
   "internal_snapshot_via_frontend_status": 404,
-  "user_acceptance": "pending",
+  "user_acceptance": {
+    "generation": "user_confirmed_pass",
+    "refresh_persistence": "user_confirmed_pass",
+    "display_fields": "user_confirmed_normal",
+    "history_selection": "pending"
+  },
   "independent_saved_result_recalculation": "pending",
   "keyboard_narrow_screen": "pending",
   "manual_supplier_calls": 0,
