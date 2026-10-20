@@ -1,0 +1,3 @@
+# 管理员任务工作区
+
+TasksPage负责筛选、列表和游标导航；TaskDetailPanel负责所选任务详情；TaskAttemptsPanel保留原序号分页显示尝试历史。三处均按任务和账号/角色代次忽略迟到响应，只读取数据。taskPresentation统一上海日期、状态和耗时文案。taskFixtures为仅测试使用的合成数据与响应控制器，不是业务行情。
