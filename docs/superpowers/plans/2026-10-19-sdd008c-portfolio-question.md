@@ -114,10 +114,10 @@ assertThat(otherKindStillOwnsSlot()).isTrue();
 
 **Interfaces:** Service.generate(UUID owner,Request request)->Receipt；rules/get/operation/list对应Task1/3。Controller消费现有Actor和会话校验，不接受客户端owner。严格路由如设计第6节；解析Request与Query局部严格验证。
 
-- [ ] Step1：写控制器/服务RED：匿名401、CSRF/Origin拒绝、其他人404、合法ADMIN仅本人、空/全缺AI拒绝、disclosureAccepted=false拒绝、原op状态先查、缓存不调用、云失败保留、无取数/训练/邮件。GET只读不会为新问题创建操作。
-- [ ] Step2：实现先replay→本人来源→告知/能力/预算→facts→claim→一次MaaS→严格render→complete；未知异常转换AI_UNAVAILABLE，日志只分类。规则能力不依赖AI开关。对先前合法原操作GET恢复不要求重新告知，新的POST或缓存请求仍必须告知。
-- [ ] Step3：显示配置状态来自服务端，接口关闭明确AI_NOT_CONFIGURED，不泄露模型密钥；错误统一格式/traceId。恶意question不可改变数据来源、服务地址或提示。
-- [ ] Step4：服务/控制器/全部预测服务回归通过；feat: 开放本人持仓规则与问答接口。
+- [x] Step1：写控制器/服务RED：匿名401、CSRF/Origin拒绝、其他人404、合法ADMIN仅本人、空/全缺AI拒绝、disclosureAccepted=false拒绝、原op状态先查、缓存不调用、云失败保留、无取数/训练/邮件。GET只读不会为新问题创建操作。
+- [x] Step2：实现先replay→本人来源→告知/能力/预算→facts→claim→一次MaaS→严格render→complete；未知异常转换AI_UNAVAILABLE，日志只分类。规则能力不依赖AI开关。对先前合法原操作GET恢复不要求重新告知，新的POST或缓存请求仍必须告知。
+- [x] Step3：显示配置状态来自服务端，接口关闭明确AI_NOT_CONFIGURED，不泄露模型密钥；错误统一格式/traceId。恶意question不可改变数据来源、服务地址或提示。
+- [x] Step4：服务/控制器/全部预测服务回归通过；feat: 开放本人持仓规则与问答接口。
 
 ## Task 5: 网关、前端及刷新恢复
 

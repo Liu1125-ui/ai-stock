@@ -16,6 +16,11 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  portfolio-question:
+    enabled: ${PORTFOLIO_QUESTION_ENABLED:false}
+    max-facts: ${PORTFOLIO_QUESTION_MAX_FACTS:1800}
+    max-fact-bytes: ${PORTFOLIO_QUESTION_MAX_FACT_BYTES:98304}
+    max-prompt-chars: ${PORTFOLIO_QUESTION_MAX_PROMPT_CHARS:65536}
   portfolio:
     user-url: ${PORTFOLIO_USER_URL:http://127.0.0.1:18081}
     market-url: ${PORTFOLIO_MARKET_URL:http://127.0.0.1:18082}
