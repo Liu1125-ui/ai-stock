@@ -61,7 +61,7 @@ record Page(List<JsonNode> items, String upper, String nextBefore, Receipt lates
 
 **Interfaces:** PortfolioQuestionInput.normalize(String)->String及parse(byte[])->Request；PortfolioQuestionFacts.build(JsonNode saved,String question,String model,ObjectMapper)->Facts；PortfolioRuleService.describe(UUID owner,UUID analysis,String topic)->JsonNode，构造器接PortfolioRepository。facts使用稳定短ID如AS_OF、COVERAGE_LIMIT、S0001_CODE、S0001_PROFIT，字典序排序，context本机保留原analysisId/sourceHash、版本和模型，但发云只values。
 
-- [ ] Step1：编写固定合成估值测试；成本/市值直接来自saved，不自行再算；原数量成本字段作为敏感哨兵，不出现在values。覆盖PARTIAL+mixedDates+UNKNOWN限制并存、无totals/weights不补造、EMPTY/全缺AI不合格、零成本和STALE。规则topic非法400，跨人来源404。测试关键断言：
+- [x] Step1：编写固定合成估值测试；成本/市值直接来自saved，不自行再算；原数量成本字段作为敏感哨兵，不出现在values。覆盖PARTIAL+mixedDates+UNKNOWN限制并存、无totals/weights不补造、EMPTY/全缺AI不合格、零成本和STALE。规则topic非法400，跨人来源404。测试关键断言：
 ```java
 assertThat(facts.values().values()).noneMatch(v -> v.contains("PRIVATE_QUANTITY_SENTINEL"));
 assertThat(facts.values()).containsKeys("AS_OF", "COVERAGE_LIMIT", "FRESHNESS_LIMIT");
@@ -69,10 +69,10 @@ assertThat(ruleService.describe(owner, partialId, "COVERAGE_LIMIT").path("source
     .isEqualTo("RULE");
 verifyNoInteractions(maasClient);
 ```
-- [ ] Step2：先运行定向测试确认缺接口/实际行为RED；Maven在backend目录，使用下方隔离测试命令，记录日志。
-- [ ] Step3：实现输入校验与完整来源结构校验，owner由调用层强制验证；可读事实含服务端生成正负/排名/合法占比提示、原日期和缺失原因，规则文本版本portfolio-rules-v1。sourceHash/analysisId/模型/问题NFC/提示及输出版本共同构成cache上下文hash；排序确定性。限制字段固定为同一渲染模型供前后端使用。
-- [ ] Step4：通过定向测试，加入100股/1800事实/96KiB和配置预算边界；无效或超限在云前拒绝，不生成半份事实。保留完整本地原证据，日志禁止打印。
-- [ ] Step5：只提交本任务文件，feat: 提供本人持仓规则说明与问答事实。
+- [x] Step2：先运行定向测试确认缺接口/实际行为RED；Maven在backend目录，使用下方隔离测试命令，记录日志。
+- [x] Step3：实现输入校验与完整来源结构校验，owner由调用层强制验证；可读事实含服务端生成正负/排名/合法占比提示、原日期和缺失原因，规则文本版本portfolio-rules-v1。sourceHash/analysisId/模型/问题NFC/提示及输出版本共同构成cache上下文hash；排序确定性。限制字段固定为同一渲染模型供前后端使用。
+- [x] Step4：通过定向测试，加入100股/1800事实/96KiB和配置预算边界；无效或超限在云前拒绝，不生成半份事实。保留完整本地原证据，日志禁止打印。
+- [x] Step5：只提交本任务文件，feat: 提供本人持仓规则说明与问答事实。
 
 ## Task 2: 持仓专用AI输出与安全提示
 
