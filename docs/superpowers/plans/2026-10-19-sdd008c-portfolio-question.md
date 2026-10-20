@@ -80,16 +80,16 @@ verifyNoInteractions(maasClient);
 
 **Interfaces:** MaasClient新增default JsonNode generatePortfolioQuestion(String question,Map<String,String> facts)；默认受控AI_NOT_CONFIGURED。PortfolioAnswerTemplate.render(JsonNode raw,Facts facts,ObjectMapper)->Answer。单股/对比方法签名和默认行为不变。
 
-- [ ] Step1：写输出契约RED：1/2段合法、0/3段非法；裸数字/未知占位符/refs遗漏/重复字段/尾随JSON/HTML/未经引用的方向断言/交易指令拒绝；OUT_OF_SCOPE空段落合法并由程序给固定提示。缺日期/范围/主题引用失败，不用前端警告掩盖错误。示例：
+- [x] Step1：写输出契约RED：1/2段合法、0/3段非法；裸数字/未知占位符/refs遗漏/重复字段/尾随JSON/HTML/未经引用的方向断言/交易指令拒绝；OUT_OF_SCOPE空段落合法并由程序给固定提示。缺日期/范围/主题引用失败，不用前端警告掩盖错误。示例：
 ```java
 assertThrows(BusinessException.class, () -> render(answerWithLiteral("收益为123元"), facts));
 assertThat(render(validTwoParagraphs, facts).status()).isEqualTo("ANSWERED");
 assertThrows(BusinessException.class, () -> render(concentrationWithoutThreshold, facts));
 ```
-- [ ] Step2：运行TemplateTest/HttpMaasClient相关测试记录RED。
-- [ ] Step3：增加独立持仓提示portfolio-question-v1、知识portfolio-knowledge-v1、输出portfolio-answer-v1。构造固定system及独立user消息，服务端values不得由问题覆盖；实现严格外层/内层JSON与8k正文/原HTTP响应体限额。只复用安全HTTP传输，禁止改变旧三段模板。总提示字符预算覆盖system+user完整序列化内容，超限受控拒绝。
-- [ ] Step4：本地HTTP stub确认35秒上限、取消/大小、错误映射及无自动重试；核验请求不含quantity/averageCost/身份/内部hash。旧问答/解释/比较回归通过。
-- [ ] Step5：feat: 增加持仓问答专用提示与引用核验。
+- [x] Step2：运行TemplateTest/HttpMaasClient相关测试记录RED。
+- [x] Step3：增加独立持仓提示portfolio-question-v1、知识portfolio-knowledge-v1、输出portfolio-answer-v1。构造固定system及独立user消息，服务端values不得由问题覆盖；实现严格外层/内层JSON与8k正文/原HTTP响应体限额。只复用安全HTTP传输，禁止改变旧三段模板。总提示字符预算覆盖system+user完整序列化内容，超限受控拒绝。
+- [x] Step4：本地HTTP stub确认35秒上限、取消/大小、错误映射及无自动重试；核验请求不含quantity/averageCost/身份/内部hash。旧问答/解释/比较回归通过。
+- [x] Step5：feat: 增加持仓问答专用提示与引用核验。
 
 ## Task 3: 持久问答、去重与统一调用槽
 
