@@ -48,11 +48,11 @@
     "free_rules": "user confirmed normal",
     "refresh_preserves_valuation": "user confirmed preserved",
     "narrow_keyboard_selection": "user confirmed narrow layout, Tab/Enter and rule switching normal",
-    "ai_generation": "pending; gate disabled"
+    "ai_generation": "one user send failed AI_UNAVAILABLE; no answer saved"
   },
-  "real_maas_semantic_acceptance": "pending; gate disabled; authorized calls0",
+  "real_maas_semantic_acceptance": "not passed: sole authorized attempt failed; no automatic retry",
   "manual_business_data_source_calls": 0,
-  "manual_maas_calls": 0,
+  "manual_maas_calls": 1,
   "manual_mail_sends": 0,
   "isolated_test_database": "backup restore verified in labelled tmpfs; stopped",
   "environment": {
@@ -162,5 +162,17 @@
   },
   "old_images_preserved_suffix": "before-sdd008c-20261020",
   "full_image_rollback_executed": false,
-  "scheduler": "Original container restarted with original flags unchanged; periodic external activity distinct from manual acceptance calls."
+  "scheduler": "Original container restarted with original flags unchanged; periodic external activity distinct from manual acceptance calls.",
+  "real_maas_attempt": {
+    "authorized_max": 1,
+    "attempts": 1,
+    "safe_metadata": [
+      "FAILED\tAI_UNAVAILABLE\t35.0370",
+      "0",
+      "1"
+    ],
+    "root_cause": "35.037s elapsed matches configured 35s deadline; generic error mapping prevents definitive transport/provider diagnosis",
+    "additional_calls": 0,
+    "gate_closed_after_attempt": true
+  }
 }
