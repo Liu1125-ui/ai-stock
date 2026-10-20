@@ -47,10 +47,10 @@
   "real_browser_acceptance": {
     "free_rules": "user confirmed normal",
     "refresh_preserves_valuation": "user confirmed preserved",
-    "narrow_keyboard_selection": "pending",
+    "narrow_keyboard_selection": "user confirmed narrow layout, Tab/Enter and rule switching normal",
     "ai_generation": "pending; gate disabled"
   },
-  "real_maas_semantic_acceptance": "pending; authorized calls0",
+  "real_maas_semantic_acceptance": "pending; gate disabled; authorized calls0",
   "manual_business_data_source_calls": 0,
   "manual_maas_calls": 0,
   "manual_mail_sends": 0,
