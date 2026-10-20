@@ -1,3 +1,4 @@
+import {clearTaskActionPendingOwner} from '../pages/admin/tasks/taskActionPending'
 import {clearOwner as clearComparisonAiRecovery} from '../pages/comparison/comparisonAiState'
 import {clearPending as clearComparisonRecovery} from '../pages/comparison/comparisonState'
 import {clearQuestionRecovery} from './questionRecovery'
@@ -6,7 +7,8 @@ import {computed,ref,watch} from 'vue'
 import * as api from '../api/auth'
 export const useAuthStore=defineStore('auth',()=>{
  const profile=ref<api.Profile|null>(null);const loaded=ref(false)
- watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearQuestionRecovery(previous);clearComparisonRecovery(previous);clearComparisonAiRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
+ watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearTaskActionPendingOwner(previous);clearQuestionRecovery(previous);clearComparisonRecovery(previous);clearComparisonAiRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
+ watch(()=>profile.value?.role,(next,previous)=>{if(previous==='ADMIN'&&next!=='ADMIN'&&profile.value?.userId)clearTaskActionPendingOwner(profile.value.userId)},{flush:'sync'})
  const isAdmin=computed(()=>profile.value?.role==='ADMIN')
  let refreshPending:Promise<void>|undefined,identityEpoch=0
  function cancelRefresh(){identityEpoch++;refreshPending=undefined}

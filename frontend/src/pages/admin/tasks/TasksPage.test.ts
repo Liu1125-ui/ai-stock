@@ -54,3 +54,11 @@ it('a server 403 in detail clears list data even while an older attempts request
  expect(w.find('table').exists()).toBe(false)
  expect(w.text()).toContain('访问已失效')
 })
+
+it('refreshes the applied list after an operation while keeping the selected detail',async()=>{
+ const x=mountPage();await flushPromises();await x.get('[data-test="task-open"]').trigger('click');await flushPromises()
+ await x.get('[data-test="task-type"]').setValue('PREDICTION_VERIFY')
+ x.findComponent({name:'TaskDetailPanel'}).vm.$emit('changed');await flushPromises()
+ expect(api.listAdminTasks).toHaveBeenLastCalledWith(expect.not.objectContaining({type:'PREDICTION_VERIFY'}),undefined)
+ expect(x.findComponent({name:'TaskDetailPanel'}).exists()).toBe(true)
+})
