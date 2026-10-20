@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-10-20-sdd009a-admin-task-readonly-design.md
 
-状态：2026-10-20用户“继续”确认书面规格；本实施计划待审核，所有任务未开始。建议当前对话由主执行者逐项实施，最后独立审查；不自动分派实现子任务。
+状态：2026-10-20用户已确认规格、计划及当前对话逐项执行；Task 1—6完成：自动化、独立审查修复、受控部署及用户实机验收均已记录。具体结果见docs/verification-sdd009a.md。
 
 ## Global Constraints
 
@@ -84,7 +84,7 @@ public record AttemptCursor(int version,String taskId,int limit,int upperOrdinal
 
 AdminTaskQuery提供parseList(MultiValueMap<String,String>)、parseAttempts(MultiValueMap<String,String>)、validateId(String)。返回的Query不携带cursor；Controller分别取cursor交给服务。AdminTaskCursorCodec提供encodeList/decodeList与encodeAttempts/decodeAttempts，decode参数包含预期query或taskId/limit。AdminTaskReasons.safe(String)返回Reason，code仅允许有限映射中存在的值，未知code返回null和固定安全说明。
 
-- [ ] **Step 1 — RED测试：** 参数枚举、重复/未知参数、空字符串、倒序日期、非法UUID、limit=0/51、超长/畸形游标和跨任务/跨筛选游标均拒绝；示例断言如下。
+- [x] **Step 1 — RED测试：** 参数枚举、重复/未知参数、空字符串、倒序日期、非法UUID、limit=0/51、超长/畸形游标和跨任务/跨筛选游标均拒绝；示例断言如下。
 
 ```java
 @Test void duplicateLimitIsRejected() {
@@ -98,10 +98,10 @@ AdminTaskQuery提供parseList(MultiValueMap<String,String>)、parseAttempts(Mult
 
 已核对BusinessException公开code()与status()，直接使用，不修改公共异常类。
 
-- [ ] **Step 2 — 运行RED：** 上述Maven命令分别选择三个新测试类，记录预期失败。
-- [ ] **Step 3 — 最小实现：** 使用固定枚举和参数名集合；规范化UUID小写，禁止任意sort。日期按Asia/Shanghai转换UTC边界，两端转换后均校验MySQL DATETIME可表示范围，createdTo次日运算溢出返回400。游标Base64URL、version=1、编码长度不超过4096、解码后不超过3072字节、拒绝额外JSON字段、键/序号次序异常。游标不是安全令牌，不引入新密钥。使用Jackson findAndRegisterModules保存Instant毫秒精度；query须完全相等，attempt游标绑定taskId和limit，0<=afterOrdinal<=upperOrdinal。
-- [ ] **Step 4 — 原因映射：** 从task包worker/client/repository实际产生的短码逐条归类；SOURCE_TIMEOUT/RESULT_UNKNOWN/COMPARISON_CYCLE_EXPIRED等覆盖。测试未知短码、含路径/SQL/Token文本和超长文本均不能回显输入；空码返回“暂无原因记录”。不要把未知码只做正则校验后直接输出。
-- [ ] **Step 5 — GREEN并提交：** 三组纯单元测试全部通过；选择性提交此任务文件，提交信息feat: 定义管理员任务查询契约与安全游标。
+- [x] **Step 2 — 运行RED：** 上述Maven命令分别选择三个新测试类，记录预期失败。
+- [x] **Step 3 — 最小实现：** 使用固定枚举和参数名集合；规范化UUID小写，禁止任意sort。日期按Asia/Shanghai转换UTC边界，两端转换后均校验MySQL DATETIME可表示范围，createdTo次日运算溢出返回400。游标Base64URL、version=1、编码长度不超过4096、解码后不超过3072字节、拒绝额外JSON字段、键/序号次序异常。游标不是安全令牌，不引入新密钥。使用Jackson findAndRegisterModules保存Instant毫秒精度；query须完全相等，attempt游标绑定taskId和limit，0<=afterOrdinal<=upperOrdinal。
+- [x] **Step 4 — 原因映射：** 从task包worker/client/repository实际产生的短码逐条归类；SOURCE_TIMEOUT/RESULT_UNKNOWN/COMPARISON_CYCLE_EXPIRED等覆盖。测试未知短码、含路径/SQL/Token文本和超长文本均不能回显输入；空码返回“暂无原因记录”。不要把未知码只做正则校验后直接输出。
+- [x] **Step 5 — GREEN并提交：** 三组纯单元测试全部通过；选择性提交此任务文件，提交信息feat: 定义管理员任务查询契约与安全游标。
 
 ## Task 2：实现本库只读查询与真实分页
 
@@ -115,9 +115,9 @@ AdminTaskQuery提供parseList(MultiValueMap<String,String>)、parseAttempts(Mult
 
 **Interfaces:** AdminTaskService构造器接收AdminTaskRepository、AdminTaskCursorCodec、Clock；提供list(TaskQuery,String):Page<TaskSummary>、detail(String):Detail、attempts(String,AttemptQuery,String):Page<Attempt>。Repository使用JdbcTemplate和TransactionTemplate，公开同职责查询，由Service负责游标和queriedAt；DTO与游标沿用Task 1，不能改名导致前后端漂移。
 
-- [ ] **Step 1 — RED真实MySQL测试：** 复用TaskMysqlTest隔离库校验与Flyway方式，写明测试夹具只清理stock_scheduler_test下自身任务表，按comparison_update_context→task_attempt→scheduled_task的依赖顺序。以三个UUID、同一created_at毫秒和limit=2建立任务，第一页后插入更晚任务，遍历验证无重复且不含新增项；改动一项state验证允许实时变化，不承诺冻结。另测上海零点前后、毫秒边界、空页、三类过滤、110次尝试及周期attempt_count=0。
-- [ ] **Step 2 — 运行RED：** 启动标签验证后的隔离MySQL，注入SCHEDULER_TEST_DB_URL/PASSWORD；运行-Pcli-build,auth-integration -pl stock-scheduler-service -am test -Dtest=AdminTaskMysqlTest -Dsurefire.failIfNoSpecifiedTests=false。
-- [ ] **Step 3 — 最小SQL实现：** 新迁移只增加以下索引，执行前核对V8尚未被其他工作占用；若已占用先核对顺序，不覆盖既有迁移。
+- [x] **Step 1 — RED真实MySQL测试：** 复用TaskMysqlTest隔离库校验与Flyway方式，写明测试夹具只清理stock_scheduler_test下自身任务表，按comparison_update_context→task_attempt→scheduled_task的依赖顺序。以三个UUID、同一created_at毫秒和limit=2建立任务，第一页后插入更晚任务，遍历验证无重复且不含新增项；改动一项state验证允许实时变化，不承诺冻结。另测上海零点前后、毫秒边界、空页、三类过滤、110次尝试及周期attempt_count=0。
+- [x] **Step 2 — 运行RED：** 启动标签验证后的隔离MySQL，注入SCHEDULER_TEST_DB_URL/PASSWORD；运行-Pcli-build,auth-integration -pl stock-scheduler-service -am test -Dtest=AdminTaskMysqlTest -Dsurefire.failIfNoSpecifiedTests=false。
+- [x] **Step 3 — 最小SQL实现：** 新迁移只增加以下索引，执行前核对V8尚未被其他工作占用；若已占用先核对顺序，不覆盖既有迁移。
 
 ```sql
 CREATE INDEX ix_task_created_id ON scheduled_task(created_at,task_id);
@@ -133,8 +133,8 @@ CREATE INDEX ix_task_created_id ON scheduled_task(created_at,task_id);
 
 详情用TransactionTemplate设readOnly=true、ISOLATION_REPEATABLE_READ，在同一连接读取任务及历史count。attempts先在同一只读事务验证父任务，再取首轮MAX(ordinal)或游标上界，查询ordinal>after且<=upper、升序limit+1。不能调用旧list()/attempts()代替分页。
 
-- [ ] **Step 4 — 耗时及只读测试：** durationMillis仅在finishedAt>=startedAt时计算；结束早于开始返回null及固定安全时间说明，未结束返回null。固定worker关闭，查询前后对任务与尝试关键字段逐行比较不变。110次记录全部可遍历，原ordinal保持；current_attempt、attempt_id、idempotency_key不进入DTO JSON。执行EXPLAIN验证索引可用，不把小数据优化器选择全表扫描直接判为失败。
-- [ ] **Step 5 — GREEN及回归提交：** AdminTaskMysqlTest及现有TaskMysqlTest/ComparisonTaskMysqlTest/TaskVerificationMysqlTest串行通过；记录迁移、索引、分页和只读证据。提交feat: 实现管理员任务只读分页查询。
+- [x] **Step 4 — 耗时及只读测试：** durationMillis仅在finishedAt>=startedAt时计算；结束早于开始返回null及固定安全时间说明，未结束返回null。固定worker关闭，查询前后对任务与尝试关键字段逐行比较不变。110次记录全部可遍历，原ordinal保持；current_attempt、attempt_id、idempotency_key不进入DTO JSON。执行EXPLAIN验证索引可用，不把小数据优化器选择全表扫描直接判为失败。
+- [x] **Step 5 — GREEN及回归提交：** AdminTaskMysqlTest及现有TaskMysqlTest/ComparisonTaskMysqlTest/TaskVerificationMysqlTest串行通过；记录迁移、索引、分页和只读证据。提交feat: 实现管理员任务只读分页查询。
 
 ## Task 3：调度服务独立会话鉴权与GET接口
 
@@ -149,7 +149,7 @@ CREATE INDEX ix_task_created_id ON scheduled_task(created_at,task_id);
 
 **Interfaces:** SessionIdentityClient使用现有POST /internal/v1/sessions/resolve，ResolveInput(String token)的toString必须redacted；Identity字段userId:UUID、role:String、experimentAllowed:boolean、credentialVersion:long，服务Token只从服务端配置取得。AdminTaskController映射三个GET，与Task 2方法一一对应，使用@RequestParam MultiValueMap保留重复参数。
 
-- [ ] **Step 1 — RED：** 使用MockMvc+mock SessionIdentityClient及AdminTaskService。匿名401、失效Cookie401、普通USER403、ADMIN200、身份超时503、异常OK数据503、未知角色503、userId缺失503、空服务Token503。重复AISTOCK_SESSION Cookie无论相同/不同都拒绝401，不能采用“取最后一个”策略。以上拒绝情形verifyNoInteractions(service)。含伪造X-Role/X-User-Id/X-Service-Token但无有效管理员Cookie仍拒绝。
+- [x] **Step 1 — RED：** 使用MockMvc+mock SessionIdentityClient及AdminTaskService。匿名401、失效Cookie401、普通USER403、ADMIN200、身份超时503、异常OK数据503、未知角色503、userId缺失503、空服务Token503。重复AISTOCK_SESSION Cookie无论相同/不同都拒绝401，不能采用“取最后一个”策略。以上拒绝情形verifyNoInteractions(service)。含伪造X-Role/X-User-Id/X-Service-Token但无有效管理员Cookie仍拒绝。
 
 ```java
 mvc.perform(get("/api/v1/admin/tasks").header("X-Role","ADMIN"))
@@ -158,10 +158,10 @@ mvc.perform(get("/api/v1/admin/tasks").header("X-Role","ADMIN"))
 verifyNoInteractions(service);
 ```
 
-- [ ] **Step 2 — 运行RED：** Maven选择AdminTaskAccessTest,AdminTaskHttpTest；先确认断言失败而非启动配置失败。
-- [ ] **Step 3 — 最小实现：** 独立OncePerRequestFilter仅作用/admin/tasks边界，用户服务权威解析每请求执行；校验OK、身份、已知角色后仅ADMIN放行。resolve返回401视失效会话，其他异常统一503；认证必须先于参数解析/数据访问。GET之外404，OPTIONS在前置CorsFilter中受控处理且不读业务；内部TaskSecurityFilter保持不变。统一错误通过现有ApiResponse/ApiExceptionHandler，no-store覆盖成功/失败。
-- [ ] **Step 4 — 配置：** application.yml新增aistock.user.url=${USER_SERVICE_URL:}及stock-user-service Feign connectTimeout=2000/readTimeout=3000/followRedirects=false；复用现有schedulerClock，不重复声明Clock。compose配置USER_SERVICE_URL为http://stock-user-service:8080，网关后续用服务名发现。CorsFilter只注册本片公开路径，allowedOrigins取aistock.auth.allowed-origins，默认http://127.0.0.1:15173,http://localhost:15173，allowCredentials=true，仅GET/OPTIONS，允许X-Trace-Id/Content-Type；禁止*凭证跨域。拒绝不可信Origin，预检不调用resolve或数据库。
-- [ ] **Step 5 — GREEN及回归提交：** 直连调度接口也执行相同测试；ADMIN非法查询400、合法UUID缺失404、无权者非法查询先401/403；JSON不含敏感字段。覆盖一次ADMIN通过后下一次会话失效，不能缓存旧授权。SchedulerWiringTest、TaskSecurityTest与新测试通过，提交feat: 开放受管理员会话保护的任务查询接口。
+- [x] **Step 2 — 运行RED：** Maven选择AdminTaskAccessTest,AdminTaskHttpTest；先确认断言失败而非启动配置失败。
+- [x] **Step 3 — 最小实现：** 独立OncePerRequestFilter仅作用/admin/tasks边界，用户服务权威解析每请求执行；校验OK、身份、已知角色后仅ADMIN放行。resolve返回401视失效会话，其他异常统一503；认证必须先于参数解析/数据访问。GET之外404，OPTIONS在前置CorsFilter中受控处理且不读业务；内部TaskSecurityFilter保持不变。统一错误通过现有ApiResponse/ApiExceptionHandler，no-store覆盖成功/失败。
+- [x] **Step 4 — 配置：** application.yml新增aistock.user.url=${USER_SERVICE_URL:}及stock-user-service Feign connectTimeout=2000/readTimeout=3000/followRedirects=false；复用现有schedulerClock，不重复声明Clock。compose配置USER_SERVICE_URL为http://stock-user-service:8080，网关后续用服务名发现。CorsFilter只注册本片公开路径，allowedOrigins取aistock.auth.allowed-origins，默认http://127.0.0.1:15173,http://localhost:15173，allowCredentials=true，仅GET/OPTIONS，允许X-Trace-Id/Content-Type；禁止*凭证跨域。拒绝不可信Origin，预检不调用resolve或数据库。
+- [x] **Step 5 — GREEN及回归提交：** 直连调度接口也执行相同测试；ADMIN非法查询400、合法UUID缺失404、无权者非法查询先401/403；JSON不含敏感字段。覆盖一次ADMIN通过后下一次会话失效，不能缓存旧授权。SchedulerWiringTest、TaskSecurityTest与新测试通过，提交feat: 开放受管理员会话保护的任务查询接口。
 
 ## Task 4：网关精确路由与查询保真
 
@@ -174,10 +174,10 @@ verifyNoInteractions(service);
 
 **Interfaces:** SchedulerPublicClient使用Feign name=stock-scheduler-service、url=${aistock.scheduler.url:}，提供get(String path,MultiValueMap<String,String> query,Map<String,String> headers):ResponseEntity<byte[]>和options(String path,Map<String,String> headers)。专用Controller覆盖/admin/tasks及其子路径后在白名单限定三个GET；不能让宽泛UserApiProxyController抢占。
 
-- [ ] **Step 1 — RED HTTP测试：** 同时注册真实Feign测试客户端、AdminTaskApiProxyController及UserApiProxyController，上游用本机HttpServer捕获URI和headers；断言列表/详情/attempts到达scheduler而非user，重复limit保留两值，未知参数不被静默丢弃。不能只用mock证明Feign编码正确。
-- [ ] **Step 2 — 运行RED：** -pl stock-gateway -am test -Dtest=AdminTaskProxyHttpTest,InternalRouteBoundaryTest -Dsurefire.failIfNoSpecifiedTests=false。
-- [ ] **Step 3 — 最小实现：** GET白名单只新增三条任务路径，POST/PUT/PATCH/DELETE、未知子路径及/internal均返回404。透传原参数名/多值，不将游标直接拼入URL，交由Feign编码；服务端继续严格校验参数。仅复用ProxyHeaderPolicy.request安全头，浏览器伪造身份头和服务凭证必须剥离。新增aistock.scheduler.url=${SCHEDULER_SERVICE_URL:}，Feign连接2秒/读取5秒/followRedirects=false，Nacos沿用现有配置。
-- [ ] **Step 4 — 异常和预检测试：** 401/403/400/404安全返回；账号校验故障503保留USER_SERVICE_UNAVAILABLE，调度连接故障503 SCHEDULER_SERVICE_UNAVAILABLE；不透传原始上游文本/堆栈。仅信任上游受控ApiResponse字段并屏蔽异常响应，成功/失败no-store。OPTIONS白名单及不可信Origin拒绝回归；HEAD不得自动通过GET路由返回任务数据。示例边界断言如下。
+- [x] **Step 1 — RED HTTP测试：** 同时注册真实Feign测试客户端、AdminTaskApiProxyController及UserApiProxyController，上游用本机HttpServer捕获URI和headers；断言列表/详情/attempts到达scheduler而非user，重复limit保留两值，未知参数不被静默丢弃。不能只用mock证明Feign编码正确。
+- [x] **Step 2 — 运行RED：** -pl stock-gateway -am test -Dtest=AdminTaskProxyHttpTest,InternalRouteBoundaryTest -Dsurefire.failIfNoSpecifiedTests=false。
+- [x] **Step 3 — 最小实现：** GET白名单只新增三条任务路径，POST/PUT/PATCH/DELETE、未知子路径及/internal均返回404。透传原参数名/多值，不将游标直接拼入URL，交由Feign编码；服务端继续严格校验参数。仅复用ProxyHeaderPolicy.request安全头，浏览器伪造身份头和服务凭证必须剥离。新增aistock.scheduler.url=${SCHEDULER_SERVICE_URL:}，Feign连接2秒/读取5秒/followRedirects=false，Nacos沿用现有配置。
+- [x] **Step 4 — 异常和预检测试：** 401/403/400/404安全返回；账号校验故障503保留USER_SERVICE_UNAVAILABLE，调度连接故障503 SCHEDULER_SERVICE_UNAVAILABLE；不透传原始上游文本/堆栈。仅信任上游受控ApiResponse字段并屏蔽异常响应，成功/失败no-store。OPTIONS白名单及不可信Origin拒绝回归；HEAD不得自动通过GET路由返回任务数据。示例边界断言如下。
 
 ```java
 assertFalse(ProxyHeaderPolicy.allowed("POST","/api/v1/admin/tasks"));
@@ -185,7 +185,7 @@ assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/admin/tasks/"+id+"/retry"))
 assertFalse(ProxyHeaderPolicy.allowed("GET","/internal/v1/tasks"));
 ```
 
-- [ ] **Step 5 — GREEN并提交：** 新测试和现有ModelProxyTest/UserApiProxyControllerTest/MarketApiProxyControllerTest回归通过。提交feat: 接入管理员任务查询网关路由。
+- [x] **Step 5 — GREEN并提交：** 新测试和现有ModelProxyTest/UserApiProxyControllerTest/MarketApiProxyControllerTest回归通过。提交feat: 接入管理员任务查询网关路由。
 
 ## Task 5：管理员页面与只读交互
 
@@ -206,10 +206,10 @@ export const listAdminTaskAttempts = (taskId: string, limit?: number, cursor?: s
 
 以上实际定义为export function或const箭头函数，不提交仅声明的代码。共用api/auth.ts的request，URLSearchParams编码字段和游标，空筛选不发出。类型名称、字段与Java契约一致，Detail的task.summary层次保持一致。
 
-- [ ] **Step 1 — RED API和文案测试：** 使用Vitest mock fetch验证仅GET、credentials:include/no-store、参数编码、分页游标、身份失败处理。taskPresentation覆盖全部9种任务状态与7种尝试状态、未知中性状态、中文类型、null耗时、上海日期与时间显示；默认30日使用Intl.DateTimeFormat(timeZone=Asia/Shanghai).formatToParts，而非浏览器本地时区或UTC日期截取。冻结2026-10-01T00:01+08:00，默认日期应为09-02至10-01（含当天30日）。
-- [ ] **Step 2 — 运行RED：** frontend目录执行pnpm test -- src/api/adminTasks.test.ts src/pages/admin/tasks/taskPresentation.test.ts。
-- [ ] **Step 3 — 最小页面实现：** TasksPage管理编辑条件与已应用条件、当前列表及游标栈；查询/刷新回首屏并清详情，上一页复用该页入参游标，列表无total页码。TaskDetailPanel接受taskId，独立GET详情并显示task.summary+cycleAttempts+原因；TaskAttemptsPanel接受taskId，独立加载/分页，刷新从ordinal初页重取上界。三组件均使用<script setup lang="ts">。新增/admin/tasks路由和管理员“任务管理”导航；不加入生成、重试、取消或AI入口。
-- [ ] **Step 4 — RED交互测试并GREEN：** 使用deferred Promise明确验证“点击A详情→点击B→B先返回→A后返回”仅B可显示；重复点击查询不发第二请求。未应用编辑条件不影响当前页，切换已应用条件/账号/角色清理列表详情；403清空数据，401沿用登录失效处理，404清空详情，503只保留同账号同条件的旧结果并提示未刷新。role改变即使userId相同也要使请求代次失效，不仅监听userId。所有子组件卸载或taskId变化必须忽略旧响应。
+- [x] **Step 1 — RED API和文案测试：** 使用Vitest mock fetch验证仅GET、credentials:include/no-store、参数编码、分页游标、身份失败处理。taskPresentation覆盖全部9种任务状态与7种尝试状态、未知中性状态、中文类型、null耗时、上海日期与时间显示；默认30日使用Intl.DateTimeFormat(timeZone=Asia/Shanghai).formatToParts，而非浏览器本地时区或UTC日期截取。冻结2026-10-01T00:01+08:00，默认日期应为09-02至10-01（含当天30日）。
+- [x] **Step 2 — 运行RED：** frontend目录执行pnpm test -- src/api/adminTasks.test.ts src/pages/admin/tasks/taskPresentation.test.ts。
+- [x] **Step 3 — 最小页面实现：** TasksPage管理编辑条件与已应用条件、当前列表及游标栈；查询/刷新回首屏并清详情，上一页复用该页入参游标，列表无total页码。TaskDetailPanel接受taskId，独立GET详情并显示task.summary+cycleAttempts+原因；TaskAttemptsPanel接受taskId，独立加载/分页，刷新从ordinal初页重取上界。三组件均使用<script setup lang="ts">。新增/admin/tasks路由和管理员“任务管理”导航；不加入生成、重试、取消或AI入口。
+- [x] **Step 4 — RED交互测试并GREEN：** 使用deferred Promise明确验证“点击A详情→点击B→B先返回→A后返回”仅B可显示；重复点击查询不发第二请求。未应用编辑条件不影响当前页，切换已应用条件/账号/角色清理列表详情；403清空数据，401沿用登录失效处理，404清空详情，503只保留同账号同条件的旧结果并提示未刷新。role改变即使userId相同也要使请求代次失效，不仅监听userId。所有子组件卸载或taskId变化必须忽略旧响应。
 
 ```typescript
 import {it,expect,vi} from 'vitest'
@@ -239,7 +239,7 @@ it('ignores a late response after administrator access is lost',async()=>{
 ```
 
 另测试>100次尝试翻页仍显示原ordinal、累计110与周期0分别显示、no retry/cancel controls、空列表及每类错误分区。
-- [ ] **Step 5 — GREEN、构建并提交：** 新增页面组件测试全部通过，运行完整pnpm test与pnpm build。JSDOM验证Tab可聚焦/按钮语义，真实窄屏/键盘检验留Task 6。提交feat: 增加管理员任务列表与执行历史页面。
+- [x] **Step 5 — GREEN、构建并提交：** 新增页面组件测试全部通过，运行完整pnpm test与pnpm build。JSDOM验证Tab可聚焦/按钮语义，真实窄屏/键盘检验留Task 6。提交feat: 增加管理员任务列表与执行历史页面。
 
 ## Task 6：整体验证、独立审查、受控部署与验收
 
@@ -248,13 +248,13 @@ it('ignores a late response after administrator access is lost',async()=>{
 
 **Interfaces:** 消费前三个公开GET、Task 5/admin/tasks页面及现有部署脚本，无新增业务API。
 
-- [ ] **Step 1 — 验证矩阵登记：** 列出规格各项到实际测试类/测试名，五个Review Focus均有真实测试。记录RED/GREEN、源码提交及测试环境，未执行项标记未验收，不能据测试数量推算覆盖率。
-- [ ] **Step 2 — 串行回归：** 8模块Maven clean verify -Pcli-build,auth-integration，注入五个隔离_test库；前端完整test/typecheck/build；docker compose --env-file .env -f deploy/compose.yaml config --quiet只校验配置，不输出展开后的秘密。静态核对新增URL、用户服务发现和超时配置；不运行tests/check-compose.ps1：它仍假定模型未配置，并含停服故障注入，不适用于当前只读业务验收。适用测试失败时先诊断，不扩大无关重构。输出实际通过/失败/跳过数，mysql测试未运行则不发布。
-- [ ] **Step 3 — 独立审查：** 请求一次全改动审查，重点权限、查询保真、游标边界、身份切换、只读性、DDL兼容及隐藏内部标识；严重/重要问题修复并跑相关回归。未通过审查不部署。此阶段才按适用review/execution技能调用审查者，不在计划阶段分派开发。
-- [ ] **Step 4 — 部署前保护：** 核对当前desktop-linux原业务容器/原卷存在；不执行Docker reset、不改磁盘位置。备份stock_scheduler当前V7数据和结构（若环境已高于V7先查明，不套用旧假设），记录备份校验值；旧scheduler/gateway/frontend镜像各打before-sdd009a-时间标签。沿用原私密.env，禁止docker compose config把密钥打印出来。不得改运行中的供应商/MaaS/邮件开关。生产自然worker可能执行，说明只读验收与自然写入区别。
-- [ ] **Step 5 — 构建/部署：** 从deploy/compose.yaml只构建并更新stock-scheduler-service、stock-gateway、frontend，使用up -d --no-deps控制依赖重建。确认schema增加只读索引迁移，无业务表清空；检查三个服务及相关账号服务健康。路由未知或UI资源版本不一致时先核对镜像和浏览器刷新，不清除用户业务数据。
-- [ ] **Step 6 — 只读实机验收：** ADMIN打开http://127.0.0.1:15173/admin/tasks检查三类既有任务、筛选、详情、尝试分页和刷新；窄屏横滚及Tab/Enter可用。普通账号验证菜单隐藏、直达禁止；需要用户自行登录时只询问登录，不索取密码，不提权。没有可用普通账号会话则将该真实浏览器项保留待验，不以ADMIN或模拟测试代替。不得创建业务任务或额外调用MaaS/邮件来填数据。
-- [ ] **Step 7 — 故障回退及归档：** 部署失败可回旧三镜像并保留新增兼容索引；不要自动drop索引、倒灌旧数据或宣称完整灾备已实跑。记录实际完成项、仍缺的重试/取消、预警任务/统计/训练接入。选择性提交文档与脱敏证据，提交test: 验收管理员只读任务工作区。
+- [x] **Step 1 — 验证矩阵登记：** 列出规格各项到实际测试类/测试名，五个Review Focus均有真实测试。记录RED/GREEN、源码提交及测试环境，未执行项标记未验收，不能据测试数量推算覆盖率。
+- [x] **Step 2 — 串行回归：** 8模块Maven clean verify -Pcli-build,auth-integration，注入五个隔离_test库；前端完整test/typecheck/build；docker compose --env-file .env -f deploy/compose.yaml config --quiet只校验配置，不输出展开后的秘密。静态核对新增URL、用户服务发现和超时配置；不运行tests/check-compose.ps1：它仍假定模型未配置，并含停服故障注入，不适用于当前只读业务验收。适用测试失败时先诊断，不扩大无关重构。输出实际通过/失败/跳过数，mysql测试未运行则不发布。
+- [x] **Step 3 — 独立审查：** 请求一次全改动审查，重点权限、查询保真、游标边界、身份切换、只读性、DDL兼容及隐藏内部标识；严重/重要问题修复并跑相关回归。未通过审查不部署。此阶段才按适用review/execution技能调用审查者，不在计划阶段分派开发。
+- [x] **Step 4 — 部署前保护：** 核对当前desktop-linux原业务容器/原卷存在；不执行Docker reset、不改磁盘位置。备份stock_scheduler当前V7数据和结构（若环境已高于V7先查明，不套用旧假设），记录备份校验值；旧scheduler/gateway/frontend镜像各打before-sdd009a-时间标签。沿用原私密.env，禁止docker compose config把密钥打印出来。不得改运行中的供应商/MaaS/邮件开关。生产自然worker可能执行，说明只读验收与自然写入区别。
+- [x] **Step 5 — 构建/部署：** 从deploy/compose.yaml只构建并更新stock-scheduler-service、stock-gateway、frontend，使用up -d --no-deps控制依赖重建。确认schema增加只读索引迁移，无业务表清空；检查三个服务及相关账号服务健康。路由未知或UI资源版本不一致时先核对镜像和浏览器刷新，不清除用户业务数据。
+- [x] **Step 6 — 只读实机验收：** ADMIN打开http://127.0.0.1:15173/admin/tasks检查三类既有任务、筛选、详情、尝试分页和刷新；窄屏横滚及Tab/Enter可用。普通账号验证菜单隐藏、直达禁止；需要用户自行登录时只询问登录，不索取密码，不提权。没有可用普通账号会话则将该真实浏览器项保留待验，不以ADMIN或模拟测试代替。不得创建业务任务或额外调用MaaS/邮件来填数据。
+- [x] **Step 7 — 故障回退及归档：** 部署失败可回旧三镜像并保留新增兼容索引；不要自动drop索引、倒灌旧数据或宣称完整灾备已实跑。记录实际完成项、仍缺的重试/取消、预警任务/统计/训练接入。选择性提交文档与脱敏证据，提交test: 验收管理员只读任务工作区。
 
 ## 自审与覆盖核对
 
