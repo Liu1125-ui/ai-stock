@@ -2,7 +2,7 @@ import {afterEach,beforeEach,it,expect,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import TasksPage from './TasksPage.vue'
 import * as api from '../../../api/adminTasks'
-import {auth,summary,page,deferred} from './taskFixtures'
+import {auth,summary,page,deferred,detail,attempt} from './taskFixtures'
 import {ApiError} from '../../../api/auth'
 vi.mock('../../../stores/auth',()=>({useAuthStore:()=>auth}))
 vi.mock('../../../api/adminTasks',()=>({listAdminTasks:vi.fn(),getAdminTask:vi.fn(),listAdminTaskAttempts:vi.fn()}))
@@ -20,3 +20,37 @@ it('shows empty results and blocks a duplicate in-flight query',async()=>{const 
 it('failed refresh on a third page preserves the prior cursor history',async()=>{vi.mocked(api.listAdminTasks).mockResolvedValueOnce(page([summary(1)],'c1')).mockResolvedValueOnce(page([summary(2)],'c2')).mockResolvedValueOnce(page([summary(3)],'c3')).mockRejectedValueOnce(new ApiError('SCHEDULER_SERVICE_UNAVAILABLE','不可用',503)).mockResolvedValue(page([summary(2)],'c2'));const x=mountPage();await flushPromises();await x.get('[data-test="task-next"]').trigger('click');await flushPromises();await x.get('[data-test="task-next"]').trigger('click');await flushPromises();await x.get('[data-test="task-refresh"]').trigger('click');await flushPromises();await x.get('[data-test="task-prev"]').trigger('click');await flushPromises();expect(api.listAdminTasks).toHaveBeenLastCalledWith(expect.anything(),'c1')})
 
 it('keeps main native controls focusable without a pointer',async()=>{w=mount(TasksPage,{attachTo:document.body,global:{stubs:{TaskDetailPanel:true}}});await flushPromises();const button=w.get<HTMLButtonElement>('[data-test="task-query"]');button.element.focus();expect(document.activeElement).toBe(button.element);expect(button.attributes('disabled')).toBeUndefined();expect(w.get('input[type="date"]').element.closest('label')).not.toBeNull()})
+
+it('a server 403 in attempts clears the whole nested workspace and rejects a late detail success',async()=>{
+ auth.refresh.mockImplementationOnce(async()=>{auth.profile={...auth.profile}})
+ vi.mocked(api.getAdminTask).mockResolvedValue(detail())
+ vi.mocked(api.listAdminTaskAttempts).mockResolvedValue(page([attempt()]))
+ w=mount(TasksPage);await flushPromises()
+ await w.get('[data-test="task-open"]').trigger('click');await flushPromises()
+ const pending=deferred<ReturnType<typeof detail>>()
+ vi.mocked(api.getAdminTask).mockReturnValueOnce(pending.promise)
+ await w.get('[data-test="task-detail-refresh"]').trigger('click');await flushPromises()
+ vi.mocked(api.listAdminTaskAttempts).mockRejectedValueOnce(new ApiError('ACCESS_DENIED','管理员权限已撤销',403))
+ await w.get('[data-test="attempt-refresh"]').trigger('click');await flushPromises()
+ expect(auth.profile.role).toBe('ADMIN')
+ expect(w.text()).not.toContain(summary().taskId)
+ expect(w.text()).toContain('访问已失效')
+ pending.resolve(detail());await flushPromises()
+ expect(w.text()).not.toContain(summary().taskId)
+ expect(w.find('[data-test="task-refresh"]').exists()).toBe(false)
+ expect(auth.refresh).toHaveBeenCalledTimes(1)
+})
+it('a server 403 in detail clears list data even while an older attempts request is pending',async()=>{
+ auth.refresh.mockResolvedValue(undefined)
+ vi.mocked(api.getAdminTask).mockResolvedValue(detail())
+ const pending=deferred<ReturnType<typeof page<ReturnType<typeof attempt>>>>()
+ vi.mocked(api.listAdminTaskAttempts).mockReturnValueOnce(pending.promise)
+ w=mount(TasksPage);await flushPromises()
+ await w.get('[data-test="task-open"]').trigger('click');await flushPromises()
+ vi.mocked(api.getAdminTask).mockRejectedValueOnce(new ApiError('ACCESS_DENIED','无权限',403))
+ await w.get('[data-test="task-detail-refresh"]').trigger('click');await flushPromises()
+ pending.resolve(page([attempt(99)]));await flushPromises()
+ expect(w.text()).not.toContain(summary().taskId)
+ expect(w.find('table').exists()).toBe(false)
+ expect(w.text()).toContain('访问已失效')
+})
