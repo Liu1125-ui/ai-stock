@@ -83,23 +83,23 @@ import org.springframework.transaction.support.TransactionTemplate;
             if(types.contains("COMPARISON_UPDATE")){
              var outdated=jdbc.query("select t.* from scheduled_task t join comparison_update_context c on t.task_id=c.task_id where t.task_type='COMPARISON_UPDATE' and t.state in ('QUEUED','RETRY_WAIT') and c.cycle_date<? order by t.created_at limit 100 for update skip locked",
               this::map,now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
-             for(var t:outdated)jdbc.update("update scheduled_task set state='FAILED',error_code='COMPARISON_CYCLE_EXPIRED',updated_at=? where task_id=?",ts(now),t.taskId());
+             for(var t:outdated)jdbc.update("update scheduled_task set revision=revision+1,state='FAILED',error_code='COMPARISON_CYCLE_EXPIRED',updated_at=? where task_id=?",ts(now),t.taskId());
             }
             var marks=String.join(",",Collections.nCopies(types.size(),"?"));var expiryArgs=new ArrayList<Object>(types);expiryArgs.add(ts(now));
             var expired=jdbc.query("SELECT * FROM scheduled_task WHERE task_type IN ("+marks+") AND state='RUNNING' AND lease_until<=? ORDER BY lease_until LIMIT 100 FOR UPDATE SKIP LOCKED",this::map,expiryArgs.toArray());
             for(var t:expired){
                 jdbc.update("UPDATE task_attempt SET state='UNKNOWN',error_code='RESULT_UNKNOWN' WHERE attempt_id=? AND state='RUNNING'",t.currentAttempt());
-                jdbc.update("UPDATE scheduled_task SET state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? WHERE task_id=?",ts(now),t.taskId());
+                jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? WHERE task_id=?",ts(now),t.taskId());
             }
             var claimArgs=new ArrayList<Object>(expiryArgs);claimArgs.add(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
             var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
             if(queued.isEmpty())return null;
             var t=queued.get(0);
             if("COMPARISON_UPDATE".equals(t.taskType())&&attemptTotal(t.taskId())>=comparisonContext(t.taskId()).attemptLimit()){
-             jdbc.update("update scheduled_task set state='FAILED',error_code='COMPARISON_BUDGET_EXHAUSTED',updated_at=? where task_id=?",ts(now),t.taskId());return null;
+             jdbc.update("update scheduled_task set revision=revision+1,state='FAILED',error_code='COMPARISON_BUDGET_EXHAUSTED',updated_at=? where task_id=?",ts(now),t.taskId());return null;
             }
             var token=UUID.randomUUID().toString();var until=now.plusSeconds("PREDICTION_VERIFY".equals(t.taskType())?120:90).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-            jdbc.update("UPDATE scheduled_task SET state='RUNNING',attempt_count=attempt_count+1,current_attempt=?,lease_until=?,updated_at=? WHERE task_id=?",token,ts(until),ts(now),t.taskId());
+            jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='RUNNING',attempt_count=attempt_count+1,current_attempt=?,lease_until=?,updated_at=? WHERE task_id=?",token,ts(until),ts(now),t.taskId());
             int ordinal=attemptTotal(t.taskId())+1;
             jdbc.update("INSERT INTO task_attempt(attempt_id,task_id,ordinal,state,started_at,lease_until) VALUES (?,?,?,'RUNNING',?,?)",token,t.taskId(),ordinal,ts(now),ts(until));
             return new Claim(t.taskId(),token,t.instrumentId(),t.targetDate(),until,t.taskType(),t.predictionId(),t.ruleVersion());
@@ -115,7 +115,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             var task=locked(claim.taskId());
             if(!"COMPARISON_UPDATE".equals(task.taskType())||!"RUNNING".equals(task.state())||!claim.attemptId().equals(task.currentAttempt()))return;
             jdbc.update("update task_attempt set state='UNKNOWN',error_code='RESULT_UNKNOWN' where attempt_id=? and state='RUNNING'",claim.attemptId());
-            jdbc.update("update scheduled_task set state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? where task_id=?",ts(now),task.taskId());
+            jdbc.update("update scheduled_task set revision=revision+1,state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? where task_id=?",ts(now),task.taskId());
         });
     }
     public boolean finish(Claim claim,MarketRefreshClient.Result result,Instant now) {
@@ -139,7 +139,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             }
             jdbc.update("UPDATE task_attempt SET state=?,version_id=?,error_code=?,finished_at=? WHERE attempt_id=? AND state IN ('RUNNING','UNKNOWN')",state,version,error,ts(now),claim.attemptId());
             if(error!=null && ("COMPARISON_UPDATE".equals(t.taskType())?COMPARISON_RETRYABLE:RETRYABLE).contains(error))transitionFailure(t,error,now);
-            else jdbc.update("UPDATE scheduled_task SET state=?,version_id=?,error_code=?,current_attempt=NULL,lease_until=NULL,updated_at=? WHERE task_id=?",state,version,error,ts(now),t.taskId());
+            else jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,version_id=?,error_code=?,current_attempt=NULL,lease_until=NULL,updated_at=? WHERE task_id=?",state,version,error,ts(now),t.taskId());
             return true;
         }));
     }
@@ -147,11 +147,11 @@ import org.springframework.transaction.support.TransactionTemplate;
         if("COMPARISON_UPDATE".equals(t.taskType())){
          var c=comparisonContext(t.taskId());int total=attemptTotal(t.taskId());
          boolean retry=total<c.attemptLimit()&&c.cycleDate().equals(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
-         jdbc.update("UPDATE scheduled_task SET state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",
+         jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",
           retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(total==1?comparisonRetryFirst:comparisonRetrySecond)),ts(now),t.taskId());return;
         }
         boolean retry=t.attemptCount()<3;
-        jdbc.update("UPDATE scheduled_task SET state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(t.attemptCount()==1?60:120)),ts(now),t.taskId());
+        jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(t.attemptCount()==1?60:120)),ts(now),t.taskId());
     }
     public Task retry(String id,Instant now) {
         return tx.execute(status->{var t=locked(id);if(!"FAILED".equals(t.state()))throw error("TASK_STATE_CONFLICT",HttpStatus.CONFLICT);
@@ -159,13 +159,13 @@ import org.springframework.transaction.support.TransactionTemplate;
              var c=comparisonContext(id);
              if(!c.cycleDate().equals(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate())||attemptTotal(id)>=c.attemptLimit()
                ||!COMPARISON_RETRYABLE.contains(t.errorCode()==null?"":t.errorCode()))throw error("COMPARISON_RETRY_NOT_ALLOWED",HttpStatus.CONFLICT);
-             jdbc.update("UPDATE scheduled_task SET state='QUEUED',error_code=NULL,version_id=NULL,next_at=?,updated_at=? WHERE task_id=?",ts(now),ts(now),id);
-            }else jdbc.update("UPDATE scheduled_task SET state='QUEUED',attempt_count=0,error_code=NULL,version_id=NULL,next_at=?,updated_at=? WHERE task_id=?",ts(now),ts(now),id);
+             jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='QUEUED',error_code=NULL,version_id=NULL,next_at=?,updated_at=? WHERE task_id=?",ts(now),ts(now),id);
+            }else jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='QUEUED',attempt_count=0,error_code=NULL,version_id=NULL,next_at=?,updated_at=? WHERE task_id=?",ts(now),ts(now),id);
             return get(id);});
     }
     public Task cancel(String id,Instant now) {
         return tx.execute(status->{var t=locked(id);if(!Set.of("QUEUED","RETRY_WAIT").contains(t.state()))throw error("TASK_STATE_CONFLICT",HttpStatus.CONFLICT);
-            jdbc.update("UPDATE scheduled_task SET state='CANCELLED',updated_at=? WHERE task_id=?",ts(now),id);return get(id);});
+            jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='CANCELLED',updated_at=? WHERE task_id=?",ts(now),id);return get(id);});
     }
     public void enqueueDaily(List<String> instruments,Instant now) {
         var local=now.atZone(ZoneId.of("Asia/Shanghai"));var due=local.getHour()<20?local.toLocalDate().minusDays(1):local.toLocalDate();
