@@ -42,21 +42,21 @@
     "external_calls": 0,
     "production_containers_changed": false
   },
-  "deployment": "not performed; original Docker disk candidate located, restoration approval pending",
-  "production_v11_migration": false,
+  "deployment": "V11 deployed; original Docker data recovered; manual browser and cloud acceptance pending",
+  "production_v11_migration": true,
   "real_browser_acceptance": "pending",
   "real_maas_semantic_acceptance": "pending; authorized calls0",
   "manual_business_data_source_calls": 0,
   "manual_maas_calls": 0,
   "manual_mail_sends": 0,
-  "isolated_test_database": "stopped after tests; disposable tmpfs",
+  "isolated_test_database": "backup restore verified in labelled tmpfs; stopped",
   "environment": {
     "docker_contexts_checked": [
       "desktop-linux",
       "default"
     ],
-    "original_compose_containers_found": false,
-    "original_named_volumes_found": false,
+    "original_compose_containers_found": true,
+    "original_named_volumes_found": true,
     "user_reports_no_reset": true,
     "existing_local_backups": [
       {
@@ -78,15 +78,81 @@
         "contents_reported": false
       }
     ],
-    "conclusion": "Cannot establish location or freshness of original production data; do not replace with empty stack or call earlier partial backups a complete recovery.",
+    "conclusion": "Original volume and records recovered; previous configuration-change cause not established.",
     "candidate_original_disk": {
       "path": "D:/DockerData/DockerDesktopWSL/disk/docker_data.vhdx",
       "bytes": 21128806400,
       "last_modified_local": "2026-10-20T00:22:29+08:00",
-      "contents_not_mounted_or_verified": true
+      "contents_not_mounted_or_verified": false
     },
-    "current_disk_root": "C:/Users/刘太荃/AppData/Local/Docker/wsl",
+    "current_disk_root": "D:/DockerData/DockerDesktopWSL",
     "older_disk_backup_root": "D:/DockerMigrationBackup-20261013",
-    "candidate_restore_approval": "pending: global Docker data directory switch and restart"
-  }
+    "candidate_restore_approval": "explicit user approval; executed",
+    "disk_backup": {
+      "root": "D:/DockerMigrationBackup-20261020-sdd008c",
+      "bytes": 21128806400,
+      "sha256": "1e895ec42baccda60fcd50980fc1c169a9666bdae95e60e5dfbc8f953e512850",
+      "copy_matches": true
+    },
+    "stale_socket_directories": "Renamed and preserved docker-secrets-engine and Docker/run siblings, each containing only its zero-byte stale socket; nothing deleted."
+  },
+  "ai_gate_enabled": false,
+  "backup_before_v11": {
+    "at": "2026-10-20T14:17:19.525489+08:00",
+    "backup": "E:\\aiStock\\项目代码\\stock-system\\runtime\\sdd008c\\prediction-before-v11-20261020_141717.sql",
+    "bytes": 521513,
+    "sha256": "d30f32f3d8aa5b0c04d1acf34dec39f3b21b730140ff1d5e8102885eacfe6f8e",
+    "dedicatedAccount": true,
+    "isolatedRestore": true,
+    "originalAndRestoredMetadata": [
+      "10\t1",
+      "1",
+      "22"
+    ],
+    "productionV11Applied": false
+  },
+  "deployed_checks": {
+    "18080": {
+      "status": 200,
+      "health": {
+        "status": "UP"
+      }
+    },
+    "18081": {
+      "status": 200,
+      "health": {
+        "status": "UP"
+      }
+    },
+    "18082": {
+      "status": 200,
+      "health": {
+        "status": "UP"
+      }
+    },
+    "18083": {
+      "status": 200,
+      "health": {
+        "status": "UP"
+      }
+    },
+    "18085": {
+      "status": 200,
+      "health": {
+        "status": "UP"
+      }
+    },
+    "/api/v1/portfolio-questions?analysisId=00000000-0000-4000-8000-000000000000": 401,
+    "/internal/portfolio-questions": 404,
+    "migration": [
+      "11\t1",
+      "portfolio_question_operation",
+      "portfolio_question_result"
+    ],
+    "oldValuationUnchanged": true,
+    "servedPortfolioAssetMatches": true
+  },
+  "old_images_preserved_suffix": "before-sdd008c-20261020",
+  "full_image_rollback_executed": false,
+  "scheduler": "Original container restarted with original flags unchanged; periodic external activity distinct from manual acceptance calls."
 }

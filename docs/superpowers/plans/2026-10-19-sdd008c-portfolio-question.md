@@ -125,18 +125,18 @@ assertThat(otherKindStillOwnsSlot()).isTrue();
 
 **Interfaces:** createQuestion(Request)->Promise<Receipt>；getQuestionOperation(UUID)、getQuestionAnswer(UUID)、listQuestions(analysisId,before?,upper?)、getPortfolioRule(analysisId,topic)。Panel props analysis:PortfolioAnalysis/currentBookRevision:string|null，挂载于已选估值内，key=analysisId；后端返回完整固定限制，前端不计算金额。
 
-- [ ] Step1：前端RED：免费规则不POST、常用按钮只填文本；告知未勾不可发、无估值/全缺/空禁止；切账号/估值清告知与旧答案、迟到不串；刷新仅GET恢复；规则在AI关闭可用；失败保留估值和旧回答。sessionStorage只UUID/analysisId，存储失败阻止新发送以免刷新丢失后误重复。
-- [ ] Step2：实现严格typed API和独立面板，当前请求发送后冻结问题/id，pending显示查询原请求；404保留未知状态，不自动换新ID。用户明确恢复只能原POST；终态用户明确再发才新ID。规则与AI源标签、固定警示、依据日期、来源可展开；无v-html。
-- [ ] Step3：网关精确白名单路径/查询，转发Cookie/Origin/XSRF/Trace，不透传伪造服务头；connect2/read65/retryNever；Nginx AI正则新增portfolio-questions，普通8秒与portfolio-analyses60秒不变。匿名401/内部404/真实9秒隔离HTTP探针验证代理不提前中断。
+- [x] Step1：前端RED：免费规则不POST、常用按钮只填文本；告知未勾不可发、无估值/全缺/空禁止；切账号/估值清告知与旧答案、迟到不串；刷新仅GET恢复；规则在AI关闭可用；失败保留估值和旧回答。sessionStorage只UUID/analysisId，存储失败阻止新发送以免刷新丢失后误重复。
+- [x] Step2：实现严格typed API和独立面板，当前请求发送后冻结问题/id，pending显示查询原请求；404保留未知状态，不自动换新ID。用户明确恢复只能原POST；终态用户明确再发才新ID。规则与AI源标签、固定警示、依据日期、来源可展开；无v-html。
+- [x] Step3：网关精确白名单路径/查询，转发Cookie/Origin/XSRF/Trace，不透传伪造服务头；connect2/read65/retryNever；Nginx AI正则新增portfolio-questions，普通8秒与portfolio-analyses60秒不变。匿名401/内部404/真实9秒隔离HTTP探针验证代理不提前中断。
 - [ ] Step4：pnpm --dir frontend exec vitest run --maxWorkers=2及build，网关全回归；实际浏览器或用户手动验收窄屏/键盘/切换/刷新，未经真实检查保留pending。feat: 展示持仓问答与只读恢复。
 
 ## Task 6: 整片验证、备份和部署交接
 
 **Files:** docs/verification-sdd008c.md、docs/evidence/sdd008c.json、docs/implementation-status.md、docs/pending-items.md；本片测试说明。
 
-- [ ] Step1：核对专用测试容器label/tmpfs及五个严格_test库URL，完整Maven串行 clean verify；前端全套和build。统计当次XML实际计数，不沿用745/187。
-- [ ] Step2：沿Native一次独立整片审查（使用requesting-code-review），Critical/Important实际复现修复；minor如延期写明。不让审查者读密钥或私人正文。
-- [ ] Step3：预测库专属账号V10一致性备份（私有runtime被Git忽略），隔离tmpfs独立库恢复，元数据核验；保存预测/网关/前端旧镜像。无DB生产删除。仅部署受影响服务，V11及健康/匿名401/内部404/真实资源校验；原后台开关不改。
+- [x] Step1：核对专用测试容器label/tmpfs及五个严格_test库URL，完整Maven串行 clean verify；前端全套和build。统计当次XML实际计数，不沿用745/187。
+- [x] Step2：沿Native一次独立整片审查（使用requesting-code-review），Critical/Important实际复现修复；minor如延期写明。不让审查者读密钥或私人正文。
+- [x] Step3：预测库专属账号V10一致性备份（私有runtime被Git忽略），隔离tmpfs独立库恢复，元数据核验；保存预测/网关/前端旧镜像。无DB生产删除。仅部署受影响服务，V11及健康/匿名401/内部404/真实资源校验；原后台开关不改。
 - [ ] Step4：本片默认关闭部署自查，授权开启后先免费规则/本人历史/告知验收，确认无模型调用；真实AI必须另询调用上限，初次建议最多1次，失败不自动追加；每次生成/保存/刷新核对数字、refs和日期，同时人工评价自然与贴题，不因结构通过宣称完全可信。
 - [ ] Step5：记录实际云调用数、用户页面结果、原估值未变、备份/迁移/镜像和剩余待办。回退旧镜像或关闭入口，保留V11和问答记录，不DROP；完整旧镜像回退未实跑则直说。临时测试DB在全部复核后停止，仅操作已标记fixture，不碰生产卷。
 - [ ] Step6：选择性提交文档，检查git diff --check和工作树，保留FR-09其他范围、模型实验/长期运行/CodeArts真实证据等原待办。不把规则已完成当AI真实验收成功。
@@ -170,3 +170,7 @@ Task1—4已完成；Task5代码已接入，前端203项及严格构建、网关
 ## 2026-10-20 审查与恢复交接
 
 完整后端791/前端205及构建通过；独立审查Critical0 Important1 Minor0，输入拒绝恢复陷阱已复现修复并通过完整前端回归。Nginx真实隔离探针通过。发现D:/DockerData/DockerDesktopWSL/disk/docker_data.vhdx候选原磁盘，当前Docker配置指C盘；全局切换需明确确认，恢复方案已保存。Task5页面门、Task6生产备份/部署/云端验收继续未完成，执行workspace保留供继续。
+
+## 恢复后检查点
+
+原数据恢复、V10备份隔离恢复、三个旧镜像保留、V11部署及健康/鉴权/资产/旧估值哈希核验通过。实际页面和真实云端仍待验收；完整旧镜像回退未实跑，默认AI关闭。见verification-sdd008c.md最新结果。
