@@ -29,6 +29,9 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  admin-task:
+    actions-enabled: ${ADMIN_TASK_ACTIONS_ENABLED:false}
+    retry-cooldown-seconds: ${ADMIN_TASK_RETRY_COOLDOWN_SECONDS:60}
   user:
     url: ${USER_SERVICE_URL:}
   comparison-update:

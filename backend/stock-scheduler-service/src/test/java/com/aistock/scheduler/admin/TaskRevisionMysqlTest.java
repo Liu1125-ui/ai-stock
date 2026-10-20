@@ -26,6 +26,7 @@ class TaskRevisionMysqlTest {
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
         jdbc=new JdbcTemplate(ds);
         assertEquals("stock_scheduler_test",jdbc.queryForObject("select database()",String.class));
+        jdbc.update("delete from admin_task_operation");
         jdbc.update("delete from comparison_update_context");
         jdbc.update("delete from task_attempt");
         jdbc.update("delete from scheduled_task");
