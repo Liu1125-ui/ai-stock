@@ -23,7 +23,7 @@ export async function request<T>(path:string,method='GET',body?:unknown,retried=
  requireAuthenticationGeneration(generation)
  if(!response.ok){
   if(response.status===403&&payload.code==='ACCESS_DENIED'&&method!=='GET'&&!retried){requireAuthenticationGeneration(generation);resetCsrf();await refreshCsrf();requireAuthenticationGeneration(generation);return request<T>(path,method,body,true,generation)}
-  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/messages')||path.startsWith('/alerts')||path.startsWith('/notification-preferences')||path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/instruments')||path.startsWith('/predictions')||path.startsWith('/stock-questions')||path.startsWith('/stock-analyses')||path.startsWith('/comparison-explanations')||path.startsWith('/comparisons')||path.startsWith('/portfolio-analyses')||path==='/models'))window.dispatchEvent(new Event('aistock:auth-required'))}
+  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/messages')||path.startsWith('/alerts')||path.startsWith('/notification-preferences')||path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/instruments')||path.startsWith('/predictions')||path.startsWith('/stock-questions')||path.startsWith('/stock-analyses')||path.startsWith('/comparison-explanations')||path.startsWith('/comparisons')||path.startsWith('/portfolio-questions')||path.startsWith('/portfolio-analyses')||path==='/models'))window.dispatchEvent(new Event('aistock:auth-required'))}
   throw new ApiError(payload.code,payload.message||'操作未完成',response.status)
  }
  return payload.data

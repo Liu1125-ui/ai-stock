@@ -3,6 +3,7 @@ import {computed,onUnmounted,ref,watch} from 'vue'
 import {useAuthStore} from '../../stores/auth'
 import {ApiError} from '../../api/auth'
 import * as api from '../../api/portfolioAnalyses'
+import PortfolioQuestionPanel from './PortfolioQuestionPanel.vue'
 const props=defineProps<{currentBookRevision:string|null}>()
 const auth=useAuthStore(),owner=computed(()=>auth.profile?.userId||'')
 const selected=ref<api.PortfolioAnalysis|null>(null),history=ref<api.PortfolioAnalysisSummary[]>([])
@@ -60,6 +61,7 @@ onUnmounted(()=>{epoch++;historySequence++;resultSequence++;operationSequence++}
    <details class="evidence"><summary>查看本行价格来源与版本</summary><p>{{line.quote.provider}} · {{line.quote.priceBasis}} · 收盘价 {{line.quote.close??'缺失'}} · {{freshnessLabels[line.quote.freshness]}}</p><p>行情版本 {{line.quote.versionId??'无'}}；内容指纹 {{line.quote.contentHash??'无'}}</p><p v-if="line.quote.calendarVersionId">日历版本 {{line.quote.calendarVersionId}}；核验至 {{line.quote.checkedThrough}}；指纹 {{line.quote.calendarHash}}</p><p>持仓记录版本 {{line.positionRevision}}</p></details>
   </article>
   <p class="hint small">金额逐行四舍五入后加总。显示占比之和可能有0.01%的舍入差；零成本或舍入后成本为零时不计算成本收益率。集中度仅反映单股占比，不代表完整风险评级；本分析不含现金分红、自动公司行为调整或已实现收益。</p>
+  <PortfolioQuestionPanel :key="selected.analysisId" :analysis="selected" :current-book-revision="currentBookRevision" />
   <details class="evidence"><summary>查看本次保存信息</summary><p>分析编号 {{selected.analysisId}} · 保存于 {{selected.createdAt}}</p><p>公式 {{selected.formulaVersion}} · 依据指纹 {{selected.sourceHash}}</p></details>
  </template>
  <p v-else-if="!initializing&&!resultLoading" class="hint">还没有选中的估值分析。可主动生成，或从下方历史记录中查看。</p>

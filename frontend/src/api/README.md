@@ -17,3 +17,5 @@ questions.ts：本人保存分析的问答POST/列表/详情/操作GET，沿用�
 alerts.ts：当前用户预警规则与通知偏好API；阈值以十进制字符串传输，requestId用于创建幂等，revision用于并发更新保护。
 
 comparisons.ts：股票比较的固定选源、幂等创建、本人恢复/详情/摘要历史；全部通过现有会话与CSRF request方法。
+
+portfolioQuestions.ts：本人固定估值的规则GET和问答POST/历史/恢复；不携带持仓正文，POST仅操作号、估值号、问题和告知确认。
