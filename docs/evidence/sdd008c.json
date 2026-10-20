@@ -9,11 +9,12 @@
     "failures": 0,
     "errors": 0,
     "skipped": 0,
-    "source_unchanged_after_run": true
+    "source_unchanged_after_run": false,
+    "note": "791 full-reactor baseline predates this bugfix; current changed module independently verify245 passed, other backend modules unchanged"
   },
   "frontend": {
     "files": 45,
-    "tests": 205,
+    "tests": 206,
     "build_passed": true,
     "existing_large_chunk_warning": true
   },
@@ -50,7 +51,7 @@
     "narrow_keyboard_selection": "user confirmed narrow layout, Tab/Enter and rule switching normal",
     "ai_generation": "one user send failed AI_UNAVAILABLE; no answer saved"
   },
-  "real_maas_semantic_acceptance": "not passed: sole authorized attempt failed; no automatic retry",
+  "real_maas_semantic_acceptance": "pending authorized retest after local fix e080f78; original single attempt failed",
   "manual_business_data_source_calls": 0,
   "manual_maas_calls": 1,
   "manual_mail_sends": 0,
@@ -174,5 +175,22 @@
     "root_cause": "35.037s elapsed matches configured 35s deadline; generic error mapping prevents definitive transport/provider diagnosis",
     "additional_calls": 0,
     "gate_closed_after_attempt": true
+  },
+  "timeout_bugfix": {
+    "commit": "e080f78",
+    "at": "2026-10-20T15:12:11.388370+08:00",
+    "prediction_module_tests": 245,
+    "frontend_tests": 206,
+    "frontend_build": true,
+    "red_then_green": true,
+    "new_real_calls": 0,
+    "ai_gate_enabled": false,
+    "health": 200,
+    "saved_valuation_and_failed_operation_unchanged": true,
+    "served_asset_matches": "PortfolioPage-B_sXK6ph.js",
+    "original_live_failure_unique_root_cause_proven": false,
+    "official_reference": "https://support.huaweicloud.com/intl/en-us/model-call-maas/model-call-005.html",
+    "fix": "portfolio V4 thinking disabled; safe timeout/connection categories; clear terminal UI; no retry or deadline increase",
+    "retest": "requires separate cloud-call authorization"
   }
 }
