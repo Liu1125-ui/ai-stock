@@ -49,11 +49,11 @@
     "free_rules": "user confirmed normal",
     "refresh_preserves_valuation": "user confirmed preserved",
     "narrow_keyboard_selection": "user confirmed narrow layout, Tab/Enter and rule switching normal",
-    "ai_generation": "one user send failed AI_UNAVAILABLE; no answer saved"
+    "ai_generation": "SUCCEEDED 2.737s, one answer saved, actual reload restored it; required refs verified"
   },
-  "real_maas_semantic_acceptance": "pending authorized retest after local fix e080f78; original single attempt failed",
+  "real_maas_semantic_acceptance": "one authorized retest succeeded; one LIMITATION response checked; not all-question guarantee",
   "manual_business_data_source_calls": 0,
-  "manual_maas_calls": 1,
+  "manual_maas_calls": 2,
   "manual_mail_sends": 0,
   "isolated_test_database": "backup restore verified in labelled tmpfs; stopped",
   "environment": {
@@ -191,6 +191,29 @@
     "original_live_failure_unique_root_cause_proven": false,
     "official_reference": "https://support.huaweicloud.com/intl/en-us/model-call-maas/model-call-005.html",
     "fix": "portfolio V4 thinking disabled; safe timeout/connection categories; clear terminal UI; no retry or deadline increase",
-    "retest": "requires separate cloud-call authorization"
+    "retest": "authorized once; SUCCEEDED2.737s and persisted/actual reload verified"
+  },
+  "real_maas_retest": {
+    "at": "2026-10-20T15:20:43.358964+08:00",
+    "operation": {
+      "error": null,
+      "state": "SUCCEEDED",
+      "seconds": 2.737
+    },
+    "status": "ANSWERED",
+    "topic": "LIMITATION",
+    "paragraphs": 1,
+    "referenceCount": 5,
+    "allReferencesExistAndMatchSavedValues": true,
+    "requiredLimitReferencesPresent": true,
+    "newManualModelAttempts": 1,
+    "automaticRetries": 0,
+    "answerContentSha256": "c8817fc4b0110467a6d18b4420a22e9092f07b2d372ad470786c2454b854914d",
+    "privateContentPrinted": false,
+    "gateClosed": true,
+    "refreshBrowserAcceptance": "actual browser reload restored saved answer without new send; source details expanded",
+    "sourceIdHashBookAndDateMatch": true,
+    "semanticCheck": "one LIMITATION answer directly describes saved coverage, date freshness and profit exclusions; not a guarantee of other questions or all semantic correctness",
+    "screenshot": "runtime/sdd008c/retest-proof.png"
   }
 }
