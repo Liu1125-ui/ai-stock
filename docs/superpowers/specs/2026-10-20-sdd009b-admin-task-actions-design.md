@@ -1,6 +1,6 @@
 # SDD-009B 管理员任务受控重试与取消详细设计
 
-日期：2026-10-20。状态：用户已确认本片范围；本详细设计已完成自审并经用户确认；实施计划已编写，待用户审核。尚未编写实施计划、产品代码或数据库迁移，未部署本片功能。
+日期：2026-10-20。状态：用户已确认本片范围；原详细设计已确认；本次按用户采纳的五项优化同步修订，配套实施计划待最终审核。尚未编写实施计划、产品代码或数据库迁移，未部署本片功能。
 
 ## 1. 目标、依据与边界
 
@@ -67,7 +67,7 @@ scheduled_task新增revision BIGINT NOT NULL DEFAULT 0，CHECK revision>=0。API
 ### 4.2 单事务命令流程
 
 1. 校验Origin、JSON格式及大小，权威解析管理员身份；身份服务不可用时拒绝，不能用缓存ADMIN兜底。
-2. 校验路径UUID、正文operationId、expectedRevision、reasonCode与可选note；拒绝未知字段、重复JSON字段、任何查询参数及过长内容。
+2. 校验路径UUID、正文operationId、expectedRevision、reasonCode；拒绝未知字段、重复JSON字段、任何查询参数及过长内容。
 3. 在本库事务内以operation_id唯一键登记命令，绑定当前actor_user_id、task_id、action与规范化请求哈希。并发相同编号由唯一键串行化，不进行业务HTTP调用。
 4. 同编号同管理员同内容且已有终态：返回已保存回执，不再校验旧版本，不再次改任务。不同管理员或内容复用编号：409 OPERATION_KEY_CONFLICT，不泄露原操作内容。
 5. 锁定scheduled_task行，再读取该任务比较上下文、尝试与最近人工重试时间。比对expectedRevision，重新执行全部状态/类型/预算/冷却判断，不信任按钮状态。
@@ -85,13 +85,13 @@ scheduled_task新增revision BIGINT NOT NULL DEFAULT 0，CHECK revision>=0。API
 admin_task_operation字段：
 
 - operation_id CHAR(36)主键，全局唯一；task_id CHAR(36)关联本库任务，保留本库外键可行；actor_user_id CHAR(36)仅外部用户引用，无跨库外键。
-- action VARCHAR(16)：RETRY/CANCEL；request_hash CHAR(64)；expected_revision BIGINT；reason_code VARCHAR(32)；note VARCHAR(200)可空。
+- action VARCHAR(16)：RETRY/CANCEL；request_hash CHAR(64)；expected_revision BIGINT；reason_code VARCHAR(32)。
 - outcome VARCHAR(16)：事务内登记PENDING、终态APPLIED/REJECTED；仅终态可提交。result_code VARCHAR(64)有限枚举。
 - before_state、after_state VARCHAR(24)可空；before_revision、after_revision BIGINT可空；requested_at、finished_at DATETIME(3)；冷却及审计索引(task_id,action,outcome,finished_at,operation_id)，历史分页索引(task_id,requested_at,operation_id)。
 
 不要将“仅终态可提交”误实现为MySQL行级CHECK禁止插入PENDING；使用事务程序保证并测试回滚，CHECK约束限定枚举与非负数即可。所有回执保留提交时状态与版本，后续worker推进不得改写历史回执。
 
-reasonCode供管理员选择：RETRY_DEPENDENCY_RECOVERED、RETRY_TRANSIENT_FAILURE、CANCEL_NOT_NEEDED、CANCEL_DUPLICATE_REQUEST，分别绑定对应action；不是替换任务原error_code。note可选，去首尾空白后最多200字符，禁止控制字符，仅供简短运维说明；提示不要填写密码、Token或个人信息，日志不输出原正文。前端文本方式渲染，不能v-html。
+reasonCode供管理员选择：RETRY_DEPENDENCY_RECOVERED、RETRY_TRANSIENT_FAILURE、CANCEL_NOT_NEEDED、CANCEL_DUPLICATE_REQUEST，分别绑定对应action；不是替换任务原error_code。第一版只选固定原因，不提供自由备注，API拒绝note等未知字段，数据库不新增note列。管理员身份、原因、时间及前后状态已构成基本追踪记录；自由备注后续另行设计。前端文本方式渲染，不能v-html。
 
 新增记录不属于防篡改合规审计系统。当前本片不自动清理，保留策略后续独立制定；数据库管理员仍可修改底层数据，不宣称不可篡改。
 
@@ -103,7 +103,7 @@ reasonCode供管理员选择：RETRY_DEPENDENCY_RECOVERED、RETRY_TRANSIENT_FAIL
 
 GET /api/v1/admin/tasks/{taskId}/action-options，无查询参数。
 
-返回taskId、revision字符串、queriedAt、retry与cancel各自的allowed、reasonCode、message及retryAvailableAt（如适用，可空）。读取任务/尝试/比较上下文/冷却记录时使用与009A一致的本库只读快照；worker开关及全局写开关也参与提示。不创建命令、不产生副作用。
+返回taskId、revision字符串、queriedAt、actionsEnabled布尔值、retry与cancel各自的allowed、reasonCode、message及retryAvailableAt（如适用，可空）。actionsEnabled仅说明管理员写入口全局开关，不代表当前任务允许新的重试或取消；用于恢复原请求入口的提示，服务端POST仍重新校验。读取任务/尝试/比较上下文/冷却记录时使用与009A一致的本库只读快照；worker开关及全局写开关也参与提示。不创建命令、不产生副作用。
 
 页面先显示详情，再请求此接口。能力判断仅为用户提示，POST必须重新检查。现有009A列表和详情DTO保持不变，避免把操作能力缓存进列表。读取失败显示“操作条件暂不可用”，不默认放行。
 
@@ -112,7 +112,7 @@ GET /api/v1/admin/tasks/{taskId}/action-options，无查询参数。
 POST /api/v1/admin/tasks/{taskId}/retry
 POST /api/v1/admin/tasks/{taskId}/cancel
 
-Content-Type:application/json，正文最多4KiB，必须X-Aistock-Admin-Action:1。正文精确字段：operationId为客户端生成的规范UUID；expectedRevision为非负规范十进制字符串（不超Long.MAX_VALUE）；reasonCode为对应操作的枚举；note可选。无用户ID、内部attemptId、租约、预算、worker开关或新任务参数。
+Content-Type:application/json，正文最多4KiB，必须X-Aistock-Admin-Action:1。正文精确字段：operationId为客户端生成的规范UUID；expectedRevision为非负规范十进制字符串（不超Long.MAX_VALUE）；reasonCode为对应操作的枚举；第一版不接收自由备注字段。无用户ID、内部attemptId、租约、预算、worker开关或新任务参数。
 
 HTTP 200：APPLIED回执，表示状态变更已提交；非任务执行成功。相同成功命令的重放仍200。
 
@@ -140,11 +140,15 @@ GET /api/v1/admin/tasks/{taskId}/operations?limit=20&cursor=...：当前ADMIN可
 
 在现有任务详情中新增“管理员操作”和“操作记录”，不塞入每行快捷按钮，避免误点。动作条件由action-options决定，禁用按钮旁保留具体文字原因。权限、任务切换、401/403继续使用009A共享失效边界：任一区域撤权，所有任务敏感数据清空并使迟到响应失效。
 
-点击允许的动作弹出确认框，显示股票、任务类型、目标日期、当前状态及动作影响。重试说明“只会重新排队，可能继续访问行情服务，不能保证成功”；取消说明“只取消当前未执行任务，不撤销结果，不关闭后续自动计划”。必须选择对应原因，可选简短说明；取消对话框不产生operationId或请求。
+点击允许的动作弹出确认框，显示股票、任务类型、目标日期、当前状态及动作影响。重试说明“只会重新排队，可能继续访问行情服务，不能保证成功”；取消说明“只取消当前未执行任务，不撤销结果，不关闭后续自动计划”。必须选择对应原因，不提供自由备注；取消对话框不产生operationId或请求。
 
-确认提交前生成operationId，保存taskId/action/expectedRevision/规范化表单并禁用重复提交。仅此少量待确认信息按当前userId分区保存在sessionStorage，以恢复刷新或网络中断；不保存Cookie/Token/密码，不保留自由note到浏览器存储。需要恢复同编号POST时note由内存原请求保留；刷新丢失原note后仅允许GET查询，不凭缺失内容重发。切换账号/退出清理内存及当前会话存储；同身份凭证变更、会话失效也不能显示旧敏感数据。
+确认提交前生成operationId，保存不可编辑的原请求：taskId/action/operationId/expectedRevision/reasonCode，并禁用重复提交。按当前userId分区保存在sessionStorage，额外记录createdAt用于显示；不保存Cookie/Token/密码或自由文本。刷新时先校验固定字段、类型、UUID、版本、原因及task绑定，非法存储仅报恢复信息损坏，不能据此直接发POST。切换账号或退出清理；任何请求仍校验当前权威身份，客户端存储不是授权凭据。
 
-网络超时、502/503或失去响应时显示“操作结果尚未确认”，保留编号，提供“查询原操作结果”；不自动重试POST、不生成新编号，也不宣称失败未执行。GET404不能证明之前POST未提交（原事务可能未提交），维持未知状态，允许手动再查。未知请求未解决时该任务写按钮保持禁用，用户可继续只读浏览其他任务；跨标签页重复新编号仍由revision及行锁限制。
+网络超时、502/503或失去响应时显示“操作结果尚未确认”，提供“查询原操作结果”；不自动重试POST、不生成新编号，也不宣称失败未执行。GET404不能证明之前POST未提交（原事务可能未提交），维持未知状态。刷新或重新进入页面只自动GET，不自动补发。
+
+为避免请求根本没有到达时永久卡住，新增“恢复原请求”人工入口：查询后仍未确认，可再次打开确认框，清楚说明“若原请求已完成，将返回原结果；若尚未登记，可能现在执行”。管理员明确确认后仅发送相同taskId/action/operationId/expectedRevision/reasonCode，不能改版本、原因或编号；每次人工确认最多一个POST。恢复期间禁用重复点击；成功返回原回执或按当前任务锁内条件处理，冲突则返回持久拒绝，不得替换为新请求。失去响应继续保留原请求，管理员可再次先查后确认恢复，不做定时重发。写入口关闭、会话失效或权限丢失仍拒绝恢复，保留只读查回执途径。
+
+未知请求未解决时当前任务的“新重试/新取消”保持禁用，但恢复原请求不依赖原动作能力仍allowed（任务可能已推进，查询回执暂未返回）；它依赖当前ADMIN身份、写入口开启及原请求完整。服务端仍先安全鉴权、同编号重放，未登记时才重新校验旧expectedRevision和所有规则。其他任务可只读浏览，其他标签页的新编号由revision/行锁限制。
 
 APPLIED后展示“已重新排队/已取消”及回执时间，刷新当前详情、能力和操作历史；列表按当前已应用条件刷新，不把操作回执的QUEUED冒充worker尚未领取。REJECTED展示安全原因并刷新，管理员若要再次尝试必须基于新能力/版本重新确认，生成新编号。操作回执本身不随worker后续状态更新。
 
@@ -166,23 +170,27 @@ MS-04 admin包新增操作DTO、政策判断、命令应用、操作仓储与公
 
 - 政策：三类型、全部现有状态、未知类型/错误、白名单分隔、残留租约或UNKNOWN尝试、worker/全局开关、冷却首轮及60秒边界、比较同日/跨日/预算耗尽和context损坏。
 - revision：每一种既有写入路径递增；相同毫秒多次状态变化仍不同；幂等创建与只读不递增；JSON大整数保持字符串；旧版本操作拒绝。
-- 命令：同编号并发仅一次APPLIED；相同回执重放；不同内容或管理员编号冲突；相同旧版本不同管理员至多一笔生效；原因与note规范化；拒绝记录提交；异常回滚无半笔数据。
+- 命令：同编号并发仅一次APPLIED；相同回执重放；不同内容或管理员编号冲突；相同旧版本不同管理员至多一笔生效；固定原因绑定、未知备注字段拒绝；拒绝记录提交；异常回滚无半笔数据。
 - worker竞争：取消先提交无法领取；领取先提交取消拒绝；重试后领取生成新ordinal，累计历史完整；比较重试不补预算；跨日待领取过期；RUNNING/RECONCILING和旧回执不可被人工覆盖。
 - HTTP安全：匿名/USER/ADMIN/禁用/会话撤销、伪造actor与内部头、身份服务故障、可信/不可信/缺失Origin、JSON大小/类型/重复字段、路径与方法白名单、直连调度服务与真实Feign转发、CORS预检无副作用。
-- 只读回归：009A列表/详情/尝试不创建操作，不改变任务revision；原游标边界与no-store不变；未知错误安全映射，不输出Token、note或原始异常。
-- 前端：禁用原因、确认取消不发请求、重复点击一次POST、状态冲突刷新、超时先GET回执、刷新恢复只查询、未知编号404不误标未执行、账号/任务切换迟到响应、子区403共享清空、原任务筛选保持、窄屏与实际键盘。
+- 只读回归：009A列表/详情/尝试不创建操作，不改变任务revision；原游标边界与no-store不变；未知错误安全映射，不输出Token或原始异常。
+- 前端：禁用原因、确认取消不发请求、重复点击一次POST、状态冲突刷新、超时先GET回执、刷新默认只查询、未知编号404不误标未执行、人工恢复同编号原请求且不自动POST、账号/任务切换迟到响应、子区403共享清空、原任务筛选保持、窄屏与实际键盘。
 - 完整回归、正式构建、一次独立代码审查及问题修复通过后才能部署。测试数量不等于覆盖率，仍保留项目覆盖率/性能/长期运行待办。
 
 部署前备份原MS-04库，保留旧scheduler/gateway/frontend镜像及校验值；迁移后默认写开关关闭，先验收旧只读业务、操作条件和历史。隔离环境以固定样本及mock业务客户端验证真正重试/取消；不能为验收在生产篡改任务或预算。
 
-如需真实写操作验收，另行取得具体task_id、动作及供应商调用预算授权，并明确worker自动尝试上限，监测任务和回执；没有合适对象时保留“真实写链路待验收”，不能凭界面禁用状态声称整个功能通过。既有自动任务配置不擅自修改。故障先关闭管理员写开关，再回旧镜像；新增字段和记录保留，不自动倒灌备份或删除数据，完整回退没有实跑则明确说明。
+验收分三阶段记录：隔离真实命令验证、默认关闭的本机部署核验、限定对象和预算的真实写链路。前两阶段不能替代第三阶段；未完成第三阶段不得标记本片完整验收或把生产写入口长期关闭说成功能已完成。如需真实写操作验收，另行取得具体task_id、动作及供应商调用预算授权，并明确worker自动尝试上限，监测任务和回执；没有合适对象时保留“真实写链路待验收”，不能凭界面禁用状态声称整个功能通过。既有自动任务配置不擅自修改。故障先关闭管理员写开关，再回旧镜像；新增字段和记录保留，不自动倒灌备份或删除数据，完整回退没有实跑则明确说明。
 
 ## 10. 自审与待审核结论
 
 已逐项核对TaskRepository全部创建/领取/过期/核对/完成/重试/取消写入、TaskWorker类型开关、比较上下文与预算、TaskController内部契约、SessionIdentityClient、管理员鉴权过滤器、网关精确白名单及V1—V8迁移。
 
-已消除歧义：版本是独立revision，不用毫秒updated_at充当并发版本；operationId与后台attemptId分开；重试只入队，取消不关后续计划；人工操作不会删除尝试或修改已保存业务结果；比较预算满时允许保持不可重试；回执未知不能自动重发；审计终态与任务修改同事务；回退旧worker前关闭新写入口；读取条件不代表提交时仍满足。
+已消除歧义：版本是独立revision，不用毫秒updated_at充当并发版本；operationId与后台attemptId分开；重试只入队，取消不关后续计划；人工操作不会删除尝试或修改已保存业务结果；比较预算满时允许保持不可重试；回执未知不能自动重发，但可再次确认后恢复同编号原请求；审计终态与任务修改同事务；回退旧worker前关闭新写入口；读取条件不代表提交时仍满足。
 
 本片不更改主需求、任务书顺序或13业务，不将其余后台管理功能标为完成。本次设计实际由Codex整理，CodeArts真实使用证据仍待用户补充；没有新增文献收录或实验效果承诺。
 
 详细设计已经用户确认。下一步：审核配套七项实施计划，通过后沿用当前对话逐项执行方式按TDD编码。本文件是设计，不是已实现或已验收证明。
+
+## 11. 2026-10-20优化修订
+
+用户采纳：人工恢复同编号原请求、第一版固定原因不提供自由备注、三阶段验收、明确隔离测试准备、限制改动范围。同步修订接口/数据表/测试/页面恢复，保留七步实施顺序及全部核心并发与权限保护。
