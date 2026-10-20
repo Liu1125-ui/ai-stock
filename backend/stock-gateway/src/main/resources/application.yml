@@ -24,10 +24,16 @@ spring:
             connectTimeout: 2000
             readTimeout: 12000
             followRedirects: false
+          stock-scheduler-service:
+            connectTimeout: 2000
+            readTimeout: 5000
+            followRedirects: false
           stock-user-service:
             connectTimeout: 2000
             readTimeout: 5000
 aistock:
+  scheduler:
+    url: ${SCHEDULER_SERVICE_URL:}
   notification:
     url: ${NOTIFICATION_SERVICE_URL:}
   prediction:

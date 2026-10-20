@@ -16,6 +16,7 @@ public class UserApiProxyController {
     @RequestMapping({"/api/v1/auth/**","/api/v1/users/**","/api/v1/admin/**"})
     public ResponseEntity<byte[]> proxy(HttpServletRequest request,@RequestParam Map<String,String> query,@RequestBody(required=false)byte[] body){
         String path=request.getRequestURI();String method=request.getMethod();
+        if(path.equals("/api/v1/admin/tasks")||path.startsWith("/api/v1/admin/tasks/"))throw new BusinessException("RESOURCE_NOT_FOUND","接口不存在",HttpStatus.NOT_FOUND);
         if(!ProxyHeaderPolicy.allowed(method,path))throw new BusinessException("RESOURCE_NOT_FOUND","接口不存在",HttpStatus.NOT_FOUND);
         if(path.startsWith("/api/v1/users/me/positions")&&!request.getParameterMap().isEmpty())throw new BusinessException("VALIDATION_FAILED","持仓接口不接受额外查询参数",HttpStatus.BAD_REQUEST);
         var safeQuery=new LinkedHashMap<String,String>();
