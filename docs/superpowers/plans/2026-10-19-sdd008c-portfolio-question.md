@@ -166,3 +166,7 @@ pnpm --dir frontend build
 ## 2026-10-20 代码检查点
 
 Task1—4已完成；Task5代码已接入，前端203项及严格构建、网关真实HTTP探针通过。当前Docker desktop-linux与default均未见原aistock-sdd001容器或数据卷，用户确认未主动重置；原数据位置未确认，不创建空库替代，不声称部署/真实页面验收完成。Task5第4步页面门和Task6部署门保持未完成；先继续独立审查及完整隔离回归。
+
+## 2026-10-20 审查与恢复交接
+
+完整后端791/前端205及构建通过；独立审查Critical0 Important1 Minor0，输入拒绝恢复陷阱已复现修复并通过完整前端回归。Nginx真实隔离探针通过。发现D:/DockerData/DockerDesktopWSL/disk/docker_data.vhdx候选原磁盘，当前Docker配置指C盘；全局切换需明确确认，恢复方案已保存。Task5页面门、Task6生产备份/部署/云端验收继续未完成，执行workspace保留供继续。

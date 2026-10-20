@@ -1,0 +1,92 @@
+{
+  "date": "2026-10-20",
+  "baseline": "d5a2c95d66279dad58896ef7cb9595d206e648f9",
+  "feature_review_head": "60141db210607aeb1b4654b117d98f0070ee1a54",
+  "review_fix_commit": "b441c0b",
+  "backend": {
+    "command": "mvn -B -Pauth-integration,cli-build clean verify",
+    "tests": 791,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "source_unchanged_after_run": true
+  },
+  "frontend": {
+    "files": 45,
+    "tests": 205,
+    "build_passed": true,
+    "existing_large_chunk_warning": true
+  },
+  "review": {
+    "reviewer": "sdd008c_final_review",
+    "critical": 0,
+    "important_found": 1,
+    "important_fixed_red_green": 1,
+    "minor": 0,
+    "second_review_dispatched": false
+  },
+  "nginx_probe": {
+    "scope": "isolated synthetic HTTP upstream; no production or cloud calls",
+    "question": {
+      "status": 200,
+      "seconds": 9.015
+    },
+    "ordinary": {
+      "status": 503,
+      "seconds": 8.024
+    },
+    "internal": {
+      "status": 404,
+      "seconds": 0.017
+    },
+    "external_calls": 0,
+    "production_containers_changed": false
+  },
+  "deployment": "not performed; original Docker disk candidate located, restoration approval pending",
+  "production_v11_migration": false,
+  "real_browser_acceptance": "pending",
+  "real_maas_semantic_acceptance": "pending; authorized calls0",
+  "manual_business_data_source_calls": 0,
+  "manual_maas_calls": 0,
+  "manual_mail_sends": 0,
+  "isolated_test_database": "stopped after tests; disposable tmpfs",
+  "environment": {
+    "docker_contexts_checked": [
+      "desktop-linux",
+      "default"
+    ],
+    "original_compose_containers_found": false,
+    "original_named_volumes_found": false,
+    "user_reports_no_reset": true,
+    "existing_local_backups": [
+      {
+        "path": "runtime/sdd008a/user-before-v3.sql",
+        "bytes": 23149,
+        "sha256": "48dca9dacffd1d067bd5f2f1c7eb7cdcc8fbb0b10f4c358e93d497407a5d9679",
+        "table_count": 11,
+        "has_positions_table": false,
+        "has_saved_valuation_table": false,
+        "contents_reported": false
+      },
+      {
+        "path": "runtime/sdd008b/prediction-before-v10-20261019_141555.sql",
+        "bytes": 507841,
+        "sha256": "a3ec15aaa0876ae657be5cdf32af5969188e690a9d0917d839444d001b45448d",
+        "table_count": 20,
+        "has_positions_table": false,
+        "has_saved_valuation_table": false,
+        "contents_reported": false
+      }
+    ],
+    "conclusion": "Cannot establish location or freshness of original production data; do not replace with empty stack or call earlier partial backups a complete recovery.",
+    "candidate_original_disk": {
+      "path": "D:/DockerData/DockerDesktopWSL/disk/docker_data.vhdx",
+      "bytes": 21128806400,
+      "last_modified_local": "2026-10-20T00:22:29+08:00",
+      "contents_not_mounted_or_verified": true
+    },
+    "current_disk_root": "C:/Users/刘太荃/AppData/Local/Docker/wsl",
+    "older_disk_backup_root": "D:/DockerMigrationBackup-20261013",
+    "candidate_restore_approval": "pending: global Docker data directory switch and restart"
+  }
+}
