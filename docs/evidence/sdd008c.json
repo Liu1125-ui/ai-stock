@@ -44,7 +44,12 @@
   },
   "deployment": "V11 deployed; original Docker data recovered; manual browser and cloud acceptance pending",
   "production_v11_migration": true,
-  "real_browser_acceptance": "pending",
+  "real_browser_acceptance": {
+    "free_rules": "user confirmed normal",
+    "refresh_preserves_valuation": "user confirmed preserved",
+    "narrow_keyboard_selection": "pending",
+    "ai_generation": "pending; gate disabled"
+  },
   "real_maas_semantic_acceptance": "pending; authorized calls0",
   "manual_business_data_source_calls": 0,
   "manual_maas_calls": 0,
@@ -150,7 +155,10 @@
       "portfolio_question_result"
     ],
     "oldValuationUnchanged": true,
-    "servedPortfolioAssetMatches": true
+    "servedPortfolioAssetMatches": true,
+    "scheduler_health": 200,
+    "algorithm_health": 200,
+    "frontend_health": 200
   },
   "old_images_preserved_suffix": "before-sdd008c-20261020",
   "full_image_rollback_executed": false,
