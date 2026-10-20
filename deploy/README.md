@@ -6,7 +6,7 @@
 
 执行 `pwsh -File tests/check-compose.ps1` 会短暂停止行情服务以验证 Sentinel，然后自动恢复。普通连接检查使用 `-SkipFault`。执行 `pwsh -File scripts/stop-local.ps1` 停止本项目容器，保留数据库卷。不要使用 `down -v`。
 
-MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自动修改数据库密码；先保留原凭据，按数据库迁移流程更新。Nacos 为本机 standalone 开发实例，认证关闭，禁止将其直接用于公网部署。账号注册、会话及管理员权限已接入；股票业务仍待实现。
+MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自动修改数据库密码；先保留原凭据，按数据库迁移流程更新。Nacos 为本机 standalone 开发实例，认证关闭，禁止将其直接用于公网部署。账号注册、会话及管理员权限已接入；股票业务具体进度以docs/implementation-status.md为准。
 
 ## 账号业务使用
 
@@ -17,3 +17,7 @@ MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自�
 本阶段验收见 docs/verification-sdd002.md。执行 tests/check-user-business.ps1 -Fault 或 -GatewayFault 会短暂停止对应服务并在finally恢复，不能与用户正在操作的请求同时运行。
 
 管理员任务查询由调度服务逐请求校验管理员会话，使用USER_SERVICE_URL定位账号服务；不开放内部任务创建/重试/取消。
+
+## 管理员任务受控操作部署
+
+SDD-009B新增调度库V9版本字段与操作记录表。ADMIN_TASK_ACTIONS_ENABLED默认false；ADMIN_TASK_RETRY_COOLDOWN_SECONDS默认60。先备份调度库和旧镜像，部署时保持新入口关闭，完成只读检查；真实重试/取消需另行限定具体任务及供应商调用预算，验证后才开放。关闭入口不会阻止原回执/历史读取，不修改既有worker开关。回退旧调度镜像前先关闭入口，不能混跑不维护revision的旧worker，不自动删除新增表列或倒灌旧备份。
