@@ -14,6 +14,10 @@ spring:
     openfeign:
       client:
         config:
+          stock-user-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            followRedirects: false
           market-receipt:
             connectTimeout: 2000
             readTimeout: 3000
@@ -25,6 +29,8 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  user:
+    url: ${USER_SERVICE_URL:}
   comparison-update:
     plan-enabled: ${COMPARISON_UPDATE_PLAN_ENABLED:false}
     worker-enabled: ${COMPARISON_UPDATE_WORKER_ENABLED:false}

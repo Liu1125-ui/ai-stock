@@ -15,3 +15,5 @@ MySQL 初始化脚本只在空卷初次运行。已有卷修改 .env 不会自�
 首次管理员由工程根目录运行 pwsh -File scripts/init-admin.ps1，按提示隐藏输入密码；普通注册不会生成管理员，也不会自动提升现用账号。后台仅管理普通用户及其独立实验授权。
 
 本阶段验收见 docs/verification-sdd002.md。执行 tests/check-user-business.ps1 -Fault 或 -GatewayFault 会短暂停止对应服务并在finally恢复，不能与用户正在操作的请求同时运行。
+
+管理员任务查询由调度服务逐请求校验管理员会话，使用USER_SERVICE_URL定位账号服务；不开放内部任务创建/重试/取消。
