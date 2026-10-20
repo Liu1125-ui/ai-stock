@@ -97,16 +97,16 @@ assertThrows(BusinessException.class, () -> render(concentrationWithoutThreshold
 
 **Interfaces:** replay(UUID owner,Request request,Clock clock)->Receipt或null；claim(UUID owner,Request request,Facts facts,Clock clock)->Claim；complete(UUID owner,UUID op,Answer answer,String safeError,Clock clock)->Receipt；operation(UUID owner,UUID op,Clock clock)->Receipt；get(UUID owner,UUID answer)->JsonNode；list(UUID owner,UUID analysis,String before,String upper,boolean configured,Clock clock)->Page。锁顺序固定统一槽→本操作，所有需要同槽操作遵守此序，防止反向死锁。
 
-- [ ] Step1：真实隔离MySQL写RED：同op并发仅执行一次、同owner不同参数409、跨owner404、同context成功缓存、失败不冒充缓存、同analysis页固定upper、V10旧估值迁移后不变。合成fixture与生产数据完全分开。
-- [ ] Step2：建V11：result(answer_id PK,history_seq UNIQUE AUTO_INCREMENT,owner_id,analysis_id,question,context_hash,context_json,status,topic,paragraphs_json,created_at)，UNIQUE(owner_id,analysis_id,context_hash)，本库(owner_id,analysis_id)FK引用portfolio_analysis_result；operation(operation_id PK,history_seq UNIQUE AUTO_INCREMENT,owner_id,analysis_id,question,request_hash,context_hash,context_json,state,answer_id,error_code,accepted_at,deadline_at,lease_until,generation,finished_at)，结果用复合owner/answer FK禁止挂错人；状态CHECK RUNNING/FAILED/SUCCEEDED及answer/error一致。context JSON不含凭据，大小<=256KiB，正文<=16KiB。
-- [ ] Step3：扩展统一槽PORTFOLIO_QUESTION的支持/过期映射；过期持仓操作按deadline45秒或lease50秒终结，旧kind仍原策略。不能误释放另一个operation的槽。claim后释放数据库事务再调用HTTP，缓存命中不抢占槽。
-- [ ] Step4：运行持久并发/过期RED→GREEN，加入实际行锁等待并通过可控Clock跨45/50秒：complete取锁后读时钟，晚到无答案、原请求FAILED、槽正确释放。任何插入或最终update失败事务回滚不留孤立答案。跨kind全局互斥测试必须包含原四类。
+- [x] Step1：真实隔离MySQL写RED：同op并发仅执行一次、同owner不同参数409、跨owner404、同context成功缓存、失败不冒充缓存、同analysis页固定upper、V10旧估值迁移后不变。合成fixture与生产数据完全分开。
+- [x] Step2：建V11：result(answer_id PK,history_seq UNIQUE AUTO_INCREMENT,owner_id,analysis_id,question,context_hash,context_json,status,topic,paragraphs_json,created_at)，UNIQUE(owner_id,analysis_id,context_hash)，本库(owner_id,analysis_id)FK引用portfolio_analysis_result；operation(operation_id PK,history_seq UNIQUE AUTO_INCREMENT,owner_id,analysis_id,question,request_hash,context_hash,context_json,state,answer_id,error_code,accepted_at,deadline_at,lease_until,generation,finished_at)，结果用复合owner/answer FK禁止挂错人；状态CHECK RUNNING/FAILED/SUCCEEDED及answer/error一致。context JSON不含凭据，大小<=256KiB，正文<=16KiB。
+- [x] Step3：扩展统一槽PORTFOLIO_QUESTION的支持/过期映射；过期持仓操作按deadline45秒或lease50秒终结，旧kind仍原策略。不能误释放另一个operation的槽。claim后释放数据库事务再调用HTTP，缓存命中不抢占槽。
+- [x] Step4：运行持久并发/过期RED→GREEN，加入实际行锁等待并通过可控Clock跨45/50秒：complete取锁后读时钟，晚到无答案、原请求FAILED、槽正确释放。任何插入或最终update失败事务回滚不留孤立答案。跨kind全局互斥测试必须包含原四类。
 ```java
 assertThat(repository.complete(owner, op, answer, null, advancedClock).state()).isEqualTo("FAILED");
 assertThat(countResultsFor(op)).isZero();
 assertThat(otherKindStillOwnsSlot()).isTrue();
 ```
-- [ ] Step5：通过V10→11合成估值/预测/比较保留与重复迁移测试；feat: 保存持仓问答并统一去重和调用预算。
+- [x] Step5：通过V10→11合成估值/预测/比较保留与重复迁移测试；feat: 保存持仓问答并统一去重和调用预算。
 
 ## Task 4: 本人问答编排与公开接口
 

@@ -37,7 +37,7 @@ import static com.aistock.prediction.portfolioanalysis.PortfolioTestEvidence.*;
   var comparison=UUID.randomUUID();var prediction=UUID.randomUUID();
   jdbc.update("insert into stock_comparison_result(comparison_id,owner_id,result_json,summary_json,source_snapshots_json,source_hash,created_at) values(?,?,?,?,'[]',?,?)",comparison.toString(),OWNER.toString(),"{\"sentinel\":true}","{}","a".repeat(64),java.sql.Timestamp.from(NOW));
   jdbc.update("insert into forecast_request(prediction_id,user_id,operation_id,request_hash,model_id,instrument_id,horizon,state,model_json,snapshot_json,created_at,expires_at) values(?,?,?,?,?,'SH600030',5,'SUCCEEDED','{}',?,?,?)",prediction.toString(),OWNER.toString(),UUID.randomUUID().toString(),"b".repeat(64),UUID.randomUUID().toString(),"{\"sentinel\":true}",java.sql.Timestamp.from(NOW),java.sql.Timestamp.from(NOW.plusSeconds(60)));
-  var latest=Flyway.configure().dataSource(source).locations("classpath:db/migration").load();assertEquals(1,latest.migrate().migrationsExecuted);assertEquals(0,latest.migrate().migrationsExecuted);
+  var latest=Flyway.configure().dataSource(source).locations("classpath:db/migration").target("10").load();assertEquals(1,latest.migrate().migrationsExecuted);assertEquals(0,latest.migrate().migrationsExecuted);
   assertEquals(1,jdbc.queryForObject("select count(*) from stock_comparison_result where comparison_id=?",Integer.class,comparison.toString()));assertEquals(1,jdbc.queryForObject("select count(*) from forecast_request where prediction_id=?",Integer.class,prediction.toString()));
   assertEquals("10",jdbc.queryForObject("select version from flyway_schema_history where success=true order by installed_rank desc limit 1",String.class));
  }

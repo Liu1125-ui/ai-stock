@@ -5,3 +5,5 @@ V3：本人同步预测请求与guard锁，唯一(user_id,operation_id)，可扩
 V4：独立forecast_verification版本、回执与当前指针。预测/真实证据/规则唯一键去重，LONGTEXT+JSON_VALID保留快照；不更新forecast_request.snapshot_json，不创建跨库外键。
 
 V10仅新增预测服务本库的持仓分析操作和不可变结果；不会修改用户持仓或行情表。固定30秒处理期限及45秒租约，重放不重新取数。保留已存预测与对比；回退代码时保留新表与记录。
+
+V11：持仓问答操作与结果，仅预测库owner复合外键；不修改旧估值，不新增跨库关系。
