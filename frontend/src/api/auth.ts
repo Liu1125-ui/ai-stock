@@ -1,6 +1,6 @@
 export interface Profile {userId:string;email:string;nickname:string;role:'USER'|'ADMIN';status:'ENABLED'|'DISABLED';emailVerified:boolean;experimentAllowed:boolean;revision:number}
 export interface Challenge {challengeId:string;expiresAt:string;resendAfter:string;state:'PENDING'|'ACCEPTED'|'SENT'|'FAILED'|'EXPIRED'}
-export class ApiError extends Error {constructor(public code:string,message:string,public status:number){super(message)}}
+export class ApiError extends Error {constructor(public code:string,message:string,public status:number,public data?:unknown){super(message)}}
 let authenticationGeneration=0
 function requireAuthenticationGeneration(generation:number){if(generation!==authenticationGeneration)throw new ApiError('AUTH_CONTEXT_CHANGED','账号状态已变更，旧请求已停止，请重新操作',0)}
 export function invalidateAuthenticatedRequests(clearToken=true){authenticationGeneration++;csrfPending=undefined;if(clearToken)csrf=undefined}
@@ -40,3 +40,25 @@ export async function login(email:string,password:string){invalidateAuthenticate
 export async function logout(){invalidateAuthenticatedRequests(false);await request('/auth/logout','POST');invalidateAuthenticatedRequests();await refreshCsrf()}
 export const rename=(nickname:string,revision:number)=>request<Profile>('/users/me','PATCH',{nickname,revision})
 export async function changePassword(currentPassword:string,newPassword:string){invalidateAuthenticatedRequests(false);await request('/users/me/password','PUT',{currentPassword,newPassword});invalidateAuthenticatedRequests();await refreshCsrf()}
+
+/** Admin task transport only: no CSRF refresh or automatic retry; server enforces Origin + action header. */
+export async function requestWithoutRetry<T>(path:string,method:'GET'|'POST',body?:unknown,extraHeaders?:Record<string,string>):Promise<T>{
+ const generation=authenticationGeneration
+ requireAuthenticationGeneration(generation)
+ const headers=new Headers({'Accept':'application/json',...extraHeaders})
+ if(body!==undefined)headers.set('Content-Type','application/json')
+ let response:Response
+ try{response=await fetch('/api/v1'+path,{method,headers,credentials:'include',cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)})}
+ catch{requireAuthenticationGeneration(generation);throw new ApiError('NETWORK_UNAVAILABLE','操作结果尚未确认，请查询原操作编号',0)}
+ requireAuthenticationGeneration(generation)
+ let payload:{code:string;message?:string;data:T}
+ try{payload=await response.json()}catch{requireAuthenticationGeneration(generation);throw new ApiError('INVALID_RESPONSE','操作结果暂无法确认，请查询原操作编号',response.status)}
+ requireAuthenticationGeneration(generation)
+ if(!payload||typeof payload.code!=='string')throw new ApiError('INVALID_RESPONSE','服务响应格式不正确',response.status)
+ if(!response.ok){
+  if(response.status===401&&payload.code==='AUTH_REQUIRED'){csrf=undefined;window.dispatchEvent(new Event('aistock:auth-required'))}
+  throw new ApiError(payload.code,typeof payload.message==='string'?payload.message:'操作未完成',response.status,payload.data)
+ }
+ if(payload.code!=='OK')throw new ApiError('INVALID_RESPONSE','服务响应格式不正确',response.status)
+ return payload.data
+}

@@ -14,17 +14,18 @@ public final class ProxyHeaderPolicy {
                     ||path.matches("/api/v1/auth/registration-challenges/"+UUID)
                     || path.equals("/api/v1/instruments") || path.equals("/api/v1/instruments/summaries") || path.matches("/api/v1/instruments/(SH|SZ)[0-9]{6}(/daily)?");
             case "DELETE" -> path.matches("/api/v1/users/me/positions/"+UUID) || path.matches("/api/v1/users/me/watchlist/(SH|SZ)[0-9]{6}");
-            case "POST" -> path.equals("/api/v1/portfolio-questions") || path.equals("/api/v1/portfolio-analyses") || path.equals("/api/v1/users/me/positions") || path.equals("/api/v1/comparison-explanations") || path.equals("/api/v1/comparisons") || path.equals("/api/v1/messages/read") || path.equals("/api/v1/alerts") || path.equals("/api/v1/stock-questions") || path.equals("/api/v1/stock-analyses") || path.matches("/api/v1/predictions/"+UUID+"/explanation") || path.equals("/api/v1/predictions") || path.matches("/api/v1/predictions/"+UUID+"/hide") || path.matches("/api/v1/admin/models/"+UUID+"/(publish|reject|offline|recommend|rollback)") || Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout","/api/v1/users/me/watchlist").contains(path);
+            case "POST" -> adminTaskWritePath(path) || path.equals("/api/v1/portfolio-questions") || path.equals("/api/v1/portfolio-analyses") || path.equals("/api/v1/users/me/positions") || path.equals("/api/v1/comparison-explanations") || path.equals("/api/v1/comparisons") || path.equals("/api/v1/messages/read") || path.equals("/api/v1/alerts") || path.equals("/api/v1/stock-questions") || path.equals("/api/v1/stock-analyses") || path.matches("/api/v1/predictions/"+UUID+"/explanation") || path.equals("/api/v1/predictions") || path.matches("/api/v1/predictions/"+UUID+"/hide") || path.matches("/api/v1/admin/models/"+UUID+"/(publish|reject|offline|recommend|rollback)") || Set.of("/api/v1/auth/registration-challenges","/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/logout","/api/v1/users/me/watchlist").contains(path);
             case "PATCH" -> path.matches("/api/v1/messages/"+UUID+"/read") || path.equals("/api/v1/notification-preferences") || path.matches("/api/v1/alerts/"+UUID) || path.equals("/api/v1/users/me")||path.matches("/api/v1/admin/users/"+UUID+"/status");
             case "PUT" -> path.matches("/api/v1/users/me/positions/"+UUID) || path.equals("/api/v1/users/me/password")||path.matches("/api/v1/admin/users/"+UUID+"/experiment-grant");
             case "OPTIONS" -> Set.of("GET","POST","PATCH","PUT","DELETE").stream().anyMatch(candidate->allowed(candidate,path));
             default -> false;
         };
     }
-    private static boolean adminTaskReadPath(String path){return path.equals("/api/v1/admin/tasks") || path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}(/attempts)?");}
+    public static boolean adminTaskWritePath(String path){return path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}/(retry|cancel)");}
+    private static boolean adminTaskReadPath(String path){return path.equals("/api/v1/admin/tasks") || path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}(/(attempts|action-options|operations))?") || path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}/operations/[-A-Za-z0-9]{1,64}");}
     public static Map<String,String> request(HttpServletRequest request){
         var result=new LinkedHashMap<String,String>();
-        for(String name: new String[]{"Cookie","Content-Type","Origin","X-XSRF-TOKEN","X-Trace-Id","Access-Control-Request-Method","Access-Control-Request-Headers"}){
+        for(String name: new String[]{"Cookie","Content-Type","Origin","X-Aistock-Admin-Action","X-XSRF-TOKEN","X-Trace-Id","Access-Control-Request-Method","Access-Control-Request-Headers"}){
             String value=request.getHeader(name);if(value!=null)result.put(name,value);
         }
         return result;

@@ -21,3 +21,5 @@ comparisons.ts：股票比较的固定选源、幂等创建、本人恢复/详�
 portfolioQuestions.ts：本人固定估值的规则GET和问答POST/历史/恢复；不携带持仓正文，POST仅操作号、估值号、问题和告知确认。
 
 adminTasks只调用三类GET契约，使用既有认证请求器和安全整数检查。
+
+adminTaskActions.ts：任务能力/操作/原回执/历史；使用新增requestWithoutRetry保留认证代次和401处理，但不沿用403自动重发/CSRF刷新。409保留经绑定校验的data回执；恢复原请求由用户再次确认，传输层每次调用只发一次。原request与其他业务流程不变。
