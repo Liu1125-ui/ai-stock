@@ -47,7 +47,7 @@
     },
     {
       "id": "FR-06",
-      "status": "partial"
+      "status": "core_acceptance_evidenced"
     },
     {
       "id": "FR-07",
@@ -79,9 +79,9 @@
     }
   ],
   "counts": {
-    "core_acceptance_evidenced": 3,
+    "core_acceptance_evidenced": 4,
     "not_implemented_in_formal_system": 1,
-    "partial": 9
+    "partial": 8
   },
   "runtime": {
     "at": "2026-10-20T15:48:35.153125+08:00",
@@ -184,7 +184,6 @@
   "referencesReverifiedOnline": false,
   "taskbookReader": "python-docx fallback; MarkItDown unavailable; no installation",
   "nextPriority": [
-    "saved five-target verification independent arithmetic",
     "administrator task workspace design",
     "administrator market data management",
     "remaining profile and natural alert acceptance",
@@ -196,5 +195,8 @@
     "watchlist prediction entry disabled",
     "CI prediction test database missing",
     "portfolio question not implemented"
-  ]
+  ],
+  "followupAcceptance": {
+    "FR-06": "verification-five-day-20261020.md; independent68 fields and actual page passed; single-case limits retained"
+  }
 }

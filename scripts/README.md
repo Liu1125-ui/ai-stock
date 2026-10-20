@@ -44,3 +44,16 @@ check-comparison-snapshot.ps1使用已有SDD007A证据运行正式Java计算器�
 check-comparison-update.ps1：仅对市场/调度模块执行指定测试，读取本机忽略的隔离库配置，不打印密码；禁止配置到现用数据库。
 
 比较持续更新审计：export-comparison-update-evidence.ps1仅接受本轮三股成功COMPARISON_UPDATE任务UUID，只读导出固定证据到runtime/sdd007d/live；check-comparison-snapshot.ps1可指定runtime内OutputDirectory，原B目录默认保留。真实首验未完成前不得把旧样本审计当作新数据验收。
+
+
+## 五日预测独立复核
+
+verify-forecast-evaluation.py：仅以专属数据库账号SELECT已保存快照、固定验证与同源实际证据，用标准库Decimal80位独立复算5点/8指标，核对交易日及10月5日既有哈希，并运行4项内存防错控制。不取外部行情、不重新预测、不调用Java计算器/MaaS、不写业务库，不输出凭据。当前工具仅验收五点均已核验的完整样例，缺失/部分状态会停止，不能把它当完整场景测试集。
+
+在项目根目录使用已有Python运行：
+
+```text
+python scripts/verify-forecast-evaluation.py --prediction-id 19ddcb7c-3fba-4df3-ba4f-f8eebfeb3f14 --output runtime/verification-20261020/new-audit.json
+```
+
+输出必须为项目内新的JSON文件，已有文件拒绝覆盖。报告见docs/verification-five-day-20261020.md。工具读取本机Docker已有专属账号环境，仅输出复核摘要，禁止将容器环境或含秘密配置打印出来。
