@@ -1,6 +1,7 @@
 package com.aistock.scheduler.admin;
 import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.core.JsonParser;import java.util.*;import java.time.temporal.ChronoUnit;
 import static com.aistock.scheduler.admin.AdminTaskRecords.*;
+@org.springframework.stereotype.Component
 public final class AdminTaskCursorCodec {
  private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
  public String encodeList(ListCursor c){return encode(c);}
