@@ -13,7 +13,13 @@ public class SchedulerPublicFeignConfiguration {
  @Bean(destroyMethod="close") public org.apache.hc.client5.http.impl.classic.CloseableHttpClient schedulerApacheClient() {
   return org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableAutomaticRetries().disableRedirectHandling().disableCookieManagement().build();
  }
- @Bean public Client schedulerTransport(@Qualifier("schedulerApacheClient")org.apache.hc.client5.http.impl.classic.CloseableHttpClient client){return new feign.hc5.ApacheHttp5Client(client);}
+ @Bean public Client schedulerTransport(@Qualifier("schedulerApacheClient")org.apache.hc.client5.http.impl.classic.CloseableHttpClient client,
+   org.springframework.cloud.client.loadbalancer.LoadBalancerClient loadBalancer,
+   org.springframework.cloud.loadbalancer.support.LoadBalancerClientFactory factory,
+   org.springframework.beans.factory.ObjectProvider<org.springframework.cloud.openfeign.loadbalancer.LoadBalancerFeignRequestTransformer> transformers){
+  return new org.springframework.cloud.openfeign.loadbalancer.FeignBlockingLoadBalancerClient(
+    new feign.hc5.ApacheHttp5Client(client),loadBalancer,factory,transformers.orderedStream().toList());
+ }
  @Bean public Retryer schedulerRetryer(){return Retryer.NEVER_RETRY;}
  @Bean public Decoder schedulerDecoder(){return (response,type)->{
   var headers=new HttpHeaders();response.headers().forEach((k,v)->headers.put(k,java.util.List.copyOf(v)));
