@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-10-20-sdd009b-admin-task-actions-design.md
 
-状态：2026-10-20用户已确认详细设计；本计划已自审，等待审核。所有任务尚未执行，产品代码基线f2aa95a；原计划文档提交ed276e4。沿用当前对话逐项执行的方式，不重复询问执行模式；计划审核后才编码。
+状态：2026-10-20用户已确认详细设计；用户已确认优化计划并授权当前对话逐项执行；Task 1—6完成，Task 7完整回归、独立审查修复与默认关闭部署完成；新页面人工及真实写链路待验收。产品代码基线f2aa95a；原计划文档提交ed276e4。沿用当前对话逐项执行的方式，不重复询问执行模式；计划审核后才编码。
 
 ## Global Constraints
 
@@ -99,7 +99,7 @@ try {
 
 **Interfaces — Produces:** scheduled_task.revision BIGINT默认0；admin_task_operation数据结构。保持TaskRepository.Task既有record签名，新增政策仓储单独读取revision，避免无关调用者批量改构造器。
 
-- [ ] **Step 1 — RED：** 复用TaskMysqlTest隔离MySQL装配，写如下断言，并对领取/超时核对/完成/自动失败/比较过期和预算耗尽/内部retry/cancel分别触发实际路径，不能只扫描SQL字符串。
+- [x] **Step 1 — RED：** 复用TaskMysqlTest隔离MySQL装配，写如下断言，并对领取/超时核对/完成/自动失败/比较过期和预算耗尽/内部retry/cancel分别触发实际路径，不能只扫描SQL字符串。
 
 ```java
 long revision(String id) {
@@ -117,8 +117,8 @@ long revision(String id) {
 
 另建claimChangesRevisionEvenAtSameMillisecond实际验证领取；两个路径均使用相同毫秒的now比较版本。重复create原键和009A读接口不改变版本。
 
-- [ ] **Step 2 — 运行RED：** backend执行mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test -Dtest=TaskRevisionMysqlTest -Dsurefire.failIfNoSpecifiedTests=false；必须注入隔离_test数据库，预期缺revision列导致失败，不得接生产数据库。
-- [ ] **Step 3 — 写迁移和递增SQL：** 执行前确认最高版本仍V8。操作表不加跨库外键；task_id采用本库逻辑关联，由命令事务查验存在，避免登记命令时外键共享锁升级造成额外竞争。
+- [x] **Step 2 — 运行RED：** backend执行mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test -Dtest=TaskRevisionMysqlTest -Dsurefire.failIfNoSpecifiedTests=false；必须注入隔离_test数据库，预期缺revision列导致失败，不得接生产数据库。
+- [x] **Step 3 — 写迁移和递增SQL：** 执行前确认最高版本仍V8。操作表不加跨库外键；task_id采用本库逻辑关联，由命令事务查验存在，避免登记命令时外键共享锁升级造成额外竞争。
 
 ```sql
 ALTER TABLE scheduled_task ADD COLUMN revision BIGINT NOT NULL DEFAULT 0,
@@ -143,8 +143,8 @@ CREATE TABLE admin_task_operation (
 
 每条实际任务业务UPDATE增加revision=revision+1，参数次序与原SQL一致；不改任何状态转移条件、不改幂等空更新。PENDING只在未提交事务内存在，不添加禁止其插入的CHECK。
 
-- [ ] **Step 4 — GREEN：** TaskRevisionMysqlTest及TaskMysqlTest、ComparisonTaskMysqlTest、TaskVerificationMysqlTest全部通过；确认旧Flyway迁移未修改，迁移仅在测试库执行。
-- [ ] **Step 5 — 提交：** 选择性暂存本任务四个文件；commit `feat: 增加任务并发版本和管理员操作存储`。
+- [x] **Step 4 — GREEN：** TaskRevisionMysqlTest及TaskMysqlTest、ComparisonTaskMysqlTest、TaskVerificationMysqlTest全部通过；确认旧Flyway迁移未修改，迁移仅在测试库执行。
+- [x] **Step 5 — 提交：** 选择性暂存本任务四个文件；commit `feat: 增加任务并发版本和管理员操作存储`。
 
 ## Task 2：操作契约、严格输入与共用政策
 
@@ -175,7 +175,7 @@ public record HistoryPage(List<HistoryItem> items,String nextCursor,boolean hasM
 
 AdminTaskActionInput.parse(byte[],Action):Command严格解析；validateId(String):UUID；revision(String):long。AdminTaskActionPolicy.evaluate(Action,PolicySnapshot,Instant,boolean actionsEnabled):Decision为唯一政策来源。reasonCode字符串有限枚举，与操作原因和拒绝原因区分。
 
-- [ ] **Step 1 — RED：** 测试重复JSON字段、未知字段、4097字节、错误reason/action、负数/前导零/超过Long.MAX_VALUE/非字符串revision、非法UUID及note未知字段拒绝。纯政策固定时钟，使用参数化测试逐状态/类型验证。
+- [x] **Step 1 — RED：** 测试重复JSON字段、未知字段、4097字节、错误reason/action、负数/前导零/超过Long.MAX_VALUE/非字符串revision、非法UUID及note未知字段拒绝。纯政策固定时钟，使用参数化测试逐状态/类型验证。
 
 ```java
 @Test void comparisonCannotReplenishAnExhaustedBudget() {
@@ -188,10 +188,10 @@ AdminTaskActionInput.parse(byte[],Action):Command严格解析；validateId(Strin
 }
 ```
 
-- [ ] **Step 2 — 运行RED：** mvn -B -Pcli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionInputTest,AdminTaskActionPolicyTest -Dsurefire.failIfNoSpecifiedTests=false，预期缺新类型。
-- [ ] **Step 3 — 实现：** 独立JsonMapper启用严格重复检测，检查完整正文只有一个JSON对象、类型正确；读至4097字节即拒绝，不能先无限readAllBytes。revision规范正则0|[1-9][0-9]*后Long.parseLong。reason只允许四项规格枚举，第一版不提供自由备注，拒绝note及所有未知字段。政策按规格三类型白名单，context无效/残留租约/未核对尝试默认拒绝；取消不检查workerEnabled，重试要检查。所有Decision.message是固定本地文字。
-- [ ] **Step 4 — GREEN：** 除示例外测上海午夜前后、budget剩余0/1、冷却59/60秒、全局关闭、worker关闭、UNKNOWN尝试、非恢复错误与缺失原因。运行本任务全部测试。
-- [ ] **Step 5 — 提交：** commit `feat: 定义管理员任务操作契约和状态规则`，仅本任务文件。
+- [x] **Step 2 — 运行RED：** mvn -B -Pcli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionInputTest,AdminTaskActionPolicyTest -Dsurefire.failIfNoSpecifiedTests=false，预期缺新类型。
+- [x] **Step 3 — 实现：** 独立JsonMapper启用严格重复检测，检查完整正文只有一个JSON对象、类型正确；读至4097字节即拒绝，不能先无限readAllBytes。revision规范正则0|[1-9][0-9]*后Long.parseLong。reason只允许四项规格枚举，第一版不提供自由备注，拒绝note及所有未知字段。政策按规格三类型白名单，context无效/残留租约/未核对尝试默认拒绝；取消不检查workerEnabled，重试要检查。所有Decision.message是固定本地文字。
+- [x] **Step 4 — GREEN：** 除示例外测上海午夜前后、budget剩余0/1、冷却59/60秒、全局关闭、worker关闭、UNKNOWN尝试、非恢复错误与缺失原因。运行本任务全部测试。
+- [x] **Step 5 — 提交：** commit `feat: 定义管理员任务操作契约和状态规则`，仅本任务文件。
 
 ## Task 3：原子命令、持久幂等与操作查询
 
@@ -203,7 +203,7 @@ AdminTaskActionInput.parse(byte[],Action):Command严格解析；validateId(Strin
 
 仓储公开usecase方法与Service同名且相同参数；Service负责调用仓储和全局写开关策略，不把数据库事务拆到多个对象各自提交。仓储构造注入JdbcTemplate、AdminTaskActionPolicy及配置，单一TransactionTemplate，禁止REQUIRES_NEW。操作历史页只读REPEATABLE_READ、游标固定首屏上界，limit默认20/max50。
 
-- [ ] **Step 1 — RED：** 测试数据库中制造三次可恢复失败得到FAILED任务，然后执行固定Command；断言一个回执、一笔状态变化及所有旧attempt保持。使用JUnit线程池、CountDownLatch控制两连接并发，不用睡眠猜顺序。
+- [x] **Step 1 — RED：** 测试数据库中制造三次可恢复失败得到FAILED任务，然后执行固定Command；断言一个回执、一笔状态变化及所有旧attempt保持。使用JUnit线程池、CountDownLatch控制两连接并发，不用睡眠猜顺序。
 
 ```java
 var input=new Command(UUID.randomUUID(),Long.toString(revision(id)),
@@ -216,8 +216,8 @@ assertEquals("QUEUED",repo.get(id).state());
 assertEquals(3,jdbc.queryForObject("select count(*) from task_attempt where task_id=?",Integer.class,id));
 ```
 
-- [ ] **Step 2 — 运行RED：** 隔离MySQL执行mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionMysqlTest,AdminTaskOperationCursorTest -Dsurefire.failIfNoSpecifiedTests=false。
-- [ ] **Step 3 — 最小命令事务：** 按规格顺序登记operation→同键重放/冲突→锁任务→政策/版本→修改→终态。登记INSERT使用普通唯一键，由DuplicateKeyException分支只查询原记录，不能ON DUPLICATE悄悄覆盖原请求。事务回滚后才映射锁/死锁异常503，不返回不确定APPLIED。查无目标抛404使未提交登记回滚；规范拒绝返回CommandResult(409,reason,receipt)正常提交。
+- [x] **Step 2 — 运行RED：** 隔离MySQL执行mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionMysqlTest,AdminTaskOperationCursorTest -Dsurefire.failIfNoSpecifiedTests=false。
+- [x] **Step 3 — 最小命令事务：** 按规格顺序登记operation→同键重放/冲突→锁任务→政策/版本→修改→终态。登记INSERT使用普通唯一键，由DuplicateKeyException分支只查询原记录，不能ON DUPLICATE悄悄覆盖原请求。事务回滚后才映射锁/死锁异常503，不返回不确定APPLIED。查无目标抛404使未提交登记回滚；规范拒绝返回CommandResult(409,reason,receipt)正常提交。
 
 ```sql
 UPDATE scheduled_task
@@ -230,8 +230,8 @@ WHERE task_id=? AND revision=? AND state='FAILED';
 
 请求哈希为规范化JSON字段序列的UTF-8 SHA256，包含actor/task/action/operationId/expectedRevision/reason。回执消息由固定resultCode映射，日志不输出原始请求正文。事务内PENDING必须终态或回滚，不允许提交PENDING。操作查询限定actor；历史返回脱敏actorID而非跨库个人资料。内部TaskRepository原retry保持其既有兼容语义，公开入口始终走更严格政策。
 
-- [ ] **Step 4 — GREEN并发矩阵：** 同编号同内容双请求一次生效；首次请求根本未到达后人工同编号恢复只执行一次；首次已提交后恢复仅返回旧回执；同编号不同内容/actor冲突；两个编号同旧version最多一次生效；worker先领取/取消先提交两种锁顺序；同毫秒ABA版本变化；回执响应丢失后GET；REJECTED可重放且不后来执行；SQL失败回滚任务与记录；比较剩余预算不重置、跨日拒绝；普通任务冷却60秒；历史超过50/同时间键/游标绑定错task。断言所有HTTP业务客户端无调用。
-- [ ] **Step 5 — 配置及提交：** 写开关默认false、冷却60秒、拒绝非法冷却配置；mvn运行本任务及既有TaskMysqlTest、ComparisonTaskMysqlTest、AdminTaskMysqlTest；commit `feat: 实现管理员任务原子操作与历史回执`。
+- [x] **Step 4 — GREEN并发矩阵：** 同编号同内容双请求一次生效；首次请求根本未到达后人工同编号恢复只执行一次；首次已提交后恢复仅返回旧回执；同编号不同内容/actor冲突；两个编号同旧version最多一次生效；worker先领取/取消先提交两种锁顺序；同毫秒ABA版本变化；回执响应丢失后GET；REJECTED可重放且不后来执行；SQL失败回滚任务与记录；比较剩余预算不重置、跨日拒绝；普通任务冷却60秒；历史超过50/同时间键/游标绑定错task。断言所有HTTP业务客户端无调用。
+- [x] **Step 5 — 配置及提交：** 写开关默认false、冷却60秒、拒绝非法冷却配置；mvn运行本任务及既有TaskMysqlTest、ComparisonTaskMysqlTest、AdminTaskMysqlTest；commit `feat: 实现管理员任务原子操作与历史回执`。
 
 ## Task 4：管理员HTTP接口和直连写保护
 
@@ -240,7 +240,7 @@ WHERE task_id=? AND revision=? AND state='FAILED';
 
 **Interfaces:** AdminTaskPrincipal(UUID userId,long credentialVersion)，request属性名为AdminTaskPrincipal.class.getName()，仅鉴权过滤器设置；Controller读取，无浏览器actor字段。GET action-options、GET operations与GET operations/{op}、POST retry/cancel使用Task 3服务。原009A GET仍兼容。
 
-- [ ] **Step 1 — RED：** MockMvc测试真实装配过滤器及Controller：合法Origin/JSON/header但USER为403且仓储零调用；ADMIN成功body包含完整APPLIED；业务409保留REJECTED；身份故障503无写入。错误正文大小和重复字段必须先安全拒绝。
+- [x] **Step 1 — RED：** MockMvc测试真实装配过滤器及Controller：合法Origin/JSON/header但USER为403且仓储零调用；ADMIN成功body包含完整APPLIED；业务409保留REJECTED；身份故障503无写入。错误正文大小和重复字段必须先安全拒绝。
 
 ```java
 var envelope=new ApiResponse<Receipt>(result.code(),result.receipt().message(),
@@ -250,10 +250,10 @@ return ResponseEntity.status(result.status()).cacheControl(CacheControl.noStore(
 
 已核对公共ApiResponse顺序为code/message/data/traceId，示例构造与其一致；不可使用data恒为null的failure工厂丢弃409回执。
 
-- [ ] **Step 2 — 运行RED：** mvn -B -Pcli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionHttpTest,AdminTaskActionAccessTest -Dsurefire.failIfNoSpecifiedTests=false。
-- [ ] **Step 3 — 实现精确安全边界：** 保留原GET身份逻辑，解析成功后绑定唯一principal；写路径仅/{id}/retry或cancel，POST必须Origin精确匹配、固定header、application/json非宽泛text/plain，body有界读取。新GET具体路径仅准taskId单段/op规范UUID；未知方法或子路径404。预检允许指定方法/头且不触发身份或仓储；仅为精确新POST路由增加POST预检，不能对整个任务前缀开放任意POST。
-- [ ] **Step 4 — GREEN矩阵：** Origin缺失/null/尾缀伪造/外站、重复Cookie/header、伪造actor/role/内部token、POST到list、GET到retry、HEAD/DELETE、撤权/账号禁用、直接访问调度端口均覆盖。ApiResponse无原始异常/attemptId/Token；no-store含错误响应。检查读取history时global flag关闭仍可用，POST关闭时拒绝，旧操作只读回执可查。
-- [ ] **Step 5 — 提交：** 运行SchedulerWiringTest、TaskSecurityTest与全部admin相关测试，commit `feat: 开放受控管理员任务操作接口`。
+- [x] **Step 2 — 运行RED：** mvn -B -Pcli-build -pl stock-scheduler-service -am test -Dtest=AdminTaskActionHttpTest,AdminTaskActionAccessTest -Dsurefire.failIfNoSpecifiedTests=false。
+- [x] **Step 3 — 实现精确安全边界：** 保留原GET身份逻辑，解析成功后绑定唯一principal；写路径仅/{id}/retry或cancel，POST必须Origin精确匹配、固定header、application/json非宽泛text/plain，body有界读取。新GET具体路径仅准taskId单段/op规范UUID；未知方法或子路径404。预检允许指定方法/头且不触发身份或仓储；仅为精确新POST路由增加POST预检，不能对整个任务前缀开放任意POST。
+- [x] **Step 4 — GREEN矩阵：** Origin缺失/null/尾缀伪造/外站、重复Cookie/header、伪造actor/role/内部token、POST到list、GET到retry、HEAD/DELETE、撤权/账号禁用、直接访问调度端口均覆盖。ApiResponse无原始异常/attemptId/Token；no-store含错误响应。检查读取history时global flag关闭仍可用，POST关闭时拒绝，旧操作只读回执可查。
+- [x] **Step 5 — 提交：** 运行SchedulerWiringTest、TaskSecurityTest与全部admin相关测试，commit `feat: 开放受控管理员任务操作接口`。
 
 ## Task 5：网关精确代理与前端不重发传输
 
@@ -266,7 +266,7 @@ return ResponseEntity.status(result.status()).cacheControl(CacheControl.noStore(
 
 adminTaskActions导出getTaskActionOptions(taskId):Promise<ActionOptions>、submitTaskAction(taskId,action:'RETRY'|'CANCEL',command:TaskActionCommand):Promise<ActionReceipt>、getTaskActionReceipt(taskId,operationId):Promise<ActionReceipt>、listTaskOperations(taskId,limit?,cursor?):Promise<OperationPage>。TS属性与Task 2/3相同，ActionOptions对应Options，ActionReceipt对应Receipt，HistoryItem/Page一致。submit仅在HTTP200返回Receipt；409通过ApiError.data保存验证过的回执，UI区分key冲突无回执。
 
-- [ ] **Step 1 — RED：** 真Feign stubHTTP验证精确POST正文/Origin/header透传，409 code/data回执保留但原始异常剥离；非法上游回执不可当成功。Vitest fetch mock返回403，断言只发一次且不访问/csrf；409断言ApiError.data含绑定的operationId；延迟返回前切换认证generation应抛AUTH_CONTEXT_CHANGED。
+- [x] **Step 1 — RED：** 真Feign stubHTTP验证精确POST正文/Origin/header透传，409 code/data回执保留但原始异常剥离；非法上游回执不可当成功。Vitest fetch mock返回403，断言只发一次且不访问/csrf；409断言ApiError.data含绑定的operationId；延迟返回前切换认证generation应抛AUTH_CONTEXT_CHANGED。
 
 ```typescript
 it('never retries an administrator command on 403',async()=>{
@@ -288,10 +288,10 @@ const command={operationId:'00000000-0000-0000-0000-000000000002',
 ```
 
 
-- [ ] **Step 2 — 运行RED：** gateway执行mvn -B -Pcli-build -pl stock-gateway -am test -Dtest=AdminTaskActionProxyHttpTest -Dsurefire.failIfNoSpecifiedTests=false；frontend执行pnpm test -- src/api/adminTaskActions.test.ts src/api/auth.test.ts。
-- [ ] **Step 3 — 实现：** 请求头仅现有安全名单加Origin/Content-Type/固定动作头，仍不转发外部内部Token/actor；额外查询参数转发以供后端拒绝，不静默丢弃。安全error map明确新增action/revision/cooldown/budget/key/availability错误；只允许可信409结构包含绑定Receipt，不用catch所有RuntimeException丢掉合法回执。限制上游响应大小，所有错误no-store。
-- [ ] **Step 4 — GREEN：** POST timeout不重发；GET Receipt404原样可识别；numeric revision/越界/错task/op或action响应拒绝；401触发会话事件；专用通道仅增量加入，不改变原request所有既有行为，回归无变化；网关跨域预检无下游调用，旧泛admin路由不接管task路径。
-- [ ] **Step 5 — 提交：** 两端相关测试和前端build通过后commit `feat: 接入任务操作网关与单次请求通道`，不修改其他业务传输语义。
+- [x] **Step 2 — 运行RED：** gateway执行mvn -B -Pcli-build -pl stock-gateway -am test -Dtest=AdminTaskActionProxyHttpTest -Dsurefire.failIfNoSpecifiedTests=false；frontend执行pnpm test -- src/api/adminTaskActions.test.ts src/api/auth.test.ts。
+- [x] **Step 3 — 实现：** 请求头仅现有安全名单加Origin/Content-Type/固定动作头，仍不转发外部内部Token/actor；额外查询参数转发以供后端拒绝，不静默丢弃。安全error map明确新增action/revision/cooldown/budget/key/availability错误；只允许可信409结构包含绑定Receipt，不用catch所有RuntimeException丢掉合法回执。限制上游响应大小，所有错误no-store。
+- [x] **Step 4 — GREEN：** POST timeout不重发；GET Receipt404原样可识别；numeric revision/越界/错task/op或action响应拒绝；401触发会话事件；专用通道仅增量加入，不改变原request所有既有行为，回归无变化；网关跨域预检无下游调用，旧泛admin路由不接管task路径。
+- [x] **Step 5 — 提交：** 两端相关测试和前端build通过后commit `feat: 接入任务操作网关与单次请求通道`，不修改其他业务传输语义。
 
 ## Task 6：任务详情操作面板与结果恢复
 
@@ -300,7 +300,7 @@ const command={operationId:'00000000-0000-0000-0000-000000000002',
 
 **Interfaces:** TaskActionsPanel props taskId:string；emit changed无参数，父页面根据当前已应用查询刷新列表与详情。TaskOperationHistoryPanel props taskId:string、refreshKey:number。taskActionPending导出savePending(userId,marker)、loadPending(userId,taskId)、clearPending(userId,taskId)；marker为{taskId,operationId,action,expectedRevision,reasonCode,createdAt}，包含全部固定业务请求字段，不含凭证或自由文本。
 
-- [ ] **Step 1 — RED：** 组件真实嵌套taskAccess验证能力失败禁写、按钮旁原因、确认取消零请求、重复点击一次POST、409已拒绝不当未知、网络0/502/503/无法解析响应进入未知、GET404继续未知、人工确认恢复同编号且完整正文一致、恢复重复点击最多一次POST、成功查回执不重复POST、账号变化迟到响应全部丢弃。
+- [x] **Step 1 — RED：** 组件真实嵌套taskAccess验证能力失败禁写、按钮旁原因、确认取消零请求、重复点击一次POST、409已拒绝不当未知、网络0/502/503/无法解析响应进入未知、GET404继续未知、人工确认恢复同编号且完整正文一致、恢复重复点击最多一次POST、成功查回执不重复POST、账号变化迟到响应全部丢弃。
 
 ```typescript
 it('keeps an unknown result pending after receipt 404',async()=>{
@@ -316,10 +316,10 @@ it('keeps an unknown result pending after receipt 404',async()=>{
 
 confirmRetry在同测试文件实现为依次点击重试、选择RETRY_TRANSIENT_FAILURE、确认按钮并flushPromises，使用真实Vue/Element表单事件，不只触发未挂载DOM按钮；data-testid属于测试定位，不显示给用户。
 
-- [ ] **Step 2 — 运行RED：** pnpm test -- src/pages/admin/tasks/TaskActionsPanel.test.ts src/pages/admin/tasks/taskActionPending.test.ts src/pages/admin/tasks/TaskOperationHistoryPanel.test.ts。
-- [ ] **Step 3 — 实现：** 所有组件script setup；复用taskAccess及请求代次。任务变化清当前区域并加载新能力/历史；同任务未知请求阻止新操作，切换其他任务仍能只读。sessionStorage仅userId分区完整固定marker，刷新默认只GET；未知时不创建新编号、不自动补发。GET未确认后可点“恢复原请求”，确认框说明可能现在执行；每次人工确认使用相同编号/动作/版本/原因最多发一次POST，不重新取revision替换原请求。存储损坏或原请求不完整时禁止恢复。恢复不要求旧动作能力仍allowed，但必须ADMIN、能力响应actionsEnabled为true，服务端同键回执优先，未登记则按旧版本及当前政策判断。403共享清空、相同profile新对象不解锁。历史游标默认20/max50，刷新失败保留同scope旧页和游标栈。
-- [ ] **Step 4 — GREEN：** 迟到能力/回执/历史对其他任务不生效；取消不关后续计划文案可见；成功只提示入队/取消及回执时间，随后GET新状态；比较预算满显示原因；数值revision不被Number转换；确认框焦点/Tab/Enter语义、窄屏历史横滚；完整pnpm test和pnpm build通过。
-- [ ] **Step 5 — 提交：** commit `feat: 增加管理员任务操作与回执历史页面`。
+- [x] **Step 2 — 运行RED：** pnpm test -- src/pages/admin/tasks/TaskActionsPanel.test.ts src/pages/admin/tasks/taskActionPending.test.ts src/pages/admin/tasks/TaskOperationHistoryPanel.test.ts。
+- [x] **Step 3 — 实现：** 所有组件script setup；复用taskAccess及请求代次。任务变化清当前区域并加载新能力/历史；同任务未知请求阻止新操作，切换其他任务仍能只读。sessionStorage仅userId分区完整固定marker，刷新默认只GET；未知时不创建新编号、不自动补发。GET未确认后可点“恢复原请求”，确认框说明可能现在执行；每次人工确认使用相同编号/动作/版本/原因最多发一次POST，不重新取revision替换原请求。存储损坏或原请求不完整时禁止恢复。恢复不要求旧动作能力仍allowed，但必须ADMIN、能力响应actionsEnabled为true，服务端同键回执优先，未登记则按旧版本及当前政策判断。403共享清空、相同profile新对象不解锁。历史游标默认20/max50，刷新失败保留同scope旧页和游标栈。
+- [x] **Step 4 — GREEN：** 迟到能力/回执/历史对其他任务不生效；取消不关后续计划文案可见；成功只提示入队/取消及回执时间，随后GET新状态；比较预算满显示原因；数值revision不被Number转换；确认框焦点/Tab/Enter语义、窄屏历史横滚；完整pnpm test和pnpm build通过。
+- [x] **Step 5 — 提交：** commit `feat: 增加管理员任务操作与回执历史页面`。
 
 ## Task 7：全回归、独立审查、默认关闭部署与验收
 
@@ -328,10 +328,10 @@ confirmRetry在同测试文件实现为依次点击重试、选择RETRY_TRANSIEN
 
 **Interfaces:** 前六任务接口及现有Compose；不引入新生产业务API，不使用生产数据库运行测试。
 
-- [ ] **Step 1 — 环境与矩阵：** 先核对desktop-linux原容器/卷、git改动及V8；隔离MySQL仅五个_test库、tmpfs/localhost13316，验证标签与端口后注入测试连接。按Task 1—6列实际测试类及spec需求映射。后端执行mvn -B -Pauth-integration,cli-build clean verify，前端完整test/typecheck/build；保存失败/错误/跳过实际计数。不得把847/237旧数字复制为本片新结果。
-- [ ] **Step 2 — 一次独立审查：** 覆盖本片完整代码差异，重点revision所有写入、行锁次序、回执409、POST不重发、CSRF直连、身份切换及旧镜像兼容。依executing-plans流程请求一次独立审查；重要问题先RED重现再修复并跑相关全套，不在审查前部署。
-- [ ] **Step 3 — 部署前保护：** 配置校验仅docker compose config --quiet，不打印展开的.env。备份MS-04结构数据并核验SHA256，保留原scheduler/gateway/frontend镜像。新操作开关默认false，旧供应商/MaaS/邮件及worker开关不改；只新增.example模板和Compose映射，不提交私密.env。核对只有新调度实例使用目标数据库，不混跑旧worker。
-- [ ] **Step 4 — 受控部署：** 只构建并up -d --no-deps scheduler/gateway/frontend；迁移V9增加字段和操作表，无删除。保持公开写入口关闭；检查七应用健康、前端HTML/新资源与build一致、旧009A列表/详情/尝试正常；匿名/普通账号/外站POST被拒绝。停服、重置Docker、移动VHDX不属于本片步骤，异常先诊断保留原数据。
+- [x] **Step 1 — 环境与矩阵：** 先核对desktop-linux原容器/卷、git改动及V8；隔离MySQL仅五个_test库、tmpfs/localhost13316，验证标签与端口后注入测试连接。按Task 1—6列实际测试类及spec需求映射。后端执行mvn -B -Pauth-integration,cli-build clean verify，前端完整test/typecheck/build；保存失败/错误/跳过实际计数。不得把847/237旧数字复制为本片新结果。
+- [x] **Step 2 — 一次独立审查：** 覆盖本片完整代码差异，重点revision所有写入、行锁次序、回执409、POST不重发、CSRF直连、身份切换及旧镜像兼容。依executing-plans流程请求一次独立审查；重要问题先RED重现再修复并跑相关全套，不在审查前部署。
+- [x] **Step 3 — 部署前保护：** 配置校验仅docker compose config --quiet，不打印展开的.env。备份MS-04结构数据并核验SHA256，保留原scheduler/gateway/frontend镜像。新操作开关默认false，旧供应商/MaaS/邮件及worker开关不改；只新增.example模板和Compose映射，不提交私密.env。核对只有新调度实例使用目标数据库，不混跑旧worker。
+- [x] **Step 4 — 受控部署：** 只构建并up -d --no-deps scheduler/gateway/frontend；迁移V9增加字段和操作表，无删除。保持公开写入口关闭；检查七应用健康、前端HTML/新资源与build一致、旧009A列表/详情/尝试正常；匿名/普通账号/外站POST被拒绝。停服、重置Docker、移动VHDX不属于本片步骤，异常先诊断保留原数据。
 - [ ] **Step 5 — 隔离写验收：** 固定测试任务及mock下游证明真实入队/领取/取消、历史、重复请求/并发/超时恢复。页面由用户本人账号验收关闭入口的原因提示、操作历史显示、窄屏和键盘；没有生产操作记录不造假填数据。三阶段分别记录隔离写验证、本机部署核验、真实写链路验收；完成前两阶段只能标“已部署，真实写链路待验收”，不标全片验收完成。真实写链路需要另行授权具体任务及可能的外部请求预算，授权后验收通过才开放入口，不让入口无限期关闭却声称功能完成。当前不能据本计划确认便自动启用生产写入口。
 - [ ] **Step 6 — 回退与归档：** 故障先关写入口再回旧三镜像，新增表列和备份保留，不覆盖业务数据库。完整回退未演练必须说明。记录实现/自动测试/部署/人工验收分别状态；FR-13仍部分完成，其余13业务、预警适配、训练与统计待办不删。选择性commit `test: 记录管理员任务受控操作验证结果`；保留原分支，不push。
 
@@ -347,3 +347,5 @@ confirmRetry在同测试文件实现为依次点击重试、选择RETRY_TRANSIEN
 实施前审核本计划。确认后沿用当前对话逐项执行、测试先行和小步提交方式；本计划不是已实现证明。
 
 2026-10-20优化修订：用户已采纳五项建议，本计划与规格同步修订；七步顺序不变，等待最终计划审核。
+
+2026-10-21进展：一次独立审查两项重要问题均RED→GREEN修复，网关53项、前端261项及构建通过；V9默认关闭部署与只读核验完成。Step5隔离写测试完成，页面人工检查及限定生产写仍待验收；Step6回退策略与证据已保存，未演练完整回退。

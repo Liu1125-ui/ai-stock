@@ -1,0 +1,183 @@
+{
+  "slice": "SDD-009B",
+  "recordedAt": "2026-10-21T14:58:55.293081+08:00",
+  "codeHead": "f534ba6e6b77391d5e5d20cfede261800b9a95d4",
+  "implementationBase": "969041b4e7aa77cceb524e0276aabb6aa0369dc1",
+  "status": "DEPLOYED_DEFAULT_OFF_BROWSER_AND_PRODUCTION_WRITE_PENDING",
+  "backend": {
+    "command": "mvn -B -Pauth-integration,cli-build clean verify",
+    "buildSuccess": true,
+    "completedAt": "2026-10-20T22:51:45+08:00",
+    "modules": {
+      "stock-common": {
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 2
+      },
+      "stock-gateway": {
+        "tests": 52,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 22
+      },
+      "stock-market-service": {
+        "tests": 188,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 42
+      },
+      "stock-notification-service": {
+        "tests": 109,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 26
+      },
+      "stock-prediction-service": {
+        "tests": 245,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 64
+      },
+      "stock-scheduler-service": {
+        "tests": 243,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 34
+      },
+      "stock-user-service": {
+        "tests": 94,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 33
+      }
+    },
+    "total": 933,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "databaseScope": "Owned tmpfs localhost:13316 five *_test databases",
+    "postReviewVerification": {
+      "command": "mvn -B -Pauth-integration,cli-build -pl stock-gateway -am verify",
+      "gatewayTests": 53,
+      "commonTests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "buildSuccess": true,
+      "note": "Full 933-test baseline retained; changed gateway/common rerun after fixes. These are separate runs, not one full 934-test run."
+    }
+  },
+  "frontend": {
+    "tests": 261,
+    "files": 56,
+    "testSuccess": true,
+    "typecheckAndBuild": true,
+    "existingWarning": "chunks >500kB"
+  },
+  "review": {
+    "status": "COMPLETED_TWO_IMPORTANT_FINDINGS_FIXED",
+    "reviewer": "sdd009b_final_review",
+    "initialFailure": "account usage limit; no review conclusion produced",
+    "secondCompletedReview": false,
+    "findings": [
+      {
+        "severity": "P1",
+        "issue": "Dedicated raw Feign Client bypassed discovery",
+        "resolution": "Non-retrying load-balancer wrapper; SchedulerDiscoveryWiringTest RED to GREEN",
+        "commit": "118305a"
+      },
+      {
+        "severity": "P2",
+        "issue": "Post-action refresh dropped during earlier detail/list reads",
+        "resolution": "Replacement GET invalidates older epoch; two deferred-response tests RED to GREEN",
+        "commit": "f534ba6"
+      }
+    ],
+    "deferredMinors": [],
+    "fixPasses": 1
+  },
+  "deployment": {
+    "performed": true,
+    "writeEntryEnabled": false,
+    "productionSchemaBefore": "8",
+    "fullRollbackExercised": false,
+    "productionSchemaAfter": "9",
+    "checkedAt": "2026-10-21T14:57:02.330714+08:00",
+    "readonlyChecks": {
+      "checkedAt": "2026-10-21T14:57:02.330714+08:00",
+      "health": {
+        "18081": "UP",
+        "18082": "UP",
+        "18083": "UP",
+        "18084": "UP",
+        "18085": "UP",
+        "18080": "UP",
+        "18090": "UP"
+      },
+      "checks": {
+        "singleHealthyNacosInstances": true,
+        "frontendHtmlMatchesBuild": true,
+        "taskAssetMatchesBuild": true,
+        "anonymousRoutes": [
+          {
+            "pathSuffix": "",
+            "status": 401
+          },
+          {
+            "pathSuffix": "/00000000-0000-0000-0000-000000000001",
+            "status": 401
+          },
+          {
+            "pathSuffix": "/00000000-0000-0000-0000-000000000001/attempts",
+            "status": 401
+          },
+          {
+            "pathSuffix": "/00000000-0000-0000-0000-000000000001/action-options",
+            "status": 401
+          },
+          {
+            "pathSuffix": "/00000000-0000-0000-0000-000000000001/operations",
+            "status": 401
+          }
+        ],
+        "externalPostDenied": 403,
+        "originalFlagsPreserved": true,
+        "actionsEnabled": false,
+        "schemaVersion": "9",
+        "operationRows": 0
+      }
+    },
+    "backup": {
+      "bytes": 71974,
+      "sha256": "11a4ca6731b527ad4d10a3d94ee0b0387f887038ab5b1fb35737560e8f3eff74",
+      "file": "scheduler-before-v9-20261021-145512.sql"
+    },
+    "oldImagesRetained": true
+  },
+  "browserAcceptance": {
+    "status": "NOT_RUN_FOR_SDD009B",
+    "note": "SDD009A manual acceptance does not cover new command UI"
+  },
+  "externalAcceptanceCalls": {
+    "MaaS": 0,
+    "email": 0,
+    "marketSupplier": 0,
+    "newPredictions": 0,
+    "note": "Existing automatic workers retain prior settings; restoring originals can run normal scheduled work"
+  },
+  "limitations": [
+    "Production write chain not accepted",
+    "FR13 remains partially complete",
+    "No alert adapter, training tasks or system-wide statistics",
+    "Test counts do not establish coverage percentage",
+    "CodeArts real usage evidence remains pending"
+  ]
+}
