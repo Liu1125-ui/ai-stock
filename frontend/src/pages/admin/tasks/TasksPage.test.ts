@@ -62,3 +62,15 @@ it('refreshes the applied list after an operation while keeping the selected det
  expect(api.listAdminTasks).toHaveBeenLastCalledWith(expect.not.objectContaining({type:'PREDICTION_VERIFY'}),undefined)
  expect(x.findComponent({name:'TaskDetailPanel'}).exists()).toBe(true)
 })
+
+it('replaces pending pagination on operation completion and ignores its late response',async()=>{
+ vi.mocked(api.listAdminTasks).mockResolvedValueOnce(page([summary()],'next'))
+ const x=mountPage();await flushPromises();await x.get('[data-test="task-open"]').trigger('click');await flushPromises()
+ const old=deferred<ReturnType<typeof page<ReturnType<typeof summary>>>>()
+ vi.mocked(api.listAdminTasks).mockReturnValueOnce(old.promise).mockResolvedValueOnce(page([{...summary(),state:'CANCELLED'}]))
+ await x.get('[data-test="task-next"]').trigger('click');await flushPromises()
+ x.findComponent({name:'TaskDetailPanel'}).vm.$emit('changed');await flushPromises()
+ expect(api.listAdminTasks).toHaveBeenCalledTimes(3)
+ old.resolve(page([summary(2)]));await flushPromises()
+ expect(x.text()).toContain('已取消');expect(x.text()).toContain('第 1 页');expect(x.findComponent({name:'TaskDetailPanel'}).exists()).toBe(true)
+})
