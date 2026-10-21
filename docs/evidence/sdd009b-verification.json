@@ -1,9 +1,9 @@
 {
   "slice": "SDD-009B",
-  "recordedAt": "2026-10-21T14:58:55.293081+08:00",
+  "recordedAt": "2026-10-21T15:03:23.407108+08:00",
   "codeHead": "f534ba6e6b77391d5e5d20cfede261800b9a95d4",
   "implementationBase": "969041b4e7aa77cceb524e0276aabb6aa0369dc1",
-  "status": "DEPLOYED_DEFAULT_OFF_BROWSER_AND_PRODUCTION_WRITE_PENDING",
+  "status": "DEPLOYED_BROWSER_ACCEPTED_PRODUCTION_WRITE_PENDING",
   "backend": {
     "command": "mvn -B -Pauth-integration,cli-build clean verify",
     "buildSuccess": true,
@@ -163,8 +163,16 @@
     "oldImagesRetained": true
   },
   "browserAcceptance": {
-    "status": "NOT_RUN_FOR_SDD009B",
-    "note": "SDD009A manual acceptance does not cover new command UI"
+    "status": "USER_CONFIRMED_PASS",
+    "recordedAt": "2026-10-21T15:03:23.407108+08:00",
+    "source": "用户回复：检查完毕，没有问题",
+    "scope": [
+      "管理员任务详情操作入口关闭提示",
+      "操作记录区域",
+      "窄屏布局",
+      "Tab键按钮访问"
+    ],
+    "productionRetryOrCancelPerformed": false
   },
   "externalAcceptanceCalls": {
     "MaaS": 0,

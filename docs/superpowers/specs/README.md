@@ -8,4 +8,4 @@ SDD-002描述首批邮箱验证注册、可撤销会话和用户管理，关联F
 
 ## 管理员任务受控操作
 
-2026-10-20-sdd009b-admin-task-actions-design.md：规格和优化计划均已确认，Task1—6与审查修复、V9默认关闭部署完成；新页面人工验收及限定生产写链路待完成。见docs/verification-sdd009b.md。
+2026-10-20-sdd009b-admin-task-actions-design.md：规格和优化计划均已确认，Task1—6与审查修复、V9默认关闭部署完成；新页面人工验收已通过，限定生产写链路待完成。见docs/verification-sdd009b.md。
