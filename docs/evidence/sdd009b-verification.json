@@ -1,9 +1,9 @@
 {
   "slice": "SDD-009B",
-  "recordedAt": "2026-10-21T15:03:23.407108+08:00",
+  "recordedAt": "2026-10-21T21:44:18.257422+08:00",
   "codeHead": "f534ba6e6b77391d5e5d20cfede261800b9a95d4",
   "implementationBase": "969041b4e7aa77cceb524e0276aabb6aa0369dc1",
-  "status": "DEPLOYED_BROWSER_ACCEPTED_PRODUCTION_WRITE_PENDING",
+  "status": "DEPLOYED_RETRY_ACCEPTED_CANCEL_PENDING",
   "backend": {
     "command": "mvn -B -Pauth-integration,cli-build clean verify",
     "buildSuccess": true,
@@ -172,20 +172,43 @@
       "窄屏布局",
       "Tab键按钮访问"
     ],
-    "productionRetryOrCancelPerformed": false
+    "productionRetryOrCancelPerformed": true
   },
   "externalAcceptanceCalls": {
     "MaaS": 0,
     "email": 0,
-    "marketSupplier": 0,
+    "marketSupplier": "NOT_SEPARATELY_METERED_DURING_REAL_RETRY",
     "newPredictions": 0,
-    "note": "Existing automatic workers retain prior settings; restoring originals can run normal scheduled work"
+    "note": "One real retry used the existing verification data path; no manual MaaS/email/new prediction. Supplier calls were not separately counted. Existing automatic workers keep prior settings."
   },
   "limitations": [
-    "Production write chain not accepted",
+    "Production retry accepted; cancellation awaits a naturally eligible task",
     "FR13 remains partially complete",
     "No alert adapter, training tasks or system-wide statistics",
     "Test counts do not establish coverage percentage",
     "CodeArts real usage evidence remains pending"
-  ]
+  ],
+  "liveAcceptance": {
+    "checkedAt": "2026-10-21T21:44:18.257422+08:00",
+    "taskId": "b7b67788-35a4-41f0-b50a-c0d9b36274f7",
+    "operationId": "d9439b4a-5a6b-4549-9e32-5b4ee94bffd7",
+    "retryCommands": 1,
+    "commandOutcome": "APPLIED",
+    "commandTransition": "FAILED -> QUEUED",
+    "commandRevision": "0 -> 1",
+    "finalState": "SUCCEEDED",
+    "finalRevision": "3",
+    "newWorkerAttempts": 1,
+    "priorAttemptsRetained": 3,
+    "resultVersionId": "e28355b7-093e-4f78-8a94-b483657d0bb3",
+    "browserReceiptAndHistoryVerified": true,
+    "historyReadableAfterGateClosed": true,
+    "actionsEnabledAfterAcceptance": false,
+    "eligibleCancelTasks": 0,
+    "cancelCommands": 0,
+    "cancelAcceptance": "PENDING_NO_ELIGIBLE_NATURAL_TASK",
+    "MaaSCalls": 0,
+    "emailCalls": 0,
+    "supplierCalls": "NOT_SEPARATELY_METERED; execution used existing verification data path, no direct supplier acceptance request"
+  }
 }
