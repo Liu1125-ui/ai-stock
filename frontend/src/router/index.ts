@@ -16,6 +16,7 @@ export const router = createRouter({
     { path:'/login',component:()=>import('../pages/auth/LoginPage.vue') },
     { path:'/register',component:()=>import('../pages/auth/RegisterPage.vue') },
     { path:'/profile',component:()=>import('../pages/profile/ProfilePage.vue'),meta:{requiresAuth:true} },
+    { path:'/admin/data',component:()=>import('../pages/admin/data/DataPage.vue'),meta:{requiresAuth:true,admin:true} },
     { path:'/admin/statistics',component:()=>import('../pages/admin/statistics/StatisticsPage.vue'),meta:{requiresAuth:true,admin:true} },
     { path:'/admin/tasks',component:()=>import('../pages/admin/tasks/TasksPage.vue'),meta:{requiresAuth:true,admin:true} },
     { path:'/admin/models',component:()=>import('../pages/admin/ModelsPage.vue'),meta:{requiresAuth:true,admin:true} },
