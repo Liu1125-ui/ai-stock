@@ -1,6 +1,6 @@
 # SDD-010A 管理员行情查询 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax. 沿用用户既定当前对话逐项实施方式，末尾一次fresh reviewer；审核本计划后才编码，不重新询问执行模式。
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax. 沿用用户既定当前对话逐项实施方式，末尾一次fresh reviewer；用户已委托代理审核范围，本轮审核完成；实施时沿用当前对话方式，不再重复请求相同范围的形式确认。
 
 **Goal:** 为FR-11交付只读行情覆盖/来源、历史版本/回执、固定版本质量诊断管理员页面。
 
@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-10-22-sdd010a-admin-market-readonly-design.md
 
-状态：2026-10-22设计与本六任务计划待审核，代码核对基线4a57b92，当前没有实现/测试/部署本片。预计4—6个工作日，取决于审核/环境与审查修复，不修改现用任务书日期。
+状态：2026-10-22用户委托代理完成范围审核及修订，六任务计划可进入实施；代码核对基线4a57b92，本轮未实现/测试/部署业务功能。预计4—6个工作日，取决于审核/环境与审查修复，不修改现用任务书日期。
 
 ## Global Constraints
 
@@ -52,9 +52,9 @@
 
 **Interfaces:** calculate(DetailFilter,VersionBounds,List<DiagnosticBar>,List<CalendarDay>):Diagnostics，使用Task1 records。返回全部规格字段；DateFinding计数精确、sampleDates升序20、truncated由实际数量计算。
 
-- [ ] **Step1 RED：** 固定诊断fixture时钟2026-10-24，2026-10-19—23五个开市日，四行包含1个trade_status=0，则knownOpen5/bar4/traded3/suspended1、疑似缺失1，不能记停牌行为缺失；将23设休市则缺失0，增加休市行则barsOnClosed1。缺一日日历unknown1且无其他问题时INCOMPLETE_EVIDENCE；超出覆盖的日期只计outsideCoverageDays，无交集OUTSIDE_COVERAGE。负价格、high低于close、交易行零量/缺额、非法tradeStatus分别invalid；同一日多问题只计一个日期。不修改输入集合。
+- [ ] **Step1 RED：** 固定诊断fixture时钟2026-10-24，2026-10-19—23五个开市日，四行包含1个trade_status=0，则knownOpen5/bar4/traded3/suspended1、疑似缺失1且state=NEEDS_REVIEW，不能记停牌行为缺失或宣告已确认错误；将23设休市则缺失0，增加休市行则barsOnClosed1。缺一日日历unknown1且无其他问题时INCOMPLETE_EVIDENCE；超出覆盖的日期只计outsideCoverageDays，无交集OUTSIDE_COVERAGE。负价格、high低于close、交易行零量/缺额、非法tradeStatus分别invalid；同一日多问题只计一个日期。不修改输入集合。
 - [ ] **Step2 运行：** mvn -B -Pcli-build -pl stock-market-service -am test '-Dtest=CoverageDiagnosticsTest' '-Dsurefire.failIfNoSpecifiedTests=false'；Expected不存在算法或断言失败。
-- [ ] **Step3 GREEN：** 按最多366个LocalDate比较日期集合；OHLC用BigDecimal，计数String；若ISSUES优先于INCOMPLETE_EVIDENCE，覆盖外优先OUTSIDE_COVERAGE。字段坏到不能解释的元数据失败，不悄悄变成空集正常。
+- [ ] **Step3 GREEN：** 按最多366个LocalDate比较日期集合；OHLC用BigDecimal，计数String；按OUTSIDE_COVERAGE、ISSUES、NEEDS_REVIEW、INCOMPLETE_EVIDENCE、NO_RECORDED_ISSUES优先级输出；已确认异常和待核对分别展示。字段坏到不能解释的元数据失败，不悄悄变成空集正常。
 - [ ] **Step4 验证：** 同命令PASS；25个疑似日期count25、样本20、truncated=true；未知日历不是开市/休市；NO_RECORDED_ISSUES不输出“完全准确”。
 - [ ] **Step5 提交：** commit `feat: 实现固定行情版本的覆盖诊断`。
 
@@ -90,7 +90,7 @@
 **Interfaces:** api getHeads(ListFilter):Promise<HeadPage>；getVersions(instrumentId,HistoryFilter):Promise<VersionPage>；getVersionDetail(instrumentId,versionId,DetailFilter):Promise<VersionDetail>，DTO逐一按Task1定义；只走现有request GET/no-store/身份generation，不使用自动POST或私有Cookie。运行时检查definitionVersion/所属股票版本/窗口/计数字符串/日期样本和列表界限，畸形响应抛INVALID_RESPONSE，不转换0。
 
 - [ ] **Step1 RED：** /admin/data ADMIN可见/USER拒绝。初始化只有1个listGET；点击查询才应用筛选，点击查看版本才查history，点击具体版本才取detail。AVAILABLE与最近失败同时可读，无头/无版本不伪造状态；拒绝回执独立于版本；当前/历史标识、未知日历/疑似缺失/停牌说明正确。
-- [ ] **Step2 RED：** 快速A股→B股、版本A→B、日期切换后的迟到响应被拒绝；503只标本区，同条件保留旧时间/提示，改变条件清空旧区；401/403/退出/降权/离页不恢复旧结果。history只使用cursor并保存已看页，不把重启列表新增版本追加到旧页序列；忙时同操作不能重复发请求，大数字精确保留。
+- [ ] **Step2 RED：** 应用新q/provider/headState后旧版本/回执/详情全清；草稿编辑或仅列表翻页不误清固定版本详情，详情明确自身股票与查询时间；快速A股→B股、版本A→B、日期切换后的迟到响应被拒绝；503只标本区，同条件保留旧时间/提示，改变条件清空旧区；401/403/退出/降权/离页不恢复旧结果。history只使用cursor并保存已看页，不把重启列表新增版本追加到旧页序列；忙时同操作不能重复发请求，大数字精确保留。
 - [ ] **Step3 运行：** frontend pnpm test src/api/adminMarketData.test.ts src/pages/admin/data src/router/adminMarketData.test.ts；确认实际Vitest筛选行为，不错报测试范围。
 - [ ] **Step4 GREEN：** 原蓝白布局，覆盖列表与可收起详情，日期仅作用版本诊断。原始机器码用安全中文+必要来源说明；长UUID/hash放可展开只读区域；明确“同版本随附日历”“未发现问题不代表数据完全准确”。无价格编辑/补取假按钮，无自动轮询。native按钮/输入有label、loading/status/alert、Tab/Enter、390px表格横滚、1280px正常；离页卸载并处理epoch。
 - [ ] **Step5 验证与提交：** 新测试及前端完整test、vue-tsc、Vite PASS，原>500KiB警告单独保留；不新增图表库；commit `feat: 增加管理员行情数据查询页面`。
@@ -103,7 +103,7 @@
 - [ ] **Step2 全回归：** backend mvn -B -Pauth-integration,cli-build clean verify；frontend pnpm test及build内vue-tsc。保存逐模块实际失败/错误/跳过和测试数，旧982/277仅基线历史。对相关SQL做EXPLAIN，缺索引/规模限制记录，不假称压测通过。
 - [ ] **Step3 独立审查：** 当前片全差异一次fresh reviewer；核对Review Focus五类，重要问题先RED后GREEN一轮修复及受影响套件，minor按真实影响记录，不循环派审。无审查结论前不部署。
 - [ ] **Step4 保护与部署：** 先完整备份marketV13与旧market/gateway/frontend镜像、SHA256；核对desktop-linux原持久卷、七应用、原开关和.env哈希；compose config --quiet后只重建/更新实际变化三组件，不迁移Schema、不停止其他服务或清卷，原计划继续原状态。失败先回旧镜像，不直接灌备份；未演练回退明确注明。
-- [ ] **Step5 真实只读验收：** 七应用UP、五服务单健康Nacos、HTML/资源哈希正确、V13/开关不变；用户原ADMIN会话，禁止复制Cookie/历史密码。最多列表2次+历史2次+详情2次，独立读取选定版本原始非敏感列并计算覆盖/缺口对照，不用同聚合SQL自证；读前后版本/头/日线/回执/revision不变。无生产缺陷样本不造记录，按fixture覆盖。
+- [ ] **Step5 真实只读验收：** 七应用UP、五服务单健康Nacos、HTML/资源哈希正确、V13/开关不变；用户原ADMIN会话，禁止复制Cookie/历史密码。首轮以列表/历史/详情各约2次为参考，必要的本地只读复核不设人工授权次数锁，记录实际次数；独立读取选定版本原始非敏感列并计算覆盖/缺口对照，不用同聚合SQL自证；读前后版本/头/日线/回执/revision不变。无生产缺陷样本不造记录，按fixture覆盖。
 - [ ] **Step6 权限与页面：** 匿名网关/直连401/no-store；用户自行用普通角色在另一浏览器检查网关和直连代表路由拒绝，自动化证据和人工报告分开。390/1280、Tab/Enter、只读刷新和固定版本/局部失败/账号切换检查通过；原自动worker活动与管理员查询分开说明：若自然写入先核对原任务事件，在稳定窗口复查，不为验收停worker，不宣称所有后台供应商调用为0。
 - [ ] **Step7 记录与提交：** 列明本片已实现/测试/部署/人工验收；FR11补取/标记不可用及其他待办不关闭，CodeArts使用不假归属；commit `test: 记录管理员行情查询验收结果`，保持原分支，不push。本片六任务验收后才标完成。
 
@@ -113,8 +113,14 @@
 
 已核对本库字段、状态和副作用：不会误调用RefreshRepository.lookup；没有按不存在的“拒绝版本”表设计；provider筛选在JOIN、历史cursor并发、历史版本归属和诊断交集均明确。日期默认90日的示例需程序实算复核，不能只凭文字记忆。
 
-本文件是可审核计划，不是已完成代码。请审核规格及计划后沿用当前对话逐项实施；不新建任务对话、不重新询问执行模式。重要业务行为更改或外部付费另行确认。
+本文件是经用户委托代理审核的计划，不是已完成代码；后续沿用当前对话逐项实施，不新建任务对话，不重复请求同一范围批准。重要业务行为更改或外部付费另行确认。
 
 ### 本轮自审修订（未运行功能测试）
 
 已实算2026-10-22向前89日为2026-07-25，90日含首尾；明确Window字段和定义版本名；把路径白名单补入Task1产出供Task4复用；补游标重复JSON字段拒绝；明确诊断fixture时钟避免测试示例跨未来日；固定安全错误码白名单、成功ADMIN查询预算及原worker自然写入的复查方法。没有另派agent，也没有把静态文档检查记作功能测试。
+
+### 用户委托范围审核的同步修订
+
+范围审核于2026-10-22完成，仅保留已有六任务，不增功能。Task2增加NEEDS_REVIEW状态与优先级，Task5增加应用筛选清理从属区域/草稿与翻页保留事实的反例测试；Task6取消本地成功GET的硬授权上限，改为首轮约6次参考并记录实际读数。只查已登记非demo股票，不扩为无主接入日志审计；列表不把来源行数当去重股票数。所有数量/时间/响应大小阈值为当前版本集中策略，业务不变量与可调参数分开，保持后续扩展能力。
+
+范围审核结论是“可以实施”，不把文档审核当功能测试/部署通过。下一实际动作是Task1的契约与失败测试，不重新让用户审核同一范围。
