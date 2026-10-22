@@ -1,0 +1,117 @@
+{
+  "checkedAt": "2026-10-22T22:53:29.511031+08:00",
+  "stage": "IMPLEMENTED_TESTED_REVIEW_BLOCKED_NOT_DEPLOYED",
+  "base": "82e8beb9cbec6f8ef7adeef081c8aeb71efbeb8f",
+  "implementationHead": "5bac2e2d63d53b24792103a9bbaf8e39e33897ff",
+  "backend": {
+    "command": "mvn -B -Pauth-integration,cli-build clean verify",
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "stock-common": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-gateway": {
+        "tests": 78,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-market-service": {
+        "tests": 210,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-notification-service": {
+        "tests": 109,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-prediction-service": {
+        "tests": 250,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-scheduler-service": {
+        "tests": 249,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "stock-user-service": {
+        "tests": 99,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "tests": 1012
+  },
+  "frontend": {
+    "files": 64,
+    "tests": 293,
+    "typecheck": true,
+    "viteBuild": true,
+    "existingLargeChunkWarning": true
+  },
+  "review": {
+    "attempts": 1,
+    "verdict": null,
+    "blockedBy": "REVIEWER_ACCOUNT_USAGE_LIMIT",
+    "reportedRetryTime": "2026-10-22T20:44:00+08:00",
+    "agent": "/root/sdd010a_final_review",
+    "resumeSameReview": true
+  },
+  "deployment": {
+    "performed": false,
+    "schemaChanged": false,
+    "productionDataChangedBySlice": false
+  },
+  "manualPaidModelCalls": 0,
+  "manualSupplierCalls": 0,
+  "manualEmails": 0,
+  "automaticWorkers": "Existing settings retained; no claim of zero natural activity",
+  "backupDirectory": "backup-20261022-201630",
+  "databaseBefore": {
+    "instrument": {
+      "rows": 4,
+      "sha256": "0ef30b64efba3c8f5687af22799efe0addeca5028b8f869bebd8f837f3a9ca4f"
+    },
+    "instrument_data_head": {
+      "rows": 3,
+      "sha256": "040c32bf8da89db643148f2aed9af4838f8fe5446d462c0088d4459c191377fe"
+    },
+    "market_data_version": {
+      "rows": 47,
+      "sha256": "9618f1edcc2cabbdf18268ba2a9eb0cbd7a550d0a7b3cfd9a2d489f8730f1f05"
+    },
+    "market_daily_bar": {
+      "rows": 20067,
+      "sha256": "ea2e5bf8a75b684eb14d23d2fdd57c2ab264c96b03f05ef3a08610e9245c73d7"
+    },
+    "market_calendar_day": {
+      "rows": 28501,
+      "sha256": "0c0a2d7326a5f17ac08a6bac9e3e8abc463b87502c06b372ec12e4b8d6c18121"
+    },
+    "market_ingestion_operation": {
+      "rows": 54,
+      "sha256": "402665b9c52b39605161c423ff989a274af815d5d65f1f15ffe753fcbc438020"
+    },
+    "market_refresh_receipt": {
+      "rows": 95,
+      "sha256": "d8cbe8c37f27afc753c2013bc8687938d7ef2e4cc0ed596243fdbaeabb6ab986"
+    },
+    "schemaVersion": "13"
+  },
+  "acceptance": {
+    "productionAdmin": false,
+    "productionUserRole": false,
+    "browserWideNarrowKeyboard": false,
+    "independentCalculation": "Prepared and calculated against current stored raw data; new API not deployed, no acceptance claim"
+  }
+}
