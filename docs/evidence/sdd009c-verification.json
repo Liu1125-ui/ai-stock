@@ -1,5 +1,5 @@
 {
-  "status": "DEPLOYED_ADMIN_BROWSER_ACCEPTED_USER_ROLE_CHECK_PENDING",
+  "status": "DEPLOYED_ACCEPTED",
   "feature": "SDD-009C",
   "reviewBase": "2edd562",
   "featureHead": "e6f0aff",
@@ -219,12 +219,19 @@
   },
   "acceptance": {
     "productionAnonymous401NoStore": "PASS_9_ROUTES",
-    "productionOrdinaryRole403": "PENDING_USER_MANUAL_GATEWAY_HTTP_AND_DIRECT_USER_CHECK",
+    "productionOrdinaryRole403": {
+      "result": "PASS_USER_REPORTED",
+      "gateway": "http://127.0.0.1:15173/api/v1/admin/statistics/http",
+      "directUserService": "http://127.0.0.1:18081/api/v1/admin/statistics/users",
+      "userReply": "两处均拒绝访问",
+      "scope": "Two representative production routes; other route-specific403 behavior covered by isolated automated tests, not claimed manually retested"
+    },
     "adminBrowser": "PASS; legitimate user-entered admin login, no cookie extraction",
     "independentRawColumnRecomputation": "PASS; browser KPIs match Python recomputation in each owning DB",
     "readOnlyRefreshBusinessRows": "PASS; forecast/task/attempt/version/head/user rows unchanged",
     "narrowScreenKeyboard": "PASS; 390px/1280px, table horizontal scroll, Tab/ShiftTab/Enter/ArrowRight",
-    "dateDraftDoesNotQuery": "PASS; editing/restoring dates retains applied window and query timestamps"
+    "dateDraftDoesNotQuery": "PASS; editing/restoring dates retains applied window and query timestamps",
+    "scope": "SDD009C only; FR13 remains partial and existing pending items retained"
   },
   "limitations": [
     "Date-range leading indexes/capacity verification before expansion",
