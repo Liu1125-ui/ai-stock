@@ -1,5 +1,5 @@
 {
-  "status": "DEPLOYED_BROWSER_ACCEPTANCE_PENDING",
+  "status": "DEPLOYED_ADMIN_BROWSER_ACCEPTED_USER_ROLE_CHECK_PENDING",
   "feature": "SDD-009C",
   "reviewBase": "2edd562",
   "featureHead": "e6f0aff",
@@ -215,15 +215,16 @@
     "envUnchanged": true,
     "adminTaskActionsEnabled": false,
     "rollbackRehearsed": false,
-    "authenticatedBrowserAcceptance": "PENDING"
+    "authenticatedBrowserAcceptance": "ADMIN_PASS"
   },
   "acceptance": {
     "productionAnonymous401NoStore": "PASS_9_ROUTES",
-    "productionOrdinaryRole403": "NOT_RECHECKED_THIS_SLICE; isolated tests pass",
-    "adminBrowser": "WAITING_FOR_USER_LOGIN",
-    "independentRawColumnRecomputation": "DONE; awaiting comparison to browser",
-    "readOnlyRefreshBusinessRows": "PENDING",
-    "narrowScreenKeyboard": "PENDING"
+    "productionOrdinaryRole403": "PENDING_USER_MANUAL_GATEWAY_HTTP_AND_DIRECT_USER_CHECK",
+    "adminBrowser": "PASS; legitimate user-entered admin login, no cookie extraction",
+    "independentRawColumnRecomputation": "PASS; browser KPIs match Python recomputation in each owning DB",
+    "readOnlyRefreshBusinessRows": "PASS; forecast/task/attempt/version/head/user rows unchanged",
+    "narrowScreenKeyboard": "PASS; 390px/1280px, table horizontal scroll, Tab/ShiftTab/Enter/ArrowRight",
+    "dateDraftDoesNotQuery": "PASS; editing/restoring dates retains applied window and query timestamps"
   },
   "limitations": [
     "Date-range leading indexes/capacity verification before expansion",
@@ -323,5 +324,35 @@
       "instrumentCount": 3,
       "availableHeads": 3
     }
-  }
+  },
+  "browserProof": {
+    "before": "2026-10-22T16:29:14.991624+08:00",
+    "after": "2026-10-22T16:32:20.652447+08:00",
+    "window": {
+      "from": "2026-10-16",
+      "to": "2026-10-22"
+    },
+    "browserKpisMatchIndependentRecalculation": true,
+    "businessRowsUnchanged": {
+      "users": 2,
+      "forecasts": 1,
+      "tasks": 80,
+      "attempts": 126,
+      "marketVersions": 45,
+      "heads": 3
+    },
+    "normalLoginCount": 6,
+    "attemptMeanMs": "13299.000",
+    "firstQueueMeanMs": "12753.414",
+    "marketCoverageMatched": true,
+    "readBatches": 2,
+    "maasCalls": 0,
+    "manualSupplierCalls": 0,
+    "mails": 0
+  },
+  "screenshots": [
+    "C:/Users/刘太荃/.codex/visualizations/2026/09/15/01a0a3b5-3b19-7d70-8e97-67127675e352/sdd009c-wide.jpg",
+    "C:/Users/刘太荃/.codex/visualizations/2026/09/15/01a0a3b5-3b19-7d70-8e97-67127675e352/sdd009c-narrow.jpg",
+    "C:/Users/刘太荃/.codex/visualizations/2026/09/15/01a0a3b5-3b19-7d70-8e97-67127675e352/sdd009c-narrow-table.jpg"
+  ]
 }

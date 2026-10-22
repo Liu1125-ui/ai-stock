@@ -167,3 +167,5 @@ Task1产出被Task2—6消费；Task2—5接口共同供Task6代理与Task7页�
 只读EXPLAIN显示login_session.created_at、forecast_request.created_at、task_attempt.started_at没有可用前导索引，当前原库分别9、1、126行，采用全扫描。本片维持无Schema迁移和5秒只读事务超时，不宣称大数据性能通过。扩容前单独规划并测试登录(created_at,user_id)、预测(created_at,state,model_id)、尝试(started_at,task_id)及注册日期索引；先量测写放大/EXPLAIN/延迟，再执行迁移与回退，不在真实库临时加索引。存量全量计数仍可能扫描，日期索引不能替代容量验证。
 
 2026-10-22 16:05追加：修复后982/277及构建通过，六组件已部署，七应用/注册/资源/原版本/原开关核对通过；Step6、7待用户登录后的页面复算与记录关闭，不将Task8标完成。
+
+2026-10-22 16:32追加：管理员页面独立复算、两批只读行数保全、390/1280尺寸、Tab/ShiftTab/Enter/方向键及日期草稿不触发查询均PASS。Step6仅剩普通账号在生产网关/http与直连/users拒绝访问人工复查，用户已收到问题；Task8仍不关闭。
