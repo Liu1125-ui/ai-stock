@@ -12,7 +12,7 @@ class AdminMarketReadWiringTest {
    var access=(jakarta.servlet.Filter)c.getBean("adminMarketDataAccess",FilterRegistrationBean.class).getFilter();
    var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new AdminMarketReadController(repository,java.time.Clock.systemUTC())).addFilters(cors,access).build();
    for(var path:List.of("/api/v1/admin/market-data","/api/v1/admin/market-data/SH600030/versions","/api/v1/admin/market-data/SH600030/versions/00000000-0000-0000-0000-000000000001")) {
-    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options(path).header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","GET")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options(path).header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","GET")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control","no-store"));
    }
    verifyNoInteractions(identity,repository);
   }
