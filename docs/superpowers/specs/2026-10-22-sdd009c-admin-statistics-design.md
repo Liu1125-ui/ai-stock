@@ -1,6 +1,6 @@
 # SDD-009C 管理员运营统计详细设计
 
-日期：2026-10-22。状态：供审核的设计与计划草案，尚未授权实施本片产品代码。业务范围沿用FR-13，不新增业务、角色、数据库或微服务。SDD-009B真实重试已验收，真实取消等待自然任务，独立保留待办。
+日期：2026-10-22。状态：用户于2026-10-22批准按设计与计划进入实施；实现/验证/部署进度分开记录。业务范围沿用FR-13，不新增业务、角色、数据库或微服务。SDD-009B真实重试已验收，真实取消等待自然任务，独立保留待办。
 
 ## 1. 目标和依据
 
@@ -84,7 +84,7 @@ MS-01只读user_account/login_session；MS-03只读forecast_request/model_versio
 
 四个分区接口在所属服务均独立校验服务器权威ADMIN身份，即使绕过网关直连也应401/403。user沿用SecurityConfiguration；prediction显式追加精确管理员路径；scheduler扩展AdminTaskAccessFilter保护范围且不放宽旧路径；market新增精确管理员只读过滤器。网关本地/http使用User服务resolve权威身份，不能信任X-User/Role头或前端角色。
 
-重复同名Cookie、多Cookie头、身份服务响应畸形/负credentialVersion及角色非ADMIN均失败关闭；需要对新统计路径补测试，不能以旧模块已经校验替代。内部session解析凭证不输出日志。OPTIONS仅精确预检、无业务计数和取数。
+重复同名Cookie、多Cookie头、身份服务响应畸形/负credentialVersion及角色非ADMIN均失败关闭；credentialVersion必须存在、非null且为JSON原生非负long整数（0合法），拒绝字符串/小数/布尔隐式转换与溢出；需要对新统计路径补测试，不能以旧模块已经校验替代。内部session解析凭证不输出日志。OPTIONS仅精确预检、无业务计数和取数。
 
 网关使用专用AdminStatisticsApiProxyController处理五条精确路径，UserApiProxyController明确排除此子树以免落入通用/admin/**映射。复用各服务Feign/Nacos客户端，不新增裸Client破坏服务发现；不将超时映射为账号失效，不转发原始异常和SQL。所有统计限GET，非允许路径/方法404，错误data=null。
 
@@ -113,4 +113,4 @@ brainstorming builder-check由fresh子审阅者只读完成，提出两项实质
 - 无数据头股票是否显示：选择展示一条缺失行并参与分页，以instrument为查询基础，非demo过滤；这能让管理员看见尚无数据的对象，代价是列表不全是已有head。availableHeads/instrumentCount仍只数真实可用头/有可用头的股票。
 - 起点缺失如何归日：当前Schema NOT NULL；若遇损坏或未来兼容来源，缺少started_at不能放入任何窗口，不猜替代时间、不并入窗口异常分母。窗口内负耗时才计excludedInvalidCount，未结束独立统计。首次派发等待采用同一不猜时间规则。
 
-元数据位置统一为四业务分区meta对象、http独立进程契约。设计/计划字段已同步；以上为实施者提案，用户尚未审核通过整个文件。独立检查不是功能测试或代码完成证明。
+元数据位置统一为四业务分区meta对象、http独立进程契约。设计/计划字段已同步；以上为实施者提案，用户随后已批准进入实施。独立检查不是功能测试或代码完成证明。
