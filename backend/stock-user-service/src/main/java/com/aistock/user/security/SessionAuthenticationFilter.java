@@ -16,6 +16,12 @@ public final class SessionAuthenticationFilter extends OncePerRequestFilter {
     private final SessionService sessions;private final SecurityErrorWriter errors;
     public SessionAuthenticationFilter(SessionService sessions,SecurityErrorWriter errors){this.sessions=sessions;this.errors=errors;}
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException{
+        if(request.getRequestURI().equals("/api/v1/admin/statistics")||request.getRequestURI().startsWith("/api/v1/admin/statistics/")){
+            response.setHeader("Cache-Control","no-store");
+            if(!"GET".equals(request.getMethod())||!"/api/v1/admin/statistics/users".equals(request.getRequestURI())){errors.write(request,response,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+            int count=0;if(request.getCookies()!=null)for(var c:request.getCookies())if(CookieWriter.SESSION.equals(c.getName()))count++;
+            if(count!=1||java.util.Collections.list(request.getHeaders("Cookie")).size()>1){errors.write(request,response,401,"AUTH_REQUIRED","请先登录");return;}
+        }
         String token=CookieWriter.read(request);
         if(token!=null){
             try{
