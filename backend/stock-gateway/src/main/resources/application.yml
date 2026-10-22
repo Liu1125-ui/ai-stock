@@ -28,6 +28,10 @@ spring:
             connectTimeout: 2000
             readTimeout: 5000
             followRedirects: false
+          statistics-identity:
+            connectTimeout: 2000
+            readTimeout: 5000
+            followRedirects: false
           stock-user-service:
             connectTimeout: 2000
             readTimeout: 5000
