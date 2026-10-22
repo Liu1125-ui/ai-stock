@@ -13,12 +13,17 @@ public final class PredictionSessionFilter extends OncePerRequestFilter {
     private final SessionIdentityClient client;private final String serviceToken;private final SecurityErrorWriter errors;
     public PredictionSessionFilter(SessionIdentityClient client,String serviceToken,SecurityErrorWriter errors){this.client=client;this.serviceToken=serviceToken;this.errors=errors;}
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws IOException,ServletException{
+        boolean statistics=request.getRequestURI().equals("/api/v1/admin/statistics")||request.getRequestURI().startsWith("/api/v1/admin/statistics/");
+        if(statistics){response.setHeader("Cache-Control","no-store");if(!"GET".equals(request.getMethod())||!request.getRequestURI().equals("/api/v1/admin/statistics/predictions")){errors.write(request,response,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+            int count=0;if(request.getCookies()!=null)for(var c:request.getCookies())if("AISTOCK_SESSION".equals(c.getName()))count++;
+            if(count!=1||Collections.list(request.getHeaders("Cookie")).size()>1){errors.write(request,response,401,"AUTH_REQUIRED","请先登录");return;}}
         String cookie=null;if(request.getCookies()!=null)for(var c:request.getCookies())if("AISTOCK_SESSION".equals(c.getName()))cookie=c.getValue();
         if(cookie!=null&&!cookie.isBlank()){
             if(serviceToken.isBlank()){unavailable(request,response);return;}
             try{
                 var reply=client.resolve(new SessionIdentityClient.ResolveInput(cookie),serviceToken);
                 if(reply==null||!"OK".equals(reply.code())||reply.data()==null||reply.data().userId()==null||!Set.of("USER","ADMIN").contains(reply.data().role())){unavailable(request,response);return;}
+                if(statistics&&reply.data().credentialVersion()<0){unavailable(request,response);return;}
                 var identity=reply.data();var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new Actor(identity.userId(),identity.role()),null,List.of(new SimpleGrantedAuthority("ROLE_"+identity.role()))));SecurityContextHolder.setContext(context);
             }catch(feign.FeignException e){if(e.status()!=401){unavailable(request,response);return;}}
             catch(BusinessException e){if(e.status().value()!=401){unavailable(request,response);return;}}
