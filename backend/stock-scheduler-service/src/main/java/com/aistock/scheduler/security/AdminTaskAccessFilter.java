@@ -5,10 +5,10 @@ public final class AdminTaskAccessFilter extends OncePerRequestFilter {
  public AdminTaskAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper){this(client,token,mapper,Set.of("http://127.0.0.1:15173","http://localhost:15173"));}
  public AdminTaskAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper,Set<String> origins){this.client=client;this.token=token;this.mapper=mapper;this.origins=Set.copyOf(origins);}
  public static boolean writePath(String path){return path.matches("/api/v1/admin/tasks/[^/]{1,64}/(retry|cancel)");}
- public static boolean readPath(String path){return path.equals("/api/v1/admin/tasks")||path.matches("/api/v1/admin/tasks/[^/]{1,64}(/(attempts|action-options|operations))?")||path.matches("/api/v1/admin/tasks/[^/]{1,64}/operations/[^/]{1,64}");}
+ public static boolean readPath(String path){return path.equals("/api/v1/admin/statistics/tasks")||path.equals("/api/v1/admin/tasks")||path.matches("/api/v1/admin/tasks/[^/]{1,64}(/(attempts|action-options|operations))?")||path.matches("/api/v1/admin/tasks/[^/]{1,64}/operations/[^/]{1,64}");}
  public static boolean allowed(String method,String path){return "GET".equals(method)&&readPath(path)||"POST".equals(method)&&writePath(path);}
  private String single(HttpServletRequest r,String name){var values=Collections.list(r.getHeaders(name));return values.size()==1?values.get(0):null;}
- @Override protected boolean shouldNotFilter(HttpServletRequest r){return !(r.getRequestURI().equals("/api/v1/admin/tasks")||r.getRequestURI().startsWith("/api/v1/admin/tasks/"));}
+ @Override protected boolean shouldNotFilter(HttpServletRequest r){return !(r.getRequestURI().equals("/api/v1/admin/statistics")||r.getRequestURI().startsWith("/api/v1/admin/statistics/")||r.getRequestURI().equals("/api/v1/admin/tasks")||r.getRequestURI().startsWith("/api/v1/admin/tasks/"));}
  @Override protected void doFilterInternal(HttpServletRequest r,HttpServletResponse s,FilterChain chain)throws IOException,ServletException {
   s.setHeader("Cache-Control","no-store");
   if(!allowed(r.getMethod(),r.getRequestURI())){error(r,s,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
@@ -19,6 +19,7 @@ public final class AdminTaskAccessFilter extends OncePerRequestFilter {
    catch(RuntimeException e){error(r,s,400,"TASK_ACTION_INVALID","请使用JSON提交任务操作");return;}
    if(r.getContentLengthLong()>4096){error(r,s,400,"TASK_ACTION_INVALID","任务操作内容过长");return;}
   }
+  if(r.getRequestURI().startsWith("/api/v1/admin/statistics/")&&Collections.list(r.getHeaders("Cookie")).size()>1){error(r,s,401,"AUTH_REQUIRED","请先登录");return;}
   String session=null;int count=0;if(r.getCookies()!=null)for(var c:r.getCookies())if("AISTOCK_SESSION".equals(c.getName())){count++;session=c.getValue();}
   if(count!=1||session==null||session.isBlank()||session.length()>4096){error(r,s,401,"AUTH_REQUIRED","请先登录");return;}
   if(token==null||token.isBlank()){unavailable(r,s);return;}
