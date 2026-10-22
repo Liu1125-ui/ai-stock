@@ -67,7 +67,7 @@
 - [ ] **Step1 RED：** 非demo三股，一股双来源、第二无头、第三头version空；list默认四行、指定来源仍保留无该来源头股票。AVAILABLE+SOURCE_UNAVAILABLE同时保留；demo不出现、q通配符按字面、排序/页边界稳定；伪关联他股票/来源/口径返回REFERENCE_ERROR且不泄其元数据。
 - [ ] **Step2 RED：** 历史版本30条含相同published_at，首20后插入更新版本，再取nextCursor得到原余10且不重复；wrong-owner版本404；只有拒绝回执没有版本时历史空但rejected可见。回执11条取10并truncated；RUNNING租约已过也不写FAILED；tushare不显示baostock刷新回执。固定版本详情使用本版本日历而非独立日历当前头，读取前后六业务表/回执/头revision不变、collector0调用。
 - [ ] **Step3 运行：** 已核验隔离DB环境执行mvn -B -Pauth-integration,cli-build -pl stock-market-service -am test '-Dtest=AdminMarketReadMysqlTest,AdminMarketReadHttpTest,AdminMarketReadWiringTest' '-Dsurefire.failIfNoSpecifiedTests=false'；Expected缺实现失败，不得连接生产库或使用生产口令。
-- [ ] **Step4 GREEN：** 三个请求各自RR只读5秒，SQL显式列+预编译参数，不使用会写入的旧lookup。错误码白名单UNKNOWN_ERROR；有效价格不出错用0填充。list按规格JOIN/筛选、history keyset、detail主键范围读取；必要的多个SQL在一个读事务，不做N+1版本诊断。
+- [ ] **Step4 GREEN：** 三个请求各自RR只读5秒，SQL显式列+预编译参数，不使用会写入的旧lookup。错误码白名单UNKNOWN_ERROR；缺失或无效价格不得用0填充。list按规格JOIN/筛选、history keyset、detail主键范围读取；必要的多个SQL在一个读事务，不做N+1版本诊断。
 - [ ] **Step5 验证权限：** 匿名401、USER403、ADMIN200/no-store；重复Cookie/多头、X-Role伪造、畸形JSON credentialVersion拒绝，0合法；真正装配的FilterRegistrationBean保护三路径及子树未知路由，预检无身份/仓库调用。只放GET/OPTIONS，不扩大原instruments/statistics路径。来源不可用/异常映射安全503，无原始SQL或Token。
 - [ ] **Step6 验证与提交：** 三测试及完整market服务回归PASS，记录实际数，不复用193作为新数；commit `feat: 提供管理员只读行情与质量查询`。
 
