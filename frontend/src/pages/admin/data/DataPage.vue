@@ -42,7 +42,7 @@ async function loadHistory(cursor:string|null,reset=false){
  try{const result=await api.getVersions(stock,{provider,cursor,size:20});if(!valid(n,owner)||request!==historyEpoch||stock!==selectedStock.value)return
   if(reset){historyPages.value=[result];historyPage.value=0}else{historyPages.value=historyPages.value.slice(0,historyPage.value+1);historyPages.value.push(result);historyPage.value++}
   versions.data=result;versions.stale=false
- }catch(error){if(request!==historyEpoch||deniedBy(error,n,owner))return;versions.error=errorOf(error);if(cursor===null)versions.data=prior;versions.stale=versions.data!==null}
+ }catch(error){if(request!==historyEpoch||deniedBy(error,n,owner))return;versions.error=(cursor!==null?'后一页未能加载，仍显示已读页。':'')+errorOf(error);versions.data=prior;versions.stale=versions.data!==null}
  finally{if(n===epoch&&request===historyEpoch)versions.busy=false}
 }
 function previousHistory(){if(!versions.busy&&historyPage.value>0){historyPage.value--;versions.data=historyPages.value[historyPage.value]||null;versions.error='';versions.stale=false}}
