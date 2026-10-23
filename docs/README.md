@@ -8,4 +8,4 @@
 
 SDD006C：[核验记录](verification-sdd006c.md)、[审查修复](sdd006c-review-and-fixes.md)、[执行记录](sdd006c-execution-ledger.md)。真实外发与浏览器视觉验收待完成。
 
-SDD010A：[核验记录](verification-sdd010a.md)；Task1—5实现；1012/293回归及构建通过；独立审查额度受限，Task6未部署。规格/计划：2026-10-22-sdd010a-admin-market-readonly。
+SDD010A：[核验记录](verification-sdd010a.md)；2026-10-23六任务部署验收关闭；1012/295测试及构建通过，FR-11仍部分完成。规格/计划：2026-10-22-sdd010a-admin-market-readonly。

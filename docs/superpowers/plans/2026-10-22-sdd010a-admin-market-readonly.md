@@ -1,3 +1,5 @@
+> 最终状态：2026-10-23，本片已实现、审查修复、部署并验收，见docs/verification-sdd010a.md；下方设计阶段状态保留为历史，FR-11后续写业务未关闭。
+
 # SDD-010A 管理员行情查询 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax. 沿用用户既定当前对话逐项实施方式，末尾一次fresh reviewer；用户已委托代理审核范围，本轮审核完成；实施时沿用当前对话方式，不再重复请求相同范围的形式确认。
