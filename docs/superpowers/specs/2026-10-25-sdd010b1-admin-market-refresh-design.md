@@ -1,6 +1,6 @@
 # SDD-010B 行情管理写操作分期设计与010B1详细设计
 
-日期：2026-10-25。状态：设计草案，待独立审阅和用户审核；没有实现、迁移、部署或供应商调用。
+日期：2026-10-25。状态：详细设计完成；首轮独立审阅修订及最终一致性复核已完成，独立复核未发现阻碍编写实施计划的实质矛盾。用户本轮要求完成设计，尚不据此宣称实施计划已批准或业务已实现。没有实现、迁移、部署或供应商调用。
 依据：E:/aiStock/AGENTS.md、正式工程AGENTS.md、需求正文FR-11/AC-11，以及已验收SDD010A、SDD009B。13项业务、五业务服务、两个角色、任务书开发顺序不变。
 
 ## 1. 目标与分期
@@ -44,7 +44,7 @@
 
 刷新列表和操作回执均为只读。无自动轮询、无打开页面即访问供应商、无点击两次产生两次任务。切换股票时清除编辑草稿，但尚未确定结果的操作保留可恢复入口及原股票标识。401/403清空私人操作数据，迟到响应不能覆盖新选中股票。
 
-## 5. 预检契约（草案）
+## 5. 预检契约
 
 GET /api/v1/admin/market-data/{instrumentId}/refresh-options，无参数。网关与调度服务每次权威验证ADMIN，返回统一{code,message,data,traceId}、no-store。
 
@@ -87,7 +87,7 @@ RefreshService在访问供应商之前检查当前头仍符合冻结版本、修
 
 调度库新增admin_market_refresh_operation、admin_market_refresh_guard、admin_market_refresh_context。前者保存operationId、actor引用、股票、规范请求哈希、固定原因、原版本修订/目标日、outcome/resultCode、taskId、时间；guard每股票一行保存最近成功人工准入时间和活动taskId；context以taskId唯一保存执行约束。外部用户/行情版本仅引用，不跨库外键或联表，本库task关系可用外键。
 
-迁移号在实施时查看全部现有迁移确定，不凭字符串排序的最后文件决定。字段日期、字符串大小、索引及锁顺序写入实施计划；不清库、不修改原价格和历史快照。当前不自动清理操作记录，不宣称防篡改审计。
+迁移号在实施时查看全部现有迁移确定，不凭字符串排序的最后文件决定。字段日期、字符串大小、索引及锁顺序由本设计第11—13节确定，实施计划仅拆分落地步骤；不清库、不修改原价格和历史快照。当前不自动清理操作记录，不宣称防篡改审计。
 
 网关只代理白名单路径；市场只读代理原/market-data子树的catch-all须调整为精确路由，避免新操作误发market或user。共用管理员身份解析、安全Origin/CSRF、严格JSON、白名单错误、不重试写请求、限长响应、no-store和精确OPTIONS。不开内部路径CORS，不输出供应商原文、地址、密钥或用户会话。
 
@@ -118,3 +118,95 @@ RefreshService在访问供应商之前检查当前头仍符合冻结版本、修
 - 补充隔离测试：A失败→B排队→重试A被拒；B已终结后允许符合全部条件的A重试；重试与新建并发只允许一个成功准入；内部重试不能绕过；重放/ATTACHED不延长冷却；成功重试原子更新守卫与任务，事务失败均回滚。
 
 独立审阅其余部分未提出实施规划前需由用户决定的实质问题。本节为设计修订，不代表代码已实现或通过测试。
+## 12. 完整接口和页面恢复规则
+
+以下约定是第4—7节的具体化。首次提交的operationId、baseVersionId必须为规范小写UUID。headRevision为不带正号/前导零的非负十进制字符串，范围0至Java有符号long最大值；0单独合法。日期严格校验真实年月日。JSON正文最大4KiB，Content-Type为application/json；时间戳UTC毫秒ISO8601，界面转上海时区。
+
+### 12.1 预检决策
+
+policyVersion固定为admin-market-refresh-v1，集中参数为采集截止小时20、人工冷却60秒、最大刷新跨度1500日、历史页默认20/最大50、写事务5秒。沿用现有执行器的租约、三次自动尝试及退避，不给管理员另建无限次数策略。参数是本版本默认策略，不是永久业务不变量。
+
+内部context响应仅返回instrumentId、provider、priceBasis、eligible/reasonCode、baseVersionId、headRevision、coverageStart/End、queriedAt，不访问供应商、不修改checked_at或失败字段。读取头与关联版本在market本库只读快照中完成。属性不完整、归属不符、状态未知或非AVAILABLE时eligible=false；不存在或demo统一404。
+
+公开options的日期范围由服务端计算：minTargetDate=coverageEnd；maxTargetDate取上海采集截止自然日与coverageStart.plusDays(1500)较早者。min大于max则不允许。默认目标日=max。每次POST重新按提交时服务端时钟核对，不使用页面的queriedAt充当授权凭证。
+
+写开关关闭、worker关闭、预检不可用、有效范围为空或当前头不适用时allowed=false并给安全原因。若已有活动人工任务：仅在任务上下文与当前头一致且target仍在允许范围时允许关联，默认目标日改为该活动任务targetDate，并显示“同参数将关联原任务”；其他目标提交将被拒绝。若无活动任务则冷却未到期时allowed=false。options是提示，不承诺跨服务原子一致；服务配置应由同版本实例一致部署，不支持滚动混用新旧准入策略。
+
+### 12.2 提交与已保存回执
+
+POST成功新建返回HTTP200/code=OK；data含operationId、instrumentId、actorUserId、outcome=QUEUED、resultCode=REFRESH_TASK_QUEUED、taskId、baseVersionId、headRevision、coverageStart、targetDate、reasonCode、requestedAt、finishedAt、replayed。关联已有任务为outcome=ATTACHED/resultCode=REFRESH_TASK_ATTACHED，仍返回200。replayed是本次响应属性，不反复改写持久回执。
+
+已登记的业务拒绝返回409，统一外层code为安全resultCode，data仍含outcome=REJECTED的回执；taskId只在允许公开的实际关联或冲突对象存在时返回，不填伪造值。REJECTED回执重放仍返回原409和原冻结内容。日期/UUID/未知字段等输入格式错误400不登记；身份401/403不登记；不存在或demo对象404不登记；依赖读取失败/数据库事务失败503不登记成功回执。
+
+REFRESH_ACTIONS_DISABLED、REFRESH_WORKER_DISABLED、REFRESH_CONTEXT_CHANGED、REFRESH_RANGE_UNSUPPORTED、REFRESH_COOLDOWN、ACTIVE_REFRESH_EXISTS是可保存的业务拒绝原因。格式正确且对象存在、完成基本上下文读取的拒绝，在调度库短事务内保存REJECTED；没有完整事实的上游故障不落伪造业务拒绝。权威身份失败绝不写回执。新建时即使写开关关闭也不能阻止已经完成的同编号匹配重放；重放仍要重新验证当前会话身份。
+
+GET按operationId返回queriedAt、receipt和task。receipt是提交时不可变内容；task是在同一调度库只读快照中读取的当前任务摘要（taskId、state、revision、attemptCount、versionId、errorCode、updatedAt）。REJECTED无关联任务则task=null；成功回执关联任务异常丢失时报告TASK_REFERENCE_ERROR，不伪装执行完成。查询404不自动变成新POST。
+
+### 12.3 可发现的操作历史
+
+补充GET /api/v1/admin/market-data/{instrumentId}/refresh-operations，参数仅cursor和size。返回queriedAt、instrumentId、items、nextCursor、hasMore。items包含提交回执及对应当前任务摘要。所有管理员可查，普通用户不可查；不返回用户邮箱、会话、request_hash或内部地址。
+
+按requested_at DESC、operation_id DESC稳定keyset分页，最多size+1行判断是否更多。游标Base64URL严格JSON，最大768字符，绑定v=1、instrumentId、size、第一页upper时间/ID及上一页after时间/ID；时间采用UTC毫秒，UUID严格规范。禁止未知/重复字段和重复参数；游标不是权限凭证。固定upper排除之后新增记录，刷新第一页才看到新操作；任务摘要仍是每次读取时的状态，不承诺跨页任务快照相同。
+
+页面在所选股票下新增“管理员更新记录”折叠区域，手动展开才读取第一页，支持刷新与更多；同参数查询失败保留旧数据及原查询时间并标未刷新，换股票清空旧结果。完成提交后展示回执并刷新当前股票历史，不自动刷新所有行情详情；任务成功后由管理员点击刷新覆盖/版本区域查看新状态。
+
+未确定的请求标识只保存在当前账号的浏览器sessionStorage，内容限operationId、instrumentId和规范请求字段，不保存密码或会话。记录账号绑定，退出清理；重载先查原编号，其他账号不恢复。业务结果已确定后清除pending。查不到且用户明确选择“按原请求重发”时只用原编号/正文；服务端仍幂等，不自动发送。管理员可从服务端操作历史恢复已提交结果，避免依赖浏览器永久保存。
+
+## 13. 三张新增表的字段与一致性
+
+本轮已核对调度迁移最高V9，实施时若未发生其他迁移则新增V10__admin_market_refresh.sql；若序号已被占用，重新确定未用序号并同步记录，绝不覆盖。market新增内部只读context与可选刷新约束，不因本设计新增行情表。
+
+admin_market_refresh_operation：operation_id CHAR(36)主键；actor_user_id CHAR(36)；instrument_id VARCHAR(64)；request_hash CHAR(64)；reason_code VARCHAR(32)；base_version_id CHAR(36)；head_revision BIGINT；coverage_start DATE可空（预检证据不足但可记录拒绝时不补假日期）；target_date DATE；policy_version VARCHAR(64)；outcome VARCHAR(16)；result_code VARCHAR(64)；task_id CHAR(36)可空；requested_at/finished_at DATETIME(3)。除标可空字段外非空。outcome允许PENDING/QUEUED/ATTACHED/REJECTED，PENDING仅事务内暂态不可提交；finished_at在终态非空。索引(instrument_id,requested_at,operation_id)；task_id可建本库外键；外部actor/baseVersion无跨库外键。所有已保存终态不可被worker改写。
+
+admin_market_refresh_guard：instrument_id VARCHAR(64)主键；active_task_id CHAR(36)可空、本库任务引用；last_admitted_at DATETIME(3)可空。不得在业务事务之外预建空行；首次准入时在本次事务中insert-if-absent再FOR UPDATE。守卫是技术并发记录，不要求同库instrument表。已确认对象不存在/非法请求不建守卫行。
+
+admin_market_refresh_context：task_id CHAR(36)主键并本库外键；instrument_id VARCHAR(64)、base_version_id CHAR(36)、head_revision BIGINT、coverage_start DATE、target_date DATE、policy_version VARCHAR(64)、created_at DATETIME(3)，均非空；head_revision>=0、coverage_start<=target_date。创建后不可变；worker必须同时核对context中的股票、target与scheduled_task一致，缺失/不一致默认失败，禁止按自动任务继续。
+
+DDL明确二进制排序规则、非负修订及有限枚举，状态间字段条件由事务代码保证并测回滚。为避免创建PENDING后立刻被CHECK拒绝，不设置“所有行finished_at非空”之类与暂态冲突的约束。
+
+管理员刷新任务以idempotency_key的保留前缀admin-market-refresh-识别应有context；内部通用创建接口必须拒绝外部请求占用该前缀，只有本库原子创建方法可使用。worker看到保留前缀却缺context返回ADMIN_REFRESH_CONTEXT_INVALID并保存失败，不因context丢失退回旧自动刷新行为。已有普通自动任务前缀不变。上下文校验错误与变化错误不加入自动/人工可恢复白名单。
+
+## 14. 回执兼容、锁和部署边界
+
+内部RefreshRequest新增可选adminConstraint对象，全部字段必须齐全：baseVersionId、headRevision、coverageStart、policyVersion；targetDate和instrumentId仍来自原外层请求。约束为空的旧自动刷新保持原语义；非空但损坏不能按空处理。收到新约束先登记原刷新receipt，随后检查本库当前头，再收集供应商数据，任何可记录业务失败都可用attemptId查询，避免worker等待一个永远不会出现的失败回执。
+
+RefreshRepository当前用旧RefreshRequest.toString计算request_hash；扩展record后即使新字段为null也会改变toString。因此实现必须明确版本化哈希：无adminConstraint时保留旧四字段生成格式与字节序，不直接使用扩展后record.toString；带约束时使用规范化v2哈希并包含全部约束、lease与原字段。用固定旧请求/已存回执fixture证明重启后仍可识别旧operationId，同编号改约束仍冲突。
+
+初始冷却、重复提交和重试的锁顺序依第6、11节。无活动任务的新建与旧任务重试都先锁同一守卫；guard指向的关联task须FOR UPDATE核对状态，不能依赖事务早期的RR普通SELECT快照。任务本身worker只取task行锁，不反向取guard，故不引入task→guard循环。
+
+新建流程的operationId快路径只读是优化，事务内仍须重查。相同operationId同时针对不同股票竞争，唯一键串行化后冲突方返回409并回滚其临时技术写入，不泄漏原操作。对不存在的guard采用幂等插入；死锁/锁超时整笔回滚映射503，查询原编号，不将异常当业务成功。
+
+部署顺序：备份调度/行情库与受影响旧镜像→写入口保持关闭→迁移调度库→部署支持新约束的market→部署上下文感知scheduler→部署明确路由的gateway/frontend→健康与只读核对。直到新market/scheduler一致兼容后才开启新入口；不得让旧worker领取带context的新任务。实际变更的服务才重建，不借此重部署无关服务。
+
+回退时首先关闭入口，新后台处理完或对可取消任务按已有受控机制取消；有RUNNING/RECONCILING或可恢复但尚未核对的管理员任务时不回退scheduler/market到不理解context的版本。可只回退前端并保留兼容后端。新增表先保留，不自动执行破坏性down迁移。备份不是已经演练恢复，未实测的回退条件继续列限制。
+
+## 15. 验收清单和交付判定
+
+本节规定需完成的验证，不是当前测试成绩：
+
+1. 用户与匿名经网关和调度直连均拒绝写/读操作记录；内部context不能由公开路径访问；身份服务失效时不放行；OPTIONS不登记操作。
+2. options与历史GET不写表、不改checked_at、不调用供应商；未配置的来源不显示可重取。
+3. 合法单次新建产生一操作、一任务、一context及一守卫关联，同事务回滚证明四者不会半成功；相同操作重放不新增。
+4. 两管理员并发同股票同约束最多新建一次，另一次ATTACHED；不同约束拒绝；相同编号异actor或异正文409。
+5. A失败后B已排队，再重试A被拒；B终结后满足条件的A可重新占用；内部重试同样不能绕过；自动退避保持占用，RECONCILING不能释放。
+6. 日期上下界、1500日边界、跨20时/跨日、冷却及worker/入口关闭明确返回，不偷改目标日期；开关关闭仍可读历史和恢复已完成回执。
+7. 执行前头变化/约束损坏不调用供应商且有可查询失败回执；收集后头变化不发布；历史版本、日线、预测及解释快照不被改写。
+8. 旧无约束请求哈希与已存回执兼容；新请求改任一冻结字段均冲突；请求未知结果仅核对原attemptId，不盲目重采。
+9. 原每日更新、预测验证、比较更新及管理员重试/取消完整回归；新增RAW版本继续产生既有修订事件供后续核验，不伪造跨服务立即完成。
+10. 页面按钮条件、拒绝及超时恢复、历史翻页、退出/账号切换、迟到响应、窄屏与键盘操作通过；任务排队/执行成功与数据版本是否变化分别显示。
+11. 完整自动化回归、独立代码审查、受控部署和真实只读核对是不同证据。真实重取在另行限定股票/窗口/调用与重试预算后验证；没有授权则标记该项未验收，不把隔离测试冒充真实取数。
+
+010B1交付状态分别标记“设计完成”“实现并通过隔离测试”“已部署”“真实重取已验收”，不合并为笼统完成。FR-11仍需010B2及原待办，不能提前关闭。
+
+## 16. 后续实施边界
+
+下一份实施计划按契约/存储与准入→执行约束与回执兼容→重试互锁→接口安全/网关→页面/操作历史→完整测试审查→受控部署拆分。每步先测试再实现，代码目录按既有前后端边界附README，不创建空类或新微服务。
+
+本次仅完成设计资料。010B2应在010B1基础上另行明确版本停用的生效点、在途推理、现有输入状态及历史提示，不以本文件中分期描述当010B2已完成详细设计。无头初始化和任意更早历史范围继续保留待办。
+### 最终核对记录
+
+2026-10-25独立复核确认：第11—16节已补齐重试与守卫互锁、原编号恢复、冻结上下文缺失拒绝、旧请求哈希兼容和部署次序，未提出仍阻碍实施计划编写的实质矛盾。
+
+守卫的“可释放终结任务”明确采用白名单SUCCEEDED、EMPTY、SKIPPED、FAILED、CANCELLED，且current_attempt/lease_until均空、没有RUNNING或UNKNOWN尝试；任何未知状态、任务关联损坏或残留在途证据默认不释放，返回需核对状态，不把记录异常当任务结束。普通只读历史仍可显示已保存安全事实。
+
+本轮验证范围是需求/源码对照与文档一致性，不包含测试成绩、真实供应商取数或生产验收。下一步为基于本文件编写实施计划；010B2详细设计及其他原待办继续保留。
