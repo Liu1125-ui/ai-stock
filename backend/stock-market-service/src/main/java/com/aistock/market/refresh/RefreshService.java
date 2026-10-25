@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
         validate(r);var replay=repository.begin(r,clock);if(replay!=null)return replay;
         RefreshRepository.Head head=null;
         try {
-            checkLease(r);head=repository.head(r.instrumentId());
+            checkLease(r);head=repository.head(r.instrumentId());checkAdminConstraint(r,head);
             if(r.targetDate().isBefore(head.start()) || java.time.temporal.ChronoUnit.DAYS.between(head.start(),r.targetDate())>1500)throw invalid("REFRESH_RANGE_INVALID");
             var source=collector.collect(r.operationId(),r.instrumentId(),head.start(),r.targetDate());checkLease(r);
             if(source==null || !r.operationId().equals(source.operationId()))throw invalid("SOURCE_INVALID");
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
             var publication=publisher.publish(guarded,r.leaseUntil(),clock);
             return new RefreshResult(r.operationId(),"AVAILABLE",publication.versionId(),null);
         } catch(BusinessException e) {
-            return failed(r,head,e.code());
+            return failed(r,head,r.adminConstraint()!=null && "REAL_MARKET_VERSION_REQUIRED".equals(e.code())?"ADMIN_REFRESH_CONTEXT_CHANGED":e.code());
         } catch(Exception e) {
             return failed(r,head,"SOURCE_UNAVAILABLE");
         }
@@ -49,6 +49,10 @@ import org.springframework.stereotype.Service;
     }
     private void validate(RefreshRequest r) {
         if(r==null || r.operationId()==null || !r.operationId().matches("[A-Za-z0-9_-]{1,128}") || r.instrumentId()==null || !r.instrumentId().matches("(SH|SZ)[0-9]{6}") || r.targetDate()==null || r.targetDate().isBefore(LocalDate.of(1990,1,1)) || r.targetDate().isAfter(LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")))) || r.leaseUntil()==null || r.leaseUntil().isAfter(clock.instant().plusSeconds(120)))throw invalid("REFRESH_REQUEST_INVALID");
+    }
+    private void checkAdminConstraint(RefreshRequest r,RefreshRepository.Head head) {
+        var c=r.adminConstraint();if(c==null)return;
+        if(!c.baseVersionId().equals(head.versionId())||c.headRevision()!=head.revision()||!c.coverageStart().equals(head.start()))throw invalid("ADMIN_REFRESH_CONTEXT_CHANGED");
     }
     private void checkLease(RefreshRequest r){if(!clock.instant().isBefore(r.leaseUntil()))throw invalid("ATTEMPT_EXPIRED");}
     private BusinessException invalid(String code){return new BusinessException(code,"行情刷新未通过检查，已有版本保留",HttpStatus.UNPROCESSABLE_ENTITY);}

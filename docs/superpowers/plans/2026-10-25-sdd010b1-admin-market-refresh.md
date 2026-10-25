@@ -59,11 +59,11 @@
 
 **Interfaces:** AdminRefreshContextRepository.find(String instrumentId,Instant queriedAt):Context，本库只读；内部GET /internal/v1/market/admin-refresh-context/{instrumentId}返回ApiResponse<Context>。RefreshRequest增加Constraint adminConstraint并保留四参构造器兼容调用；RefreshRequestHasher.hash(RefreshRequest):String。RefreshService.refresh签名保持，adminConstraint不为空时检查原头版本/修订/起点，失败通过原receipt可查询。
 
-- [ ] **Step1 RED：** 预检fixture覆盖demo、无头、非RAW、错归属、损坏日期、非AVAILABLE；读前后业务表与checked_at相同，collector零调用。冻结版本/修订变化或不完整Constraint不采集、有FAILED回执；无约束自动刷新旧行为保持。
-- [ ] **Step2 RED兼容：** 固定原四字段RefreshRequest，测试原toString字节与SHA256值一致；先插入按旧哈希创建的RUNNING/终态receipt，再用升级后无约束请求恢复应不冲突。带约束请求改变任一约束、target或lease则同编号冲突。旧请求需写死fixture值，不能调用新Hasher自己生成期望值。
-- [ ] **Step3 运行：** 经隔离DB核对后backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-market-service -am test '-Dtest=AdminRefreshContextMysqlTest,AdminRefreshConstraintTest,RefreshRequestCompatibilityTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，确认失败原因是目标行为未实现。
-- [ ] **Step4 GREEN：** 先begin原刷新receipt再检查约束；无约束保持旧四字段哈希格式，带约束用规范v2哈希。采集前检查头，发布仍用原expectedRevision；不改MarketVersionRepository的内容去重和修订事件事务。新错误ADMIN_REFRESH_CONTEXT_CHANGED/INVALID不可加入可恢复白名单；安全错误文案不含原始供应商响应。
-- [ ] **Step5 验证并提交：** 同专项及完整market回归PASS，旧接入/自动刷新/预测输入测试不回归；提交`feat: 为行情重取增加预检与冻结约束`。本步没有公开管理员写入口。
+- [x] **Step1 RED：** 预检fixture覆盖demo、无头、非RAW、错归属、损坏日期、非AVAILABLE；读前后业务表与checked_at相同，collector零调用。冻结版本/修订变化不采集、有FAILED回执；格式不完整Constraint在反序列化阶段拒绝且不创建回执，调度派发前先验证context；无约束自动刷新旧行为保持。
+- [x] **Step2 RED兼容：** 固定原四字段RefreshRequest，测试原toString字节与SHA256值一致；先插入按旧哈希创建的RUNNING/终态receipt，再用升级后无约束请求恢复应不冲突。带约束请求改变任一约束、target或lease则同编号冲突。旧请求需写死fixture值，不能调用新Hasher自己生成期望值。
+- [x] **Step3 运行：** 经隔离DB核对后backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-market-service -am test '-Dtest=AdminRefreshContextMysqlTest,AdminRefreshConstraintTest,RefreshRequestCompatibilityTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，确认失败原因是目标行为未实现。
+- [x] **Step4 GREEN：** 先begin原刷新receipt再检查约束；无约束保持旧四字段哈希格式，带约束用规范v2哈希。采集前检查头，发布仍用原expectedRevision；不改MarketVersionRepository的内容去重和修订事件事务。新错误ADMIN_REFRESH_CONTEXT_CHANGED/INVALID不可加入可恢复白名单；安全错误文案不含原始供应商响应。
+- [x] **Step5 验证并提交：** 同专项及完整market回归PASS，旧接入/自动刷新/预测输入测试不回归；提交`feat: 为行情重取增加预检与冻结约束`。本步没有公开管理员写入口。
 
 ### Task 3：调度存储、原子登记和只读历史
 

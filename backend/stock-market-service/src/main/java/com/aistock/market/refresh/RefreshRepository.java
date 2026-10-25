@@ -2,8 +2,6 @@ package com.aistock.market.refresh;
 import com.aistock.common.BusinessException;
 import java.time.*;
 import java.sql.Timestamp;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         });
     }
     public Head head(String id) {
-        var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate()),id);
+        var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id AND v.instrument_id=h.instrument_id AND v.provider=h.provider AND v.price_basis=h.price_basis JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate()),id);
         if(rows.isEmpty())throw new BusinessException("REAL_MARKET_VERSION_REQUIRED","该股票尚无可更新的真实行情版本",HttpStatus.UNPROCESSABLE_ENTITY);
         return rows.get(0);
     }
@@ -55,7 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     }
     public void failure(String id,long revision,String error) {jdbc.update("UPDATE instrument_data_head SET last_error_code=? WHERE instrument_id=? AND provider='baostock' AND price_basis='RAW' AND revision=?",error,id,revision);}
     private RefreshResult result(Map<String,Object> r){return new RefreshResult((String)r.get("operation_id"),(String)r.get("state"),(String)r.get("version_id"),(String)r.get("error_code"));}
-    private String hash(RefreshRequest r) {try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(r.toString().getBytes(StandardCharsets.UTF_8)));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
+    private String hash(RefreshRequest r) {return RefreshRequestHasher.hash(r);}
     private BusinessException error(String code){return new BusinessException(code,"刷新操作标识已使用，请查询原任务",HttpStatus.CONFLICT);}
     public record Head(String versionId,long revision,LocalDate start) {}
 }

@@ -168,7 +168,7 @@ DDL明确二进制排序规则、非负修订及有限枚举，状态间字段�
 
 ## 14. 回执兼容、锁和部署边界
 
-内部RefreshRequest新增可选adminConstraint对象，全部字段必须齐全：baseVersionId、headRevision、coverageStart、policyVersion；targetDate和instrumentId仍来自原外层请求。约束为空的旧自动刷新保持原语义；非空但损坏不能按空处理。收到新约束先登记原刷新receipt，随后检查本库当前头，再收集供应商数据，任何可记录业务失败都可用attemptId查询，避免worker等待一个永远不会出现的失败回执。
+内部RefreshRequest新增可选adminConstraint对象，全部字段必须齐全：baseVersionId、headRevision、coverageStart、policyVersion；targetDate和instrumentId仍来自原外层请求。约束为空的旧自动刷新保持原语义；非空但损坏不能按空处理。结构合法的新约束先登记原刷新receipt，随后检查本库当前头，再收集供应商数据，可记录业务失败用attemptId查询。缺字段/null修订/非法格式在反序列化阶段400拒绝，不为无法规范哈希的非法正文创建回执；调度侧必须先验证冻结context后派发，禁止把损坏上下文当普通自动任务发送。
 
 RefreshRepository当前用旧RefreshRequest.toString计算request_hash；扩展record后即使新字段为null也会改变toString。因此实现必须明确版本化哈希：无adminConstraint时保留旧四字段生成格式与字节序，不直接使用扩展后record.toString；带约束时使用规范化v2哈希并包含全部约束、lease与原字段。用固定旧请求/已存回执fixture证明重启后仍可识别旧operationId，同编号改约束仍冲突。
 
@@ -190,7 +190,7 @@ RefreshRepository当前用旧RefreshRequest.toString计算request_hash；扩展r
 4. 两管理员并发同股票同约束最多新建一次，另一次ATTACHED；不同约束拒绝；相同编号异actor或异正文409。
 5. A失败后B已排队，再重试A被拒；B终结后满足条件的A可重新占用；内部重试同样不能绕过；自动退避保持占用，RECONCILING不能释放。
 6. 日期上下界、1500日边界、跨20时/跨日、冷却及worker/入口关闭明确返回，不偷改目标日期；开关关闭仍可读历史和恢复已完成回执。
-7. 执行前头变化/约束损坏不调用供应商且有可查询失败回执；收集后头变化不发布；历史版本、日线、预测及解释快照不被改写。
+7. 执行前头变化或结构合法但不匹配的约束不调用供应商且有可查询失败回执；格式损坏的正文400且不创建回执；收集后头变化不发布；历史版本、日线、预测及解释快照不被改写。
 8. 旧无约束请求哈希与已存回执兼容；新请求改任一冻结字段均冲突；请求未知结果仅核对原attemptId，不盲目重采。
 9. 原每日更新、预测验证、比较更新及管理员重试/取消完整回归；新增RAW版本继续产生既有修订事件供后续核验，不伪造跨服务立即完成。
 10. 页面按钮条件、拒绝及超时恢复、历史翻页、退出/账号切换、迟到响应、窄屏与键盘操作通过；任务排队/执行成功与数据版本是否变化分别显示。
