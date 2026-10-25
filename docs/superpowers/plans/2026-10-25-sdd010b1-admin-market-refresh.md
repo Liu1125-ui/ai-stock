@@ -1,5 +1,7 @@
 # SDD-010B1 管理员行情重取 Implementation Plan
 
+> 当前进度2026-10-25：Task1/2及部署审查重要问题修复已完成。用户另行要求提前部署这两步，现仅market已更新；Task3—7尚未实现，Task7不据此勾选完成。内部错误响应no-store minor与其他原待办继续保留。下方编写计划时状态为历史。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 沿用当前对话逐项实施方式；本文件待用户审核后执行，末尾一次独立代码审查。
 
 **Goal:** 为管理员交付已有Baostock RAW行情的可追踪手动重取，失败保留旧数据，新建和重试共享并发保护。

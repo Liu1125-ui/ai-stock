@@ -1,3 +1,14 @@
+## SDD010B1前两步已部署（2026-10-25）
+
+用户明确要求先部署已完成部分。Task1/2内部行情能力已部署，本次仅重建market容器，未迁移生产schema、未改其他七个应用容器/原配置，也未接通Task3—7的调度写接口和页面。FR-11仍部分完成。
+
+部署前一次独立审查发现Important1已通过真实HTTP反例RED→GREEN修复，Minor1（内部context错误响应no-store一致性）保留；完整common43、market232 clean verify及打包通过。备份原行情库和旧镜像；运行JAR与验证产物SHA256一致。
+
+实际只读核验：三股新预检成功且no-store，旧60条预测输入窗口哈希不变，整个stock_market数据dump前后SHA256相同，数据库仍V13；7应用健康UP，前端200，公开internal404、匿名管理员401、尚未实现的公开refresh-options404；Nacos行情单健康实例。人工供应商/MaaS/邮件调用0，不把原后台自然活动统称为0。
+
+见[部署证据](evidence/sdd010b1-partial-deployment.json)和[审查修复](sdd010b1-review-and-fixes.md)。备份位于runtime/sdd010b1/backup-20261025-134142；有备份不等于已演练回退。后续从Task3原子调度登记继续；Docker残留套接字长期复发原因仍未关闭。
+
+以下为此前阶段过程记录，以本节为当前状态。
 > 2026-10-25开发进展：SDD010B1 Task1契约与纯策略已提交、公共43测试通过；Task2行情预检/冻结约束/旧回执兼容已实现，专项14及完整行情224测试通过，已提交8c40aef并完成最终完整复测。Task3—7待实现，无新代码部署或真实取数。Docker残留套接字启动故障已恢复，长期复发原因未关闭。见[分阶段核验](verification-sdd010b1.md)。
 > 2026-10-25：SDD010B1管理员行情重取详细设计完成，独立审阅及最终复核已完成。覆盖已有Baostock RAW重取、持久操作/任务回执、并发守卫、重试互锁、旧回执兼容与验收条件。[七步实施计划](superpowers/plans/2026-10-25-sdd010b1-admin-market-refresh.md)已编写并自审，待用户审核后从契约/纯策略开始；当前没有业务代码、迁移、部署或供应商调用。SDD010B2版本停用与依赖保护、无头初始化及扩展历史等原待办保留，FR-11仍部分完成。见[详细设计](superpowers/specs/2026-10-25-sdd010b1-admin-market-refresh-design.md)。
 

@@ -1,3 +1,14 @@
+## SDD010B1前两步已部署（2026-10-25）
+
+用户明确要求先部署已完成部分。Task1/2内部行情能力已部署，本次仅重建market容器，未迁移生产schema、未改其他七个应用容器/原配置，也未接通Task3—7的调度写接口和页面。FR-11仍部分完成。
+
+部署前一次独立审查发现Important1已通过真实HTTP反例RED→GREEN修复，Minor1（内部context错误响应no-store一致性）保留；完整common43、market232 clean verify及打包通过。备份原行情库和旧镜像；运行JAR与验证产物SHA256一致。
+
+实际只读核验：三股新预检成功且no-store，旧60条预测输入窗口哈希不变，整个stock_market数据dump前后SHA256相同，数据库仍V13；7应用健康UP，前端200，公开internal404、匿名管理员401、尚未实现的公开refresh-options404；Nacos行情单健康实例。人工供应商/MaaS/邮件调用0，不把原后台自然活动统称为0。
+
+见[部署证据](evidence/sdd010b1-partial-deployment.json)和[审查修复](sdd010b1-review-and-fixes.md)。备份位于runtime/sdd010b1/backup-20261025-134142；有备份不等于已演练回退。后续从Task3原子调度登记继续；Docker残留套接字长期复发原因仍未关闭。
+
+以下为此前阶段过程记录，以本节为当前状态。
 # SDD010B1分阶段核验记录
 
 2026-10-25：Task1公共契约/校验/纯策略已提交7353b91，公共模块完整43项测试通过；Task2只读行情预检、冻结约束和旧请求哈希兼容已实现。14项新增专项通过，完整行情服务224项及公共43项回归通过（task2-full-market.log）。之后仅补测试夹具demo标记finally恢复与删除两个未使用import，最终完整复测以本计划ledger为准。
