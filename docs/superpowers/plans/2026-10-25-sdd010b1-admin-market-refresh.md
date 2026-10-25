@@ -47,11 +47,11 @@
 
 **Interfaces:** Records包含Command(operationId:UUID,baseVersionId:UUID,expectedHeadRevision:String,targetDate:LocalDate,reasonCode:String)、Constraint(baseVersionId:String,headRevision:long,coverageStart:LocalDate,policyVersion:String)、Context（规格内部context全部字段）、Options（规格公开options全部字段）、Receipt（规格12.2全部持久字段）、TaskSnapshot、OperationView(queriedAt,receipt,task)、HistoryPage、HistoryQuery(cursor:String,size:int)、Decision(allowed:boolean,reasonCode:String,cooldownUntil:Instant)。Input.parse(byte[]):Command、instrument(String):String、history(MultiValueMap<String,String>):HistoryQuery、writePath(String):boolean与readPath(String):boolean做精确路径匹配。Policy.window(Context,Clock):DateWindow(min,max,defaultTarget)；Policy.admit(Context,LocalDate,Instant lastAdmittedAt,Clock):Decision。入口/worker布尔配置在服务层组合，不让纯策略访问HTTP或DB。
 
-- [ ] **Step1 RED：** 新建测试，断言4096字节合法且4097拒绝；未知/重复JSON键、指数修订、+1、01、超Long、非真实日期及非规范UUID拒绝。固定上海2026-10-25 19:59截止24日、20:00截止25日；start.plusDays(1500)合法、1501拒绝；coverageEnd超过上界禁止；最近准入59秒禁止、60秒允许；重复/未知查询参数和size51拒绝。
-- [ ] **Step2 运行：** backend执行 `mvn -B -Pcli-build -pl stock-common -am test '-Dtest=AdminMarketRefreshInputTest,AdminMarketRefreshPolicyTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，观察缺类型或断言失败。PowerShell含逗号参数整体引号。
-- [ ] **Step3 GREEN：** 实现上述类型/纯校验，policyVersion=admin-market-refresh-v1、固定原因RECHECK_DATA/RECOVER_UPDATE及集中配置默认值；record仅表达事实，不把QUEUED回执解释成任务执行完成。内部Constraint字段完整才能有效。
-- [ ] **Step4 验证：** 同命令PASS，附查询路径反例：任意后缀不能命中新写代理，readPath与writePath互不错误吞路由。
-- [ ] **Step5 提交：** 仅本任务文件，`feat: 定义管理员行情重取契约与策略`。
+- [x] **Step1 RED：** 新建测试，断言4096字节合法且4097拒绝；未知/重复JSON键、指数修订、+1、01、超Long、非真实日期及非规范UUID拒绝。固定上海2026-10-25 19:59截止24日、20:00截止25日；start.plusDays(1500)合法、1501拒绝；coverageEnd超过上界禁止；最近准入59秒禁止、60秒允许；重复/未知查询参数和size51拒绝。
+- [x] **Step2 运行：** backend执行 `mvn -B -Pcli-build -pl stock-common -am test '-Dtest=AdminMarketRefreshInputTest,AdminMarketRefreshPolicyTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，观察缺类型或断言失败。PowerShell含逗号参数整体引号。
+- [x] **Step3 GREEN：** 实现上述类型/纯校验，policyVersion=admin-market-refresh-v1、固定原因RECHECK_DATA/RECOVER_UPDATE及集中配置默认值；record仅表达事实，不把QUEUED回执解释成任务执行完成。内部Constraint字段完整才能有效。
+- [x] **Step4 验证：** 同命令PASS，附查询路径反例：任意后缀不能命中新写代理，readPath与writePath互不错误吞路由。
+- [x] **Step5 提交：** 仅本任务文件，`feat: 定义管理员行情重取契约与策略`。
 
 ### Task 2：行情预检、冻结约束和旧回执兼容
 
