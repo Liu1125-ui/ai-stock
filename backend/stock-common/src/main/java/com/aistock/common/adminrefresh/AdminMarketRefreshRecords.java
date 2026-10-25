@@ -13,7 +13,7 @@ public final class AdminMarketRefreshRecords {
                           LocalDate targetDate, String reasonCode) {}
     public record Constraint(String baseVersionId,
                              @com.fasterxml.jackson.annotation.JsonProperty(value="headRevision", required=true)
-                             @com.fasterxml.jackson.annotation.JsonSetter(nulls=com.fasterxml.jackson.annotation.Nulls.FAIL)
+                             @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=com.aistock.common.json.StrictNonNegativeLongDeserializer.class)
                              long headRevision, LocalDate coverageStart, String policyVersion) {
         public Constraint {
             AdminMarketRefreshInput.id(baseVersionId);
