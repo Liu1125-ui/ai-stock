@@ -11,3 +11,6 @@
 Task3—7尚未实现；没有调度新表迁移、页面修改、新代码部署或真实重取验收，不能把Task1/2通过说成整个SDD010B1或FR-11完成。全阶段独立代码审查待Task7。
 
 Docker启动故障已恢复，见docker-startup-recovery-20261025.md；原服务健康UP、前端HTTP200，只启动原容器，没有替换部署镜像。残留套接字复发的长期原因仍待解决。
+## 最终任务复测登记
+
+Task2已提交8c40aef。task-done于2026-10-25 13:32完成，完整market224项及common43项均Failures0/Errors0/Skipped0、BUILD SUCCESS，进度ledger已登记Task2 complete。Task3—7尚未开始实现，计划工作区保留供后续继续；原运行镜像未升级。
