@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         this.tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
     }
     public Task create(String instrument,LocalDate target,String key,Instant now) {
-        if(instrument==null || !instrument.matches("(SH|SZ)[0-9]{6}") || target==null || target.isBefore(LocalDate.of(1990,1,1)) || target.isAfter(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate()) || key==null || !key.matches("[A-Za-z0-9_-]{1,128}"))throw error("TASK_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
+        if(instrument==null || !instrument.matches("(SH|SZ)[0-9]{6}") || target==null || target.isBefore(LocalDate.of(1990,1,1)) || target.isAfter(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate()) || key==null || key.startsWith("admin-market-refresh-") || !key.matches("[A-Za-z0-9_-]{1,128}"))throw error("TASK_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
         return tx.execute(status->{
             var id=UUID.randomUUID().toString();
             jdbc.update("INSERT INTO scheduled_task(task_id,task_type,instrument_id,target_date,idempotency_key,state,attempt_count,next_at,created_at,updated_at) VALUES (?,'MARKET_REFRESH',?,?,?,'QUEUED',0,?,?,?) ON DUPLICATE KEY UPDATE task_id=task_id",id,instrument,target,key,ts(now),ts(now),ts(now));
@@ -31,6 +31,23 @@ import org.springframework.transaction.support.TransactionTemplate;
             if(!"MARKET_REFRESH".equals(result.taskType())||!instrument.equals(result.instrumentId())||!target.equals(result.targetDate()))throw error("TASK_KEY_CONFLICT",HttpStatus.CONFLICT);
             return result;
         });
+    }
+    public Task createAdminRefresh(String stock,LocalDate target,UUID operation,com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint c,Instant now) {
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("admin refresh requires caller transaction");
+        String id=UUID.randomUUID().toString();
+        jdbc.update("insert into scheduled_task(task_id,task_type,instrument_id,target_date,idempotency_key,state,attempt_count,next_at,created_at,updated_at) values(?,'MARKET_REFRESH',?,?,?,'QUEUED',0,?,?,?)",id,stock,target,"admin-market-refresh-"+operation,ts(now),ts(now),ts(now));
+        jdbc.update("insert into admin_market_refresh_context(task_id,instrument_id,base_version_id,head_revision,coverage_start,target_date,policy_version,created_at)values(?,?,?,?,?,?,?,?)",id,stock,c.baseVersionId(),c.headRevision(),c.coverageStart(),target,c.policyVersion(),ts(now));
+        return get(id);
+    }
+    public com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint adminContext(Claim claim) {
+        var task=jdbc.queryForMap("select idempotency_key from scheduled_task where task_id=?",claim.taskId());
+        if(!((String)task.get("idempotency_key")).startsWith("admin-market-refresh-"))return null;
+        var rows=jdbc.queryForList("select * from admin_market_refresh_context where task_id=?",claim.taskId());
+        if(rows.size()!=1)throw error("ADMIN_REFRESH_CONTEXT_INVALID",HttpStatus.CONFLICT);
+        var c=rows.get(0);
+        if(!claim.instrumentId().equals(c.get("instrument_id"))||!claim.targetDate().equals(((java.sql.Date)c.get("target_date")).toLocalDate()))throw error("ADMIN_REFRESH_CONTEXT_INVALID",HttpStatus.CONFLICT);
+        try{return new com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint((String)c.get("base_version_id"),((Number)c.get("head_revision")).longValue(),((java.sql.Date)c.get("coverage_start")).toLocalDate(),(String)c.get("policy_version"));}
+        catch(RuntimeException e){throw error("ADMIN_REFRESH_CONTEXT_INVALID",HttpStatus.CONFLICT);}
     }
     public Task createVerification(String prediction,String instrument,LocalDate target,String rule,String key,Instant now) {
         var local=now.atZone(ZoneId.of("Asia/Shanghai"));var cutoff=local.toLocalDate().minusDays(local.getHour()<20?1:0);

@@ -45,6 +45,7 @@ public final class AdminMarketRefreshRecords {
     public record HistoryPage(Instant queriedAt, String instrumentId,
                               List<OperationView> items, String nextCursor, boolean hasMore) {}
     public record HistoryQuery(String cursor, int size) {}
+    public record Submission(int status, String code, Receipt receipt) {}
     public record Decision(boolean allowed, String reasonCode, Instant cooldownUntil) {}
     public record DateWindow(LocalDate min, LocalDate max, LocalDate defaultTarget) {}
 }

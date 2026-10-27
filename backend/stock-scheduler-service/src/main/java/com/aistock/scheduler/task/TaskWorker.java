@@ -34,7 +34,9 @@ public class TaskWorker {
    if("COMPARISON_UPDATE".equals(claim.taskType()))result=comparisons.execute(claim,repository.comparisonContext(claim.taskId()));
    else if("PREDICTION_VERIFY".equals(claim.taskType()))result=predictions.execute(claim);
    else if("MARKET_REFRESH".equals(claim.taskType())){
-    var response=market.refresh(new MarketRefreshClient.Request(claim.attemptId(),claim.instrumentId(),claim.targetDate(),claim.leaseUntil()),token);
+    com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint constraint;
+    try{constraint=repository.adminContext(claim);}catch(com.aistock.common.BusinessException invalid){repository.finish(claim,new MarketRefreshClient.Result(claim.attemptId(),"FAILED",null,"ADMIN_REFRESH_CONTEXT_INVALID"),clock.instant());return;}
+    var response=market.refresh(new MarketRefreshClient.Request(claim.attemptId(),claim.instrumentId(),claim.targetDate(),claim.leaseUntil(),constraint),token);
     result=response!=null&&"OK".equals(response.code())?response.data():null;
    }else result=unsupported(claim);
    if(result!=null&&!"RUNNING".equals(result.state())){if(!repository.finish(claim,result,clock.instant()))recover(claim);}

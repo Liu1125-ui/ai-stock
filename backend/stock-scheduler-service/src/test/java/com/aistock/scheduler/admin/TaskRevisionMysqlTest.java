@@ -29,7 +29,7 @@ class TaskRevisionMysqlTest {
         jdbc.update("delete from admin_task_operation");
         jdbc.update("delete from comparison_update_context");
         jdbc.update("delete from task_attempt");
-        jdbc.update("delete from scheduled_task");
+        jdbc.update("delete from admin_market_refresh_operation" );jdbc.update("delete from admin_market_refresh_guard" );jdbc.update("delete from admin_market_refresh_context" );jdbc.update("delete from scheduled_task");
         repo=new TaskRepository(jdbc);
     }
 

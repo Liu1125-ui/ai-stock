@@ -73,11 +73,11 @@
 
 **Interfaces:** MarketRefreshContextClient.context(String instrumentId,String serviceToken):ApiResponse<Context>使用现有Feign服务发现、禁自动重试。Service.options(String,Instant):Options；submit(UUID actor,String instrument,Command,Instant):Submission；receipt(UUID operation,Instant):OperationView；history(String instrument,HistoryQuery,Instant):HistoryPage。Submission(status:int,code:String,receipt:Receipt)追加到Task1 Records。Repository.submit(UUID,String,Command,Context,Instant):Submission（不做HTTP），receipt/history只读。TaskRepository.createAdminRefresh(...)在调用方同一调度库事务下写task+context；实现可委托同DataSource事务模板，禁止REQUIRES_NEW及分离提交。TaskWorker识别保留前缀并取context，向Task2 Request带Constraint；旧任务无约束。
 
-- [ ] **Step1 RED：** MySQL fixture证明一次提交写一operation/task/context/guard；任一步故障四者全部回滚；同编号同正文重放不新增；异actor/异股票/异正文409。双线程同股票同约束最多一新建并一ATTACHED，不同约束拒绝；cooldown关闭入口/worker关闭保存正确拒绝，成功旧回执仍能重放。
-- [ ] **Step2 RED边界：** 通用TaskRepository.create禁止使用admin-market-refresh-前缀；worker看到该前缀但缺context或task/context不符，记录ADMIN_REFRESH_CONTEXT_INVALID且不调用market。未知状态或残留UNKNOWN尝试不能释放guard。游标同毫秒多ID、size绑定、错误股票、768以上/重复字段拒绝；第一页upper排除新增历史，旧下页不重复。
-- [ ] **Step3 运行：** backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test '-Dtest=AdminMarketRefreshMysqlTest,AdminMarketRefreshCursorTest,AdminMarketRefreshServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，记录失败断言；新增worker反例用实际测试类名运行。
-- [ ] **Step4 GREEN：** 建三表及索引，事务guard→operation→task，锁内重查终态与冷却；预检在事务外，SQL内不做HTTP。service对同编号先查已提交匹配回执再预检，事务内仍重新确认。实现冻结上下文、回执与当前task分离、拒绝持久化规则及安全503恢复；历史只读RR快照，不触发receipt.lookup或worker。
-- [ ] **Step5 验证并提交：** 专项和现有调度回归PASS；原自动任务键/每日计划、比较预算、RECONCILING不改。记录迁移全新库与V9→V10升级结果；提交`feat: 原子登记管理员行情重取任务`。
+- [x] **Step1 RED：** MySQL fixture证明一次提交写一operation/task/context/guard；任一步故障四者全部回滚；同编号同正文重放不新增；异actor/异股票/异正文409。双线程同股票同约束最多一新建并一ATTACHED，不同约束拒绝；cooldown关闭入口/worker关闭保存正确拒绝，成功旧回执仍能重放。
+- [x] **Step2 RED边界：** 通用TaskRepository.create禁止使用admin-market-refresh-前缀；worker看到该前缀但缺context或task/context不符，记录ADMIN_REFRESH_CONTEXT_INVALID且不调用market。未知状态或残留UNKNOWN尝试不能释放guard。游标同毫秒多ID、size绑定、错误股票、768以上/重复字段拒绝；第一页upper排除新增历史，旧下页不重复。
+- [x] **Step3 运行：** backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test '-Dtest=AdminMarketRefreshMysqlTest,AdminMarketRefreshCursorTest,AdminMarketRefreshServiceTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，记录失败断言；新增worker反例用实际测试类名运行。
+- [x] **Step4 GREEN：** 建三表及索引，事务guard→operation→task，锁内重查终态与冷却；预检在事务外，SQL内不做HTTP。service对同编号先查已提交匹配回执再预检，事务内仍重新确认。实现冻结上下文、回执与当前task分离、拒绝持久化规则及安全503恢复；历史只读RR快照，不触发receipt.lookup或worker。
+- [x] **Step5 验证并提交：** 专项和现有调度回归PASS；原自动任务键/每日计划、比较预算、RECONCILING不改。记录迁移全新库与V9→V10升级结果；提交`feat: 原子登记管理员行情重取任务`。
 
 ### Task 4：统一人工重试守卫，防止旧任务绕过
 
