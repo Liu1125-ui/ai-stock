@@ -171,6 +171,8 @@ import org.springframework.transaction.support.TransactionTemplate;
         jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(t.attemptCount()==1?60:120)),ts(now),t.taskId());
     }
     public Task retry(String id,Instant now) {
+        // Manual refresh retries require actor, operation id and expected revision through the audited command.
+        if(new com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission(jdbc,60).scope(id)!=null)throw error("TASK_ACTION_NOT_ALLOWED",HttpStatus.CONFLICT);
         return tx.execute(status->{var t=locked(id);if(!"FAILED".equals(t.state()))throw error("TASK_STATE_CONFLICT",HttpStatus.CONFLICT);
             if("COMPARISON_UPDATE".equals(t.taskType())){
              var c=comparisonContext(id);

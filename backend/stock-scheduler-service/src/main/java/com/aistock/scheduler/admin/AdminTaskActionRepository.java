@@ -24,6 +24,7 @@ public class AdminTaskActionRepository {
  private final TransactionTemplate write,read;
  private final boolean enabled,workerEnabled,comparisonEnabled;
  private final long cooldown;
+ private final com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission refreshAdmission;
  private final AdminTaskOperationCursorCodec cursors=new AdminTaskOperationCursorCodec();
  public AdminTaskActionRepository(JdbcTemplate jdbc,AdminTaskActionPolicy policy,
   @Value("${aistock.admin-task.actions-enabled:false}")boolean enabled,
@@ -32,6 +33,7 @@ public class AdminTaskActionRepository {
   @Value("${aistock.comparison-update.worker-enabled:false}")boolean comparisonEnabled) {
   if(cooldown<1)throw new IllegalArgumentException("Invalid task retry cooldown");
   this.jdbc=jdbc;this.policy=policy;this.enabled=enabled;this.cooldown=cooldown;this.workerEnabled=workerEnabled;this.comparisonEnabled=comparisonEnabled;
+  this.refreshAdmission=new com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission(jdbc,cooldown);
   var manager=new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource()));
   write=new TransactionTemplate(manager);write.setTimeout(5);
   read=new TransactionTemplate(manager);read.setReadOnly(true);read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -40,7 +42,7 @@ public class AdminTaskActionRepository {
   require(id);requireTime(now);
   return read.execute(status->{var task=task(id,false);var snapshot=snapshot(task);
    return new Options(id.toString(),version(task),now,enabled,
-    policy.evaluate(Action.RETRY,snapshot,now,enabled),policy.evaluate(Action.CANCEL,snapshot,now,enabled));});
+    retryDecision(id,policy.evaluate(Action.RETRY,snapshot,now,enabled),now,false),policy.evaluate(Action.CANCEL,snapshot,now,enabled));});
  }
  public CommandResult execute(UUID actor,UUID id,Action action,Command input,Instant now) {
   require(actor);require(id);requireTime(now);
@@ -52,6 +54,7 @@ public class AdminTaskActionRepository {
   var time=now.truncatedTo(ChronoUnit.MILLIS);var hash=hash(actor,id,action,input);
   try {
    return write.execute(status->{
+    if(action==Action.RETRY){String stock=refreshAdmission.scope(id.toString());if(stock!=null){var guard=refreshAdmission.lock(stock);var ids=new java.util.TreeSet<String>();ids.add(id.toString());if(guard.activeTaskId()!=null)ids.add(guard.activeTaskId());for(String taskId:ids)jdbc.queryForList("select task_id from scheduled_task where task_id=? for update",taskId);}}
     try {
      jdbc.update("insert into admin_task_operation(operation_id,task_id,actor_user_id,action,request_hash,expected_revision,reason_code,outcome,requested_at) values(?,?,?,?,?,?,?,'PENDING',?)",
       input.operationId().toString(),id.toString(),actor.toString(),action.name(),hash,expected,input.reasonCode(),ts(time));
@@ -65,6 +68,7 @@ public class AdminTaskActionRepository {
     String beforeState=text(current,"state");
     Decision decision=before==expected?policy.evaluate(action,snapshot(current),now,true):
      new Decision(false,"TASK_REVISION_CONFLICT",AdminTaskActionPolicy.message("TASK_REVISION_CONFLICT"),null);
+    if(action==Action.RETRY)decision=retryDecision(id,decision,now,true);
     String code=decision.reasonCode();String outcome="REJECTED";String afterState=beforeState;long after=before;
     if(decision.allowed()) {
      int affected;
@@ -77,6 +81,7 @@ public class AdminTaskActionRepository {
       afterState="QUEUED";code="TASK_RETRY_APPLIED";
      }
      if(affected!=1)throw error("TASK_ACTION_UNAVAILABLE",HttpStatus.SERVICE_UNAVAILABLE);
+     if(action==Action.RETRY)refreshAdmission.retryApplied(id.toString(),time);
      after=before+1;outcome="APPLIED";
     }
     int saved=jdbc.update("update admin_task_operation set outcome=?,result_code=?,before_state=?,after_state=?,before_revision=?,after_revision=?,finished_at=? where operation_id=? and outcome='PENDING'",
@@ -106,6 +111,7 @@ public class AdminTaskActionRepository {
    return new HistoryPage(items,next,more,now);
   });
  }
+ private Decision retryDecision(UUID id,Decision original,Instant now,boolean locked){if(!original.allowed())return original;var extra=refreshAdmission.retryDecision(id.toString(),now,locked);return extra==null?original:extra;}
  private PolicySnapshot snapshot(Map<String,Object> task) {
   var id=text(task,"task_id");String type=text(task,"task_type");
   long total=jdbc.queryForObject("select count(*) from task_attempt where task_id=?",Long.class,id);
