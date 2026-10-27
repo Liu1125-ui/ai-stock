@@ -30,12 +30,17 @@ public class CandidateRequestFilter extends OncePerRequestFilter {
         return !INTERNAL_PATH.getPathWithinApplication(request).startsWith("/internal/v1/market/");
     }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
+        var path=INTERNAL_PATH.getPathWithinApplication(request);
+        // Establish cache policy before authentication, dispatch and exception handling.
+        if(path.equals("/internal/v1/market/admin-refresh-context")
+                || path.startsWith("/internal/v1/market/admin-refresh-context/")) {
+            response.setHeader("Cache-Control","no-store");
+        }
         var supplied=request.getHeader("X-Service-Token");
         if(token.isBlank()){deny(request,response,503,"INTERNAL_AUTH_NOT_CONFIGURED");return;}
         if(supplied==null || !MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))) {
             deny(request,response,401,"INTERNAL_AUTH_REQUIRED");return;
         }
-        var path=INTERNAL_PATH.getPathWithinApplication(request);
         int requestLimit=path.startsWith("/internal/v1/market/calendar")||path.startsWith("/internal/v1/market/alert-evidence")||path.equals("/internal/v1/market/comparison-refresh")||path.equals("/internal/v1/market/valuation-quotes")?Math.min(limit,4096):limit;
         if(request.getContentLengthLong()>requestLimit){deny(request,response,413,"MARKET_PAYLOAD_TOO_LARGE");return;}
         var body=request.getInputStream().readNBytes(requestLimit+1);
