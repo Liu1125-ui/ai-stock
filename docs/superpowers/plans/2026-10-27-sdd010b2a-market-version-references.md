@@ -67,10 +67,10 @@
 
 **Interfaces:** getMarketVersionReferences(stock,version):Report用requestWithoutRetry；Panel props instrumentId/versionId/actorUserId，emit accessDenied(error)，父页复用refreshAccessDenied。
 
-- [ ] RED：默认无GET/轮询/POST；重复点击一次，UNKNOWN非0，COMPLETE也非停用许可，503旧结果标未刷新，换版本/账号/迟到响应及401/403清理。
-- [ ] Run对应API/Panel/DataPage Vitest，Expected缺模块RED。
-- [ ] GREEN：沿用蓝白和原按钮/键盘/窄屏规则，每owner折叠展示记录行数及未知原因，明确时点与在途限制，不显示停用按钮。
-- [ ] 前端全套test/typecheck/build PASS，提交 `feat: 增加行情版本引用检查页面`。
+- [x] RED：默认无GET/轮询/POST；重复点击一次，UNKNOWN非0，COMPLETE也非停用许可，503旧结果标未刷新，换版本/账号/迟到响应及401/403清理。
+- [x] Run对应API/Panel/DataPage Vitest，Expected缺模块RED。
+- [x] GREEN：沿用蓝白和原按钮/键盘/窄屏规则，每owner折叠展示记录行数及未知原因，明确时点与在途限制，不显示停用按钮。
+- [x] 前端全套test/typecheck/build PASS，提交 `feat: 增加行情版本引用检查页面`。
 
 ### Task 5：最终审查、部署与验收
 
