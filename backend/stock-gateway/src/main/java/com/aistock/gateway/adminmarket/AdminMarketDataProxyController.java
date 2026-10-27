@@ -14,7 +14,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping({"/api/v1/admin/market-data","/api/v1/admin/market-data/**"})
+@RequestMapping({"/api/v1/admin/market-data","/api/v1/admin/market-data/{instrumentId}/versions","/api/v1/admin/market-data/{instrumentId}/versions/{versionId}"})
 public class AdminMarketDataProxyController {
     static final int MAX_RESPONSE_BYTES=256*1024;
     private final MarketPublicClient market;

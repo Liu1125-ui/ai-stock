@@ -85,11 +85,11 @@
 
 **Interfaces:** Admission.lock(String instrumentId):GuardSnapshot；retryWithinTransaction(String taskId,Instant now):Decision；onRetryApplied(String taskId,Instant now):void；这些方法只允许在与AdminTaskActionRepository/TaskRepository相同DataSource的现存事务中调用。GuardSnapshot(activeTaskId,lastAdmittedAt)仅内部类型。管理员来源由保留前缀+不可变context确定；公共与内部retry均经过同一Admission。options返回相同守卫条件提示，不替代提交复核。
 
-- [ ] **Step1 RED：** A失败→B排队→经公共RETRY和内部retry(A)均拒绝，guard继续B；B终结且无在途证据、冷却满足后允许A；重试和新建双线程仅一准入；成功重试同事务更新时间/guard/task和原任务操作回执，写回执失败时全部回滚。
-- [ ] **Step2 运行：** backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test '-Dtest=AdminMarketRefreshRetryMysqlTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，观察旧路径绕过守卫导致失败。
-- [ ] **Step3 GREEN：** AdminTaskActionRepository在创建操作记录之前，为管理员来源RETRY先锁guard，再按稳定taskId顺序锁需核对task；不得先锁task再guard。原任务revision/白名单/冷却和股票60秒冷却同时生效；RECONCILING/未知/残留租约拒绝，冻结内容不改。普通任务无context保留旧逻辑；cancel无需释放guard或反向加guard锁。
-- [ ] **Step4 验证：** 上述测试和SDD009B完整测试PASS；验证重放/ATTACHED/拒绝不延长冷却，自动退避保持占用，context变化错误不可重试。options与POST条件一致但仍以POST锁内复查为准。
-- [ ] **Step5 提交：** `fix: 防止历史行情任务重试绕过并发保护`。
+- [x] **Step1 RED：** A失败→B排队→经公共RETRY和内部retry(A)均拒绝，guard继续B；B终结且无在途证据、冷却满足后允许A；重试和新建双线程仅一准入；成功重试同事务更新时间/guard/task和原任务操作回执，写回执失败时全部回滚。
+- [x] **Step2 运行：** backend执行 `mvn -B -Pauth-integration,cli-build -pl stock-scheduler-service -am test '-Dtest=AdminMarketRefreshRetryMysqlTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，观察旧路径绕过守卫导致失败。
+- [x] **Step3 GREEN：** AdminTaskActionRepository在创建操作记录之前，为管理员来源RETRY先锁guard，再按稳定taskId顺序锁需核对task；不得先锁task再guard。原任务revision/白名单/冷却和股票60秒冷却同时生效；RECONCILING/未知/残留租约拒绝，冻结内容不改。普通任务无context保留旧逻辑；cancel无需释放guard或反向加guard锁。
+- [x] **Step4 验证：** 上述测试和SDD009B完整测试PASS；验证重放/ATTACHED/拒绝不延长冷却，自动退避保持占用，context变化错误不可重试。options与POST条件一致但仍以POST锁内复查为准。
+- [x] **Step5 提交：** `fix: 防止历史行情任务重试绕过并发保护`。
 
 ### Task 5：安全HTTP接口和网关明确分流
 
@@ -97,11 +97,11 @@
 
 **Interfaces:** 四个公开资源按规格：GET股票refresh-options、POST股票refresh-operations、GET股票refresh-operations历史、GET refresh-operations/{operationId}。Controller调用Task3 Service，actor仅由权威会话Filter放入请求属性；网关用现有AdminReadAccess/Origin与CSRF规则，转发目标仅stock-scheduler-service。原三个行情只读资源仍转stock-market-service；调用路径禁止catch-all互吞。
 
-- [ ] **Step1 RED：** 匿名401、USER403（直连和网关）、ADMIN读写按开关；伪造X-Role无效；用户服务503不放行；未知路径/方法/重复参数/正文GET拒绝；409已保存拒绝data必须透传，503不伪造回执。OPTIONS no-store且不解析身份/仓库。
-- [ ] **Step2 RED路由：** 真Feign上下文验证内部context只去market，新四资源只去scheduler；网络错误写POST恰好一次，禁止HTTP/Feign自动重试；原market GET、用户代理和HTTP ADMIN分组不回归。关闭新入口仍可GET原操作，不调供应商。
-- [ ] **Step3 运行：** backend执行 `mvn -B -Pcli-build -pl stock-scheduler-service,stock-gateway -am test '-Dtest=AdminMarketRefreshHttpTest,AdminMarketRefreshProxyTest,AdminMarketRefreshDiscoveryTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，确定失败后实现；MySQL HTTP fixture需要时加auth-integration配置并核对隔离库。
-- [ ] **Step4 GREEN：** 严格4096字节解析与Task1统一校验；精确GET/POST/OPTIONS路由及CORS顺序；统一安全错误白名单、no-store、只转256KiB以内响应、不传播内部地址/原文；共享管理员校验不重复解析身份。不公开/internal接口或数据库。
-- [ ] **Step5 验证并提交：** 三专项、现有gateway/scheduler回归PASS；提交`feat: 提供受保护的管理员行情重取接口`。
+- [x] **Step1 RED：** 匿名401、USER403（直连和网关）、ADMIN读写按开关；伪造X-Role无效；用户服务503不放行；未知路径/方法/重复参数/正文GET拒绝；409已保存拒绝data必须透传，503不伪造回执。OPTIONS no-store且不解析身份/仓库。
+- [x] **Step2 RED路由：** 真Feign上下文验证内部context只去market，新四资源只去scheduler；网络错误写POST恰好一次，禁止HTTP/Feign自动重试；原market GET、用户代理和HTTP ADMIN分组不回归。关闭新入口仍可GET原操作，不调供应商。
+- [x] **Step3 运行：** backend执行 `mvn -B -Pcli-build -pl stock-scheduler-service,stock-gateway -am test '-Dtest=AdminMarketRefreshHttpTest,AdminMarketRefreshProxyTest,AdminMarketRefreshDiscoveryTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，确定失败后实现；MySQL HTTP fixture需要时加auth-integration配置并核对隔离库。
+- [x] **Step4 GREEN：** 严格4096字节解析与Task1统一校验；精确GET/POST/OPTIONS路由及CORS顺序；统一安全错误白名单、no-store、只转256KiB以内响应、不传播内部地址/原文；共享管理员校验不重复解析身份。不公开/internal接口或数据库。
+- [x] **Step5 验证并提交：** 三专项、现有gateway/scheduler回归PASS；提交`feat: 提供受保护的管理员行情重取接口`。
 
 ### Task 6：管理员页面、操作历史和原请求恢复
 
