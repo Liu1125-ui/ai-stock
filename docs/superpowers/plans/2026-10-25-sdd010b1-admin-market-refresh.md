@@ -109,12 +109,12 @@
 
 **Interfaces:** API exports getRefreshOptions(instrumentId):Promise<Options>、submitRefresh(instrumentId,Command):Promise<Receipt>、getRefreshOperation(operationId):Promise<OperationView>、getRefreshHistory(instrumentId,cursor?,size?):Promise<HistoryPage>。409持久拒绝通过有类型的RefreshCommandError.receipt恢复，不丢data。Panel props instrumentId、actorUserId；emits submitted(Receipt)。History props instrumentId、refreshEpoch:number；只在展开或刷新时GET。pending模块savePending(actorId,PendingCommand)、loadPending(actorId)、clearPending(actorId)，只用sessionStorage；PendingCommand含股票、operationId和规范正文，不含会话。
 
-- [ ] **Step1 RED：** Vitest断言初始化不POST、不轮询；只有合法可用Baostock RAW显示可提交。重复点击仅一次POST；HTTP丢响应保留原编号，刷新先GET，同编号重发须明确点击；换账号/退出清pending，旧Promise不回填新股票；409显示安全拒绝并保存回执。
-- [ ] **Step2 RED历史：** 展开才查第一页、更多携带cursor、换股票清空、同条件503保留旧值和查询时间；QUEUED不显示更新成功，ATTACHED链接原任务；成功版本未变显示复用而非虚构新版本；窄屏表格横滚、按钮accessible name及Tab/Enter可用。
-- [ ] **Step3 运行：** frontend执行 `npm test -- src/api/adminMarketRefresh.test.ts src/pages/admin/data/MarketRefreshPanel.test.ts src/pages/admin/data/MarketRefreshHistory.test.ts src/pages/admin/data/marketRefreshPending.test.ts src/pages/admin/data/DataPage.test.ts`，观察缺组件或行为断言失败。
-- [ ] **Step4 GREEN：** 完成统一Panel/History，继承现有蓝白样式；历史详情入口明确操作当前头，20时/范围以options为准；请求代数+账号绑定、失败留原数据标签。前端仅提示，不放宽服务端权限和校验。
-- [ ] **Step5 验证：** 同测试PASS；`npm run typecheck`、`npm run build`通过；完整前端测试检查旧/admin/data、/admin/tasks、身份恢复均不回归。
-- [ ] **Step6 提交：** `feat: 增加管理员行情重取与操作记录页面`。
+- [x] **Step1 RED：** Vitest断言初始化不POST、不轮询；只有合法可用Baostock RAW显示可提交。重复点击仅一次POST；HTTP丢响应保留原编号，刷新先GET，同编号重发须明确点击；换账号/退出清pending，旧Promise不回填新股票；409显示安全拒绝并保存回执。
+- [x] **Step2 RED历史：** 展开才查第一页、更多携带cursor、换股票清空、同条件503保留旧值和查询时间；QUEUED不显示更新成功，ATTACHED链接原任务；成功版本未变显示复用而非虚构新版本；窄屏表格横滚、按钮accessible name及Tab/Enter可用。
+- [x] **Step3 运行：** frontend执行 `npm test -- src/api/adminMarketRefresh.test.ts src/pages/admin/data/MarketRefreshPanel.test.ts src/pages/admin/data/MarketRefreshHistory.test.ts src/pages/admin/data/marketRefreshPending.test.ts src/pages/admin/data/DataPage.test.ts`，观察缺组件或行为断言失败。
+- [x] **Step4 GREEN：** 完成统一Panel/History，继承现有蓝白样式；历史详情入口明确操作当前头，20时/范围以options为准；请求代数+账号绑定、失败留原数据标签。前端仅提示，不放宽服务端权限和校验。
+- [x] **Step5 验证：** 同测试PASS；`npm run typecheck`、`npm run build`通过；完整前端测试检查旧/admin/data、/admin/tasks、身份恢复均不回归。
+- [x] **Step6 提交：** `feat: 增加管理员行情重取与操作记录页面`。
 
 ### Task 7：完整回归、独立审查、部署和验收记录
 
