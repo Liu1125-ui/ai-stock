@@ -45,10 +45,10 @@
 
 **Interfaces:** 静态表/列严格按spec清单；各controller仅GET /internal/v1/market-version-references/{versionId}，零参数正文、Token、OwnerResult。内部filter注册，不创建公开身份入口。
 
-- [ ] RED：缺controller、清单错列；真实MySQL覆盖精确JSON与子串、同表OR计一次、损坏LONGTEXT、行数/字节/无引用0/SQL失败及读前后数据不变。
-- [ ] Run `mvn -f backend/pom.xml -B -Pauth-integration,cli-build -pl stock-market-service,stock-prediction-service,stock-scheduler-service,stock-notification-service -am test '-Dtest=ReferenceScannerMysqlTest,MarketReferenceOwnerHttpTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，Expected RED。仅既有*_test库，不并发清理。
-- [ ] GREEN：归属服务配置自己的Scanner/静态Sources和过滤器，结果只有聚合数。查询无HTTP与写操作。
-- [ ] 专项及受影响既有非DB测试PASS，提交 `feat: 提供各业务服务的行情版本引用概览`。
+- [x] RED：缺controller、清单错列；真实MySQL覆盖精确JSON与子串、同表OR计一次、损坏LONGTEXT、行数/字节/无引用0/SQL失败及读前后数据不变。
+- [x] Run `mvn -f backend/pom.xml -B -Pauth-integration,cli-build -pl stock-market-service,stock-prediction-service,stock-scheduler-service,stock-notification-service -am test '-Dtest=ReferenceScannerMysqlTest,MarketReferenceOwnerHttpTest' '-Dsurefire.failIfNoSpecifiedTests=false'`，Expected RED。仅既有*_test库，不并发清理。
+- [x] GREEN：归属服务配置自己的Scanner/静态Sources和过滤器，结果只有聚合数。查询无HTTP与写操作。
+- [x] 专项及受影响既有非DB测试PASS，提交 `feat: 提供各业务服务的行情版本引用概览`。
 
 ### Task 3：行情聚合和安全公开入口
 
