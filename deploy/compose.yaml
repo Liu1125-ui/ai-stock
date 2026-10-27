@@ -26,7 +26,7 @@ services:
       JVM_XMX: 512m
       JVM_XMN: 128m
     ports:
-      - "127.0.0.1:18488:8848"
+      - "127.0.0.1:${NACOS_HOST_PORT:-18488}:8848"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness >/dev/null"]
       interval: 5s
@@ -115,6 +115,8 @@ services:
       SPRING_PROFILES_ACTIVE: compose
       SERVER_PORT: "8080"
       SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD}
+      ADMIN_MARKET_REFRESH_ACTIONS_ENABLED: ${ADMIN_MARKET_REFRESH_ACTIONS_ENABLED:-false}
+      ADMIN_MARKET_REFRESH_COOLDOWN_SECONDS: ${ADMIN_MARKET_REFRESH_COOLDOWN_SECONDS:-60}
       ADMIN_TASK_ACTIONS_ENABLED: ${ADMIN_TASK_ACTIONS_ENABLED:-false}
       ADMIN_TASK_RETRY_COOLDOWN_SECONDS: ${ADMIN_TASK_RETRY_COOLDOWN_SECONDS:-60}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}

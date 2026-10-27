@@ -44,9 +44,10 @@ if ($unavailable.StatusCode -ne 503 -or ($unavailable.Content | ConvertFrom-Json
 $hidden = Invoke-WebRequest 'http://127.0.0.1:15173/internal/v1/infer' -Method Post -SkipHttpErrorCheck
 if ($hidden.StatusCode -ne 404) { throw 'Frontend exposes internal endpoint' }
 Record 'algorithm-auth-and-no-fake-prediction' '401 without credentials; 503 without model; frontend internal 404'
+$nacosHostPort=if($values['NACOS_HOST_PORT']){$values['NACOS_HOST_PORT']}else{'18488'}
 $roles = @('user','market','prediction','scheduler','notification')
 foreach ($role in $roles) {
-    $r = Invoke-RestMethod "http://127.0.0.1:18488/nacos/v1/ns/instance/list?serviceName=stock-$role-service" -TimeoutSec 5
+    $r = Invoke-RestMethod "http://127.0.0.1:$nacosHostPort/nacos/v1/ns/instance/list?serviceName=stock-$role-service" -TimeoutSec 5
     if (@($r.hosts | Where-Object healthy).Count -ne 1) { throw "Nacos $role has no single healthy instance" }
     Record "nacos-$role" 'one healthy registered instance'
 }
