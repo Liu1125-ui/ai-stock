@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;import org.springframework.jdbc.core.
 public final class AdminMarketRefreshAdmission {
  private static final Set<String> TERMINAL=Set.of("SUCCEEDED","EMPTY","SKIPPED","FAILED","CANCELLED");
  private final JdbcTemplate jdbc;private final long cooldown;
- public AdminMarketRefreshAdmission(JdbcTemplate jdbc,long cooldown){this.jdbc=jdbc;this.cooldown=cooldown;}
+ public AdminMarketRefreshAdmission(JdbcTemplate jdbc,long cooldown){if(cooldown<1||cooldown>86400)throw new IllegalArgumentException("Invalid stock refresh cooldown");this.jdbc=jdbc;this.cooldown=cooldown;}
  public record GuardSnapshot(String activeTaskId,Instant lastAdmittedAt){}
  public GuardSnapshot lock(String stock){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("admission requires transaction");jdbc.update("insert into admin_market_refresh_guard(instrument_id)values(?) on duplicate key update instrument_id=instrument_id",stock);return map(jdbc.queryForMap("select * from admin_market_refresh_guard where instrument_id=? for update",stock));}
  public GuardSnapshot peek(String stock){var rows=jdbc.queryForList("select * from admin_market_refresh_guard where instrument_id=?",stock);return rows.isEmpty()?new GuardSnapshot(null,null):map(rows.get(0));}

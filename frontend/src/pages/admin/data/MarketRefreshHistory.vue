@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {ref,watch,onUnmounted} from 'vue'
+import {ApiError} from '../../../api/auth'
 import {getRefreshHistory,type RefreshHistory,type RefreshOperation} from '../../../api/adminMarketRefresh'
 import {label,time} from './marketDataPresentation'
 const props=defineProps<{instrumentId:string;refreshEpoch:number}>()
+const emit=defineEmits<{accessDenied:[error:unknown]}>()
 const open=ref(false),busy=ref(false),error=ref(''),data=ref<RefreshHistory|null>(null),items=ref<RefreshOperation[]>([])
 let epoch=0,alive=true
-async function load(more=false){if(busy.value||!open.value)return;const e=epoch,stock=props.instrumentId,cursor=more?data.value?.nextCursor||undefined:undefined;busy.value=true;error.value='';try{const v=await getRefreshHistory(stock,cursor,20);if(alive&&e===epoch){data.value=v;items.value=more?[...items.value,...v.items]:v.items}}catch(err){if(alive&&e===epoch)error.value=(err as Error).message||'查询暂不可用'}finally{if(e===epoch)busy.value=false}}
+async function load(more=false){if(busy.value||!open.value)return;const e=epoch,stock=props.instrumentId,cursor=more?data.value?.nextCursor||undefined:undefined;busy.value=true;error.value='';try{const v=await getRefreshHistory(stock,cursor,20);if(alive&&e===epoch){data.value=v;items.value=more?[...items.value,...v.items]:v.items}}catch(err){if(alive&&e===epoch){if(err instanceof ApiError&&(err.status===401||err.status===403&&err.code==='ACCESS_DENIED')){epoch++;open.value=false;data.value=null;items.value=[];busy.value=false;error.value='';emit('accessDenied',err);return}error.value=(err as Error).message||'查询暂不可用'}}finally{if(e===epoch)busy.value=false}}
 function toggle(){open.value=!open.value;if(open.value&&!data.value)void load()}
 watch(()=>props.instrumentId,()=>{epoch++;open.value=false;busy.value=false;data.value=null;items.value=[];error.value=''})
 watch(()=>props.refreshEpoch,()=>{if(open.value)void load()})

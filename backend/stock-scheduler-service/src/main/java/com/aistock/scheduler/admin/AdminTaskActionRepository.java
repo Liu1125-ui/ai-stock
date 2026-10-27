@@ -26,14 +26,17 @@ public class AdminTaskActionRepository {
  private final long cooldown;
  private final com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission refreshAdmission;
  private final AdminTaskOperationCursorCodec cursors=new AdminTaskOperationCursorCodec();
+ public AdminTaskActionRepository(JdbcTemplate jdbc,AdminTaskActionPolicy policy,boolean enabled,long cooldown,boolean workerEnabled,boolean comparisonEnabled){this(jdbc,policy,enabled,cooldown,workerEnabled,comparisonEnabled,60);}
+ @org.springframework.beans.factory.annotation.Autowired
  public AdminTaskActionRepository(JdbcTemplate jdbc,AdminTaskActionPolicy policy,
   @Value("${aistock.admin-task.actions-enabled:false}")boolean enabled,
   @Value("${aistock.admin-task.retry-cooldown-seconds:60}")long cooldown,
   @Value("${aistock.scheduler.worker-enabled:false}")boolean workerEnabled,
-  @Value("${aistock.comparison-update.worker-enabled:false}")boolean comparisonEnabled) {
+  @Value("${aistock.comparison-update.worker-enabled:false}")boolean comparisonEnabled,
+  @Value("${aistock.admin-market-refresh.cooldown-seconds:60}")long marketRefreshCooldown) {
   if(cooldown<1)throw new IllegalArgumentException("Invalid task retry cooldown");
   this.jdbc=jdbc;this.policy=policy;this.enabled=enabled;this.cooldown=cooldown;this.workerEnabled=workerEnabled;this.comparisonEnabled=comparisonEnabled;
-  this.refreshAdmission=new com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission(jdbc,cooldown);
+  this.refreshAdmission=new com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission(jdbc,marketRefreshCooldown);
   var manager=new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource()));
   write=new TransactionTemplate(manager);write.setTimeout(5);
   read=new TransactionTemplate(manager);read.setReadOnly(true);read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
