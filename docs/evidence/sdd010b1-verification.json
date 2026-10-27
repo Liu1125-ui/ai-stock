@@ -64,7 +64,7 @@
       "image": "sha256:64204525a4520b04a4f69ab1a14dc9bab389a3fb5c0e2380c950e441e0623644"
     }
   ],
-  "stage": "code deployed; authenticated browser acceptance and real manual write pending",
+  "stage": "implemented and deployed; bounded real refresh accepted",
   "sourceCommits": [
     "3e185cd",
     "0c655e0",
@@ -169,7 +169,7 @@
     }
   ],
   "manualExternalCalls": {
-    "supplier": 0,
+    "supplierLogicalDataMethods": 2,
     "maas": 0,
     "email": 0
   },
@@ -180,15 +180,39 @@
     "restoredSchedulerHealth": "UP"
   },
   "writeGate": false,
-  "authenticatedBrowser": "waiting for user administrator sign-in",
+  "authenticatedBrowser": "PASS administrator precheck, history, keyboard, narrow-screen containment, reload recovery",
   "liveOrdinaryRoleCheck": "not repeated; isolated HTTP tests passed",
-  "realWrite": "not performed; bounded stock/date/attempt/query authorization required",
+  "realWrite": {
+    "authorization": "explicit user reply allowing one bounded trial",
+    "instrumentId": "SH600030",
+    "start": "2025-01-02",
+    "targetDate": "2026-10-23",
+    "operationId": "be8f9c86-8cab-4a8f-a02e-3a9e05a0f8a1",
+    "taskId": "e5da163d-28ff-4027-b796-4e2d51b32429",
+    "state": "SUCCEEDED",
+    "attempts": 1,
+    "maxAuthorizedAttempts": 3,
+    "maxAuthorizedDataQueries": 6,
+    "logicalDataMethodsOnSuccessfulPath": 2,
+    "wirePacketCount": "not independently instrumented",
+    "newVersion": "711006fe-1e84-4a0a-b944-ba8a9eeb9cdc",
+    "baselineVersion": "58dacade-f1f4-41f4-8817-71a80381ee10",
+    "newRows": 436,
+    "oldRows": 436,
+    "differentMatchedBarRows": 0,
+    "oldVersionState": "AVAILABLE",
+    "newOperations": 1,
+    "newContexts": 1,
+    "newGuards": 1,
+    "gateClosedAfterSubmission": true
+  },
   "nacosHostPort": 18489,
   "portConflictOwnerPreserved": "WorkBuddy",
   "remaining": [
-    "administrator browser precheck/history/narrow-screen/keyboard",
-    "one bounded real refresh trial if authorized",
-    "SDD010B2 version disabling and dependency guards",
-    "old Docker startup recurrence and backup restore exercise"
-  ]
+    "live ordinary role check not repeated; isolated role tests passed",
+    "SDD010B2 version disabling and in-flight admission guards",
+    "long-term Docker startup recurrence and backup restore exercise"
+  ],
+  "acceptedOn": "2026-10-28",
+  "screenshot": "sdd010b1-admin-refresh-accepted.png"
 }
