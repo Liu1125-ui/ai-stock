@@ -76,11 +76,11 @@
 
 **Files:** docs/verification-sdd010b2a.md、review-and-fixes、evidence/sdd010b2a-verification.json及status/pending/部署说明。
 
-- [ ] 完整后端scripts/check-auth-task1.ps1 clean verify和前端完整测试/类型/构建；无变化不无谓重复。
-- [ ] 一次fresh全切片审查，重要问题一轮RED→GREEN及受影响回归，minor记录。
-- [ ] 备份受影响行情/预测/调度/通知/网关/前端旧镜像及数据基线；无迁移。先owner再market再gateway/frontend，保留账户/算法/原卷及开关，不消费MaaS/邮件。
-- [ ] 实测健康、产物hash、匿名与内部Token拒绝、三owner规范返回、只读操作数和行情指纹、管理员页面/窄屏/键盘；未做不声称验收。
-- [ ] 记录FR-11仍部分完成、后续停用互锁，选择性提交核验记录；实际完成才task-done，不清其他计划workspace，不推送。
+- [x] 完整后端scripts/check-auth-task1.ps1 clean verify和前端完整测试/类型/构建；无变化不无谓重复。
+- [x] 一次fresh全切片审查，重要问题一轮RED→GREEN及受影响回归，minor记录。
+- [x] 备份受影响行情/预测/调度/通知/网关/前端旧镜像及数据基线；无迁移。先owner再market再gateway/frontend，保留账户/算法/原卷及开关，不消费MaaS/邮件。
+- [x] 实测健康、产物hash、匿名与内部Token拒绝、三owner规范返回、只读操作数和行情指纹、管理员页面/窄屏/键盘；未做不声称验收。
+- [x] 记录FR-11仍部分完成、后续停用互锁，选择性提交核验记录；实际完成才task-done，不清其他计划workspace，不推送。
 
 ## Preflight自审
 
