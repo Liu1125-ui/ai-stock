@@ -5,7 +5,7 @@ public final class AdminMarketDataAccessFilter extends OncePerRequestFilter {
  private final SessionIdentityClient client;private final String token;private final ObjectMapper mapper;
  public AdminMarketDataAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper){this.client=client;this.token=token;this.mapper=mapper;}
  @Override protected void doFilterInternal(HttpServletRequest r,HttpServletResponse s,FilterChain chain)throws IOException,ServletException{
-  s.setHeader("Cache-Control","no-store");if(!"GET".equals(r.getMethod())||!com.aistock.common.adminmarket.AdminMarketQuery.readPath(r.getRequestURI())){error(r,s,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+  s.setHeader("Cache-Control","no-store");if(!"GET".equals(r.getMethod())||!(com.aistock.common.adminmarket.AdminMarketQuery.readPath(r.getRequestURI())||com.aistock.common.marketrefs.MarketReferenceInput.publicPath(r.getRequestURI()))){error(r,s,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
   int count=0;String session=null;if(r.getCookies()!=null)for(var c:r.getCookies())if("AISTOCK_SESSION".equals(c.getName())){count++;session=c.getValue();}
   if(count!=1||session==null||session.isBlank()||session.length()>4096||Collections.list(r.getHeaders("Cookie")).size()>1){error(r,s,401,"AUTH_REQUIRED","请先登录");return;}
   if(token==null||token.isBlank()){unavailable(r,s);return;}

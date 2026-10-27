@@ -17,6 +17,10 @@ spring:
           stock-prediction-service:
             connectTimeout: 2000
             readTimeout: 20000
+          market-reference-public:
+            connectTimeout: 1000
+            readTimeout: 18000
+            followRedirects: false
           stock-market-service:
             connectTimeout: 2000
             readTimeout: 5000

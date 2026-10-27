@@ -2,3 +2,5 @@
 作用：将三类只读行情查询转发至行情服务。实现：共享严格参数与角色校验、服务发现、禁止缓存和安全错误映射，解码响应上限256KiB。
 
 行情重取四资源明确转调度服务，旧版本查询仍转行情服务；POST只发一次，保存的409回执保留，响应上限256KiB。
+
+固定版本/references由独立MarketReferenceProxyController和market-reference-public Feign上下文转行情服务，18秒/64KiB/no-retry/no-redirect，旧三资源与SDD010B1调度路径不变；结果经公共Report严格校验后重建安全包络。

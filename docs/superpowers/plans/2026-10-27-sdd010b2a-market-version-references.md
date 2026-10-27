@@ -56,10 +56,10 @@
 
 **Interfaces:** repo.meta(stock,version,now)验证本库存在、非demo和归属；client.read(owner,version)控制地址/token/超时/响应界限；service.inspect构造Report，HTTP不在数据库事务。公开GET /api/v1/admin/market-data/{stock}/versions/{version}/references。现有三个市场读资源和B1调度四资源分流不变，返回validateReport后的安全包络。
 
-- [ ] RED：错归属不调远端，部分成功、错owner/版本、超时/越界/重定向；ADMIN/USER/匿名/身份503；GET正文/重复参数拒绝及旧路由回归。
-- [ ] Run market/gateway专项(相应MarketVersionReferenceTest、MysqlTest、MarketReferenceProxyTest)，Expected RED。
-- [ ] GREEN：本地验证先行、远端逐owner UNKNOWN，保留成功结果；不提供停用许可。严格参数/认证/no-store/CORS和安全错误白名单。
-- [ ] 专项及既有market/gateway回归PASS，提交 `feat: 聚合行情版本引用并提供管理员只读接口`。
+- [x] RED：错归属不调远端，部分成功、错owner/版本、超时/越界/重定向；ADMIN/USER/匿名/身份503；GET正文/重复参数拒绝及旧路由回归。
+- [x] Run market/gateway专项(相应MarketVersionReferenceTest、MysqlTest、MarketReferenceProxyTest)，Expected RED。
+- [x] GREEN：本地验证先行、远端逐owner UNKNOWN，保留成功结果；不提供停用许可。严格参数/认证/no-store/CORS和安全错误白名单。
+- [x] 专项及既有market/gateway回归PASS，提交 `feat: 聚合行情版本引用并提供管理员只读接口`。
 
 ### Task 4：版本详情引用检查面板
 
@@ -85,3 +85,5 @@
 ## Preflight自审
 
 Task1→2共享scanner和OwnerResult；Task1→3同输入/响应校验；Task2→3静态owner标识和内部路径一致；Task3→4同Report字段与GET故障语义；Task2→5先内部部署避免误判零。B1未闭环门槛独立记录，不因新计划伪完成。
+
+Task3执行裁决：原stock-market-service网关readTimeout5秒无法覆盖3×4秒聚合；使用MarketReferencePublicClient/MarketReferenceFeignConfiguration与market-reference-public独立上下文18秒、64KiB，单独精确ProxyController，不改旧查询控制器。增加真实服务发现、超过旧5秒响应、超大体/重定向不重试测试。

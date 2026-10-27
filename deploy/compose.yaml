@@ -66,6 +66,9 @@ services:
       MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD}
       CALENDAR_TTL_DAYS: ${CALENDAR_TTL_DAYS:-7}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
+      REFERENCE_PREDICTION_URL: http://stock-prediction-service:8080
+      REFERENCE_SCHEDULER_URL: http://stock-scheduler-service:8080
+      REFERENCE_NOTIFICATION_URL: http://stock-notification-service:8080
       ALGORITHM_URL: http://algorithm:8090
     ports:
       - "127.0.0.1:18082:8080"
