@@ -34,10 +34,10 @@
 
 **Interfaces:** Source(category,label,table,directColumns,jsonColumns)静态标识；Group(category,label,state,rows,reasonCode)；OwnerResult(owner,versionId,queriedAt,state,reasonCode,groups)；VersionMeta/Report按spec字段。Input严格UUID/stock/路径、Owner/Report一致性；Scanner(DataSource,owner,sources,Clock[,Limits]).scan(versionId)；TokenFilter(token,mapper)仅内部新子树GET。
 
-- [ ] 写RED：格式/状态/数量不一致、错owner/version、重复类别、非法SQL标识、内部匿名/重复头/GET正文/方法拒绝，不执行查询。
-- [ ] Run `mvn -f backend/pom.xml -B -Pcli-build -pl stock-common -am test`，Expected目标类型缺失或行为断言失败。
-- [ ] GREEN：独立只读RR连接，Semaphore1，LIMIT1001统计行数/JSON字节/合法性，再精确COUNT(OR)；deadline/timeout、回滚关闭和许可释放。JDK JDBC，不给common新增数据库starter。
-- [ ] 同公共完整测试PASS，选择性提交 `feat: 增加行情引用查询公共契约与有界扫描`。
+- [x] 写RED：格式/状态/数量不一致、错owner/version、重复类别、非法SQL标识、内部匿名/重复头/GET正文/方法拒绝，不执行查询。
+- [x] Run `mvn -f backend/pom.xml -B -Pcli-build -pl stock-common -am test`，Expected目标类型缺失或行为断言失败。
+- [x] GREEN：独立只读RR连接，Semaphore1，LIMIT1001统计行数/JSON字节/合法性，再精确COUNT(OR)；deadline/timeout、回滚关闭和许可释放。JDK JDBC，不给common新增数据库starter。
+- [x] 同公共完整测试PASS，选择性提交 `feat: 增加行情引用查询公共契约与有界扫描`。
 
 ### Task 2：各owner本库引用接口与真实SQL
 
