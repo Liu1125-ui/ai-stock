@@ -122,10 +122,10 @@
 
 **Interfaces:** 交付证据分别记录设计/代码/隔离测试/独立审查/部署/真实取数状态，保留FR-11部分完成；JSON不含密钥和用户会话。部署前后校验头/版本/任务/操作引用及旧快照，不改变MaaS或邮件开关。
 
-- [ ] **Step1 核对环境：** 执行前检查git状态、实际分支、Docker容器/卷标签及_test库连接；读脚本scripts/start-auth-test-db.ps1并沿已验证方法配置测试环境，凭据只留本地、不输出日志。发现其他工作不覆盖。
-- [ ] **Step2 完整验证：** backend执行 `mvn -B -Pauth-integration,cli-build clean verify`；frontend依次执行 `npm test`、`npm run typecheck`、`npm run build`。Expected退出0、无失败/错误，记录当前实际测试数，不把旧1012/295当本次成绩。未执行命令的检查标未执行。
-- [ ] **Step3 独立审查：** 一次fresh reviewer核对规格和实际差异；重要问题先复现RED再修复GREEN，按受影响范围回归，必要时再全量，不反复做无变化全套。minor记录代价及后续处理，不把独立审查未返回当通过。
-- [ ] **Step4 受控部署：** 先备份scheduler/market与受影响镜像，核对原卷和配置；入口保持false，迁移调度库，再market→scheduler→gateway/frontend。读健康和新/旧契约，不让旧worker处理新上下文，不无故重建其他服务。
+- [x] **Step1 核对环境：** 执行前检查git状态、实际分支、Docker容器/卷标签及_test库连接；读脚本scripts/start-auth-test-db.ps1并沿已验证方法配置测试环境，凭据只留本地、不输出日志。发现其他工作不覆盖。
+- [x] **Step2 完整验证：** backend执行 `mvn -B -Pauth-integration,cli-build clean verify`；frontend依次执行 `npm test`、`npm run typecheck`、`npm run build`。Expected退出0、无失败/错误，记录当前实际测试数，不把旧1012/295当本次成绩。未执行命令的检查标未执行。
+- [x] **Step3 独立审查：** 一次fresh reviewer核对规格和实际差异；重要问题先复现RED再修复GREEN，按受影响范围回归，必要时再全量，不反复做无变化全套。minor记录代价及后续处理，不把独立审查未返回当通过。
+- [x] **Step4 受控部署：** 先备份scheduler/market与受影响镜像，核对原卷和配置；入口保持false，迁移调度库，再market→scheduler→gateway/frontend。读健康和新/旧契约，不让旧worker处理新上下文，不无故重建其他服务。
 - [ ] **Step5 只读验收：** admin页面预检/历史/错误与关闭提示、窄屏和键盘；普通角色直连/网关拒绝；读取前后业务表与collector计数不变。供应商0、MaaS0、邮件0；原worker自然活动单独标记。
 - [ ] **Step6 真实写验收门槛：** 先准备具体股票、目标日、最大供应商请求/重试预算和待执行任务，再取得对应授权。未授权不启用入口/提交任务；没有自然失败不造生产失败。失败不自动追加外部预算，真实验收未做就明确保留待办。
 - [ ] **Step7 收尾提交：** 更新证据、限制、回退条件，记录实际提交哈希和部署镜像；`test: 记录管理员行情重取核验结果`。仅文档/代码指定文件小步提交，不git add -A，不默认推送。
