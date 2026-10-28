@@ -41,8 +41,8 @@
 
 **Files:** frontend/api/marketVersionReview.ts及test；admin/data/VersionReviewPanel.vue及test；DataPage及README。
 **Interfaces:** loadReviews(stock,version)、saveReview(stock,version,Command)、getReviewOperation(stock,version,operationId)；面板props instrumentId/versionId/actorUserId，emit accessDenied。
-- [ ] RED默认无查询、加载才能写、校验/并发点击、单POST、503 pending与session恢复、404仍阻挡、GET核对成功、409刷新、版本/身份隔离及授权清理。
-- [ ] 实现相邻独立面板和API严格响应校验；全前端test/typecheck/build GREEN，选择性提交。
+- [x] RED默认无查询、加载才能写、校验/并发点击、单POST、503 pending与session恢复、404仍阻挡新编号、原命令手动重提、GET核对成功、409刷新、版本/身份隔离及授权清理。
+- [x] 实现相邻独立面板和API严格响应校验；全前端test/typecheck/build GREEN，选择性提交。
 
 ### Task 4：审查、部署、只读验收
 
@@ -54,3 +54,5 @@
 ## 自审
 
 GET无记录不创建审核；读失败阻挡写，不用空状态兜底。全局op跨版本并发由唯一键冲突+事务回滚，版本内revision锁串行。Page历史与current在同RR事务；当前页不伪造唯一业务数。失联请求不能以一次404判定永远未保存。新表只追加，不侵入原行情数据路径。
+
+执行裁决：自审发现仅保留op可能永久卡住未到达服务器的请求。新增RED反例后改为当前会话保存原命令，404后仅允许显式重提完全相同命令/编号，不自动重试；成功或权限撤销清除。此范围不增加外部调用。
