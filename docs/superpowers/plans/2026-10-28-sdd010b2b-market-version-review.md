@@ -26,9 +26,9 @@
 
 **Files:** common/marketreview/MarketReviewContract.java与README/测试；market/marketreview/MarketReviewService.java与README；V14__market_version_review.sql；MarketReviewMysqlTest；MarketDatabaseFixture。
 **Interfaces:** Command(operationId,expectedRevision,reviewState,note)；Receipt(operationId,instrumentId,versionId,revision,reviewState,note,createdAt)；Page(instrumentId,versionId,revision,current,history,hasMore,queriedAt)。Contract.parse/validate/路径；Service.read(stock,version),save(stock,version,actor,Command),operation(stock,version,actor,op)。
-- [ ] 契约和MySQL测试先RED：严格JSON、单次保存、相同命令回执、不同内容/actor冲突、陈旧/并发、无记录读取不写、错归属/demo拒绝、版本状态/日线不变。
-- [ ] 跑common与market专项，观察缺类型失败；实现V14/事务；同测试GREEN，既有清理顺序补新表。
-- [ ] 选择性提交事务功能。
+- [x] 契约和MySQL测试先RED：严格JSON、单次保存、相同命令回执、不同内容/actor冲突、陈旧/并发、无记录读取不写、错归属/demo拒绝、版本状态/日线不变。
+- [x] 跑common与market专项，观察缺类型失败；实现V14/事务；同测试GREEN，既有清理顺序补新表。
+- [x] 选择性提交事务功能。
 
 ### Task 2：权威安全与网关
 
