@@ -34,8 +34,8 @@
 
 **Files:** market/marketreview/MarketReviewController.java；AdminMarketDataAccessFilter、MarketSecurityConfiguration；gateway/MarketReviewPublicClient.java、adminmarket/MarketReviewProxyController.java、CORS、ProxyHeaderPolicy及README；HTTP和proxy测试。
 **Interfaces:** 三资源按spec，ContentType/Origin/marker/body；新admin actor属性不可信请求透传。GET只调用read/operation，POST只save；Receipt/Page验证复用common。
-- [ ] RED身份/恶意来源/重复头/正文/参数/未知路径及错误脱敏、只调用一次。
-- [ ] 实现；HTTP与gateway专项及既有行情路由回归GREEN，选择性提交。
+- [x] RED身份/恶意来源/重复头/正文/参数/未知路径及错误脱敏、只调用一次。
+- [x] 实现；HTTP与gateway专项及既有行情路由回归GREEN，选择性提交。
 
 ### Task 3：审核面板
 

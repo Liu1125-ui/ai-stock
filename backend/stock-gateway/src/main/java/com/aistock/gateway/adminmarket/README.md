@@ -4,3 +4,5 @@
 行情重取四资源明确转调度服务，旧版本查询仍转行情服务；POST只发一次，保存的409回执保留，响应上限256KiB。
 
 固定版本/references由独立MarketReferenceProxyController和market-reference-public Feign上下文转行情服务，18秒/64KiB/no-retry/no-redirect，旧三资源与SDD010B1调度路径不变；结果经公共Report严格校验后重建安全包络。
+
+MarketReviewProxyController提供固定版本审核读写与回执核对，独立有界无重试传输，双层ADMIN及Origin约束。
