@@ -27,3 +27,9 @@ SDD-009B新增调度库V9版本字段与操作记录表。ADMIN_TASK_ACTIONS_ENA
 本机已按owner预测/调度/通知→行情聚合→网关/前端顺序部署，无schema迁移。保留原账户/算法/数据库卷。仅新增三个内部引用服务地址（容器DNS），网关market-reference-public专用18秒传输不改变既有行情5秒配置；不对公网暴露内部Token接口。
 
 部署前五库和六旧镜像在runtime/sdd010b2a/backup-20261028保全。若回滚，按old-images.json与镜像归档恢复这六个旧镜像并重建相应容器，不还原或删除数据库卷；本次无结构变更，因此不为回滚覆盖现存业务记录。恢复演练尚未执行。后台暂停仅用于只读指纹比对，结束后原八项开关已恢复；人工行情重取开关false。核验见docs/verification-sdd010b2a.md。
+
+## 2026-10-29：版本审核记录（SDD010B2B）
+
+新增市场库V14（market_version_review及market_version_review_operation），仅保存审核修订和追加历史，不改变行情状态。市场迁移成功后再部署网关及前端；七应用健康及运行产物匹配。暂停只读核验期间后台八项开关，结束恢复原值，人工行情重取开关仍false。
+
+当前行情库备份在runtime/sdd010b2b/backup-20261029/before.sql；旧市场/网关/前端镜像身份与runtime/sdd010b2b/backup-20261028/old-images.tar匹配。回滚只恢复旧镜像，保留V14及审核历史，不drop新增表、不覆盖业务库；旧程序忽略这些新表。恢复演练未做。原数据库卷不得删除。验收详见docs/verification-sdd010b2b.md。

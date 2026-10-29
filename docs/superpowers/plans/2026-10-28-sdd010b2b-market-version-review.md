@@ -47,9 +47,9 @@
 ### Task 4：审查、部署、只读验收
 
 **Files:** docs核验、review/evidence/status/pending、deploy说明。
-- [ ] 完整受影响common/market/gateway clean verify，既有其他后端源码未变复用上片证据；一次独立最终审查和必要修复回归。
-- [ ] 备份原库/三个旧镜像；部署market迁移V14、gateway/frontend，核验健康/产物/匿名与ADMIN/权限/窄屏/键盘。只读，不给生产版本编造审核结论。
-- [ ] 文档准确区分代码/MySQL测试/现场只读验收；保留原开关/卷；提交且工作区干净。FR-11仍部分完成。
+- [x] 完整受影响common/market/gateway clean verify，既有其他后端源码未变复用上片证据；一次独立最终审查和必要修复回归。
+- [x] 备份原库/三个旧镜像；部署market迁移V14、gateway/frontend，核验健康/产物/匿名与ADMIN/权限/窄屏/键盘。只读，不给生产版本编造审核结论。
+- [x] 文档准确区分代码/MySQL测试/现场只读验收；保留原开关/卷；提交且工作区干净。FR-11仍部分完成。
 
 ## 自审
 
