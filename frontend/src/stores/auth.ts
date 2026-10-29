@@ -1,3 +1,4 @@
+import {clearMarketReviewOwner} from './marketReviewRecovery'
 import {clearOwner as clearMarketRefreshOwner} from '../pages/admin/data/marketRefreshPending'
 import {clearTaskActionPendingOwner} from '../pages/admin/tasks/taskActionPending'
 import {clearOwner as clearComparisonAiRecovery} from '../pages/comparison/comparisonAiState'
@@ -8,8 +9,8 @@ import {computed,ref,watch} from 'vue'
 import * as api from '../api/auth'
 export const useAuthStore=defineStore('auth',()=>{
  const profile=ref<api.Profile|null>(null);const loaded=ref(false)
- watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearTaskActionPendingOwner(previous);clearMarketRefreshOwner(previous);clearQuestionRecovery(previous);clearComparisonRecovery(previous);clearComparisonAiRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
- watch(()=>profile.value?.role,(next,previous)=>{if(previous==='ADMIN'&&next!=='ADMIN'&&profile.value?.userId){clearTaskActionPendingOwner(profile.value.userId);clearMarketRefreshOwner(profile.value.userId)}},{flush:'sync'})
+ watch(()=>profile.value?.userId,(next,previous)=>{if(next!==previous){if(previous){clearMarketReviewOwner(previous);clearTaskActionPendingOwner(previous);clearMarketRefreshOwner(previous);clearQuestionRecovery(previous);clearComparisonRecovery(previous);clearComparisonAiRecovery(previous)}api.invalidateAuthenticatedRequests()}},{flush:'sync'})
+ watch(()=>profile.value?.role,(next,previous)=>{if(previous==='ADMIN'&&next!=='ADMIN'&&profile.value?.userId){clearMarketReviewOwner(profile.value.userId);clearTaskActionPendingOwner(profile.value.userId);clearMarketRefreshOwner(profile.value.userId)}},{flush:'sync'})
  const isAdmin=computed(()=>profile.value?.role==='ADMIN')
  let refreshPending:Promise<void>|undefined,identityEpoch=0
  function cancelRefresh(){identityEpoch++;refreshPending=undefined}

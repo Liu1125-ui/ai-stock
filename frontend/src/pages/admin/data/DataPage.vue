@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,reactive,computed,watch,onUnmounted,nextTick} from 'vue'
 import {useAuthStore} from '../../../stores/auth'
+import {clearMarketReviewOwner} from '../../../stores/marketReviewRecovery'
 import * as api from '../../../api/adminMarketData'
 import type {ListFilter,HeadPage,HeadRow,VersionPage,VersionSummary,VersionDetail,DetailFilter} from '../../../api/adminMarketData'
 import {defaultWindow,validateWindow,label} from './marketDataPresentation'
@@ -26,8 +27,8 @@ function clearVersions(){historyEpoch++;selectedStock.value='';historyPages.valu
 function clear(){epoch++;headEpoch++;Object.assign(heads,{data:null,busy:false,error:'',stale:false});clearVersions()}
 function valid(n:number,owner:string){return alive&&n===epoch&&owner===identity()&&canRead.value}
 function errorOf(error:unknown){return (error as {message?:string}|null)?.message||'本区暂不可用，请稍后刷新'}
-function refreshAccessDenied(){denied.value=true;clear();void Promise.resolve().then(()=>auth.refresh()).catch(()=>{})}
-function deniedBy(error:unknown,n:number,owner:string){if(!valid(n,owner))return true;const status=(error as {status?:number}|null)?.status;if(status===401||status===403){denied.value=true;clear();void Promise.resolve().then(()=>auth.refresh()).catch(()=>{});return true}return false}
+function refreshAccessDenied(){if(auth.profile?.userId)clearMarketReviewOwner(auth.profile.userId);denied.value=true;clear();void Promise.resolve().then(()=>auth.refresh()).catch(()=>{})}
+function deniedBy(error:unknown,n:number,owner:string){if(!valid(n,owner))return true;const status=(error as {status?:number}|null)?.status;if(status===401||status===403){if(auth.profile?.userId)clearMarketReviewOwner(auth.profile.userId);denied.value=true;clear();void Promise.resolve().then(()=>auth.refresh()).catch(()=>{});return true}return false}
 async function loadHeads(page=applied.value.page,newFilter?:ListFilter){
  if(!canRead.value||heads.busy)return
  const previous=JSON.stringify(applied.value),filter=newFilter||{...applied.value,page};applied.value={...filter}
