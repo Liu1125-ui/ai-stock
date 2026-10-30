@@ -42,6 +42,23 @@ class ForecastInputMysqlTest {
   f.jdbc().update("update market_data_version set status='UNAVAILABLE' where version_id=?",second);
   code("MARKET_VERSION_UNAVAILABLE",()->s.rawWindow("SH600030"));
  }
+ @Test void rawWindowRejectsKnownStaleBeforeCollectionButAllowsUnknownCalendar(){
+  var f=new MarketDatabaseFixture();var id=raw(f,"preflight","10",0L);var market=new MarketVersionRepository(f.jdbc());
+  var later=Clock.fixed(Instant.parse("2026-10-09T14:00:00Z"),ZoneOffset.UTC);
+  var service=new ForecastInputService(market,later,20);
+  assertEquals("AVAILABLE",service.rawWindow("SH600030").state());
+  assertEquals("UNKNOWN",service.rawWindow("SH600030").freshness());
+  for(var d:calendar(bars("10")))f.jdbc().update("insert into market_calendar_day values(?,?,?)",id,d.date(),d.open());
+  var holiday=new ForecastInputService(market,NOW,20);
+  assertEquals("FRESH",holiday.rawWindow("SH600030").freshness());
+  var beforeUpdate=new ForecastInputService(market,Clock.fixed(Instant.parse("2026-10-08T11:59:00Z"),ZoneOffset.UTC),20);
+  assertEquals("FRESH",beforeUpdate.rawWindow("SH600030").freshness());
+  var afterUpdate=new ForecastInputService(market,Clock.fixed(Instant.parse("2026-10-08T12:00:00Z"),ZoneOffset.UTC),20);
+  code("FORECAST_INPUT_STALE",()->afterUpdate.rawWindow("SH600030"));
+  code("FORECAST_INPUT_STALE",()->service.rawWindow("SH600030"));
+  assertEquals(id,f.jdbc().queryForObject("select version_id from instrument_data_head",String.class));
+  assertEquals(0,f.jdbc().queryForObject("select count(*) from forecast_input_version",Integer.class));
+ }
  @Test void sourceAdjustedPrecisionIsPreservedInsteadOfRejectedOrRounded(){
   var f=new MarketDatabaseFixture();var v=raw(f,"raw-precision","10",0L);var s=service(f);var c=candidate("input-precision",v);
   var exact=new BigDecimal("129.1391766600");var pairs=c.bars().stream().map(b->new ForecastCandidate.PairedBar(b.raw(),exact)).toList();

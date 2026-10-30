@@ -15,13 +15,15 @@ public class ForecastInputService {
  private final MarketVersionRepository market;private final ForecastInputRepository repository;private final ForecastInputValidator validator;private final Clock clock;private final int updateHour;
  private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();
  public ForecastInputService(MarketVersionRepository market,Clock clock,@Value("${aistock.market.update-hour:20}")int updateHour){if(updateHour<0||updateHour>23)throw new IllegalArgumentException("Invalid update hour");this.market=market;this.repository=new ForecastInputRepository(market);this.validator=new ForecastInputValidator(clock);this.clock=clock;this.updateHour=updateHour;}
- public record RawWindow(String instrumentId,String state,String versionId,String provider,String priceBasis,String rawContentHash,List<InputBar> bars){}
+ public record RawWindow(String instrumentId,String state,String versionId,String provider,String priceBasis,String rawContentHash,String freshness,List<InputBar> bars){}
  public RawWindow rawWindow(String instrument){
   if(instrument==null || !instrument.matches("(SH|SZ)[0-9]{6}"))throw ForecastInputValidator.error("FORECAST_REQUEST_INVALID");
   var raw=repository.rawHead(instrument);var id=(String)raw.get("version_id");var all=market.bars(id);
   if(all.size()<60)throw ForecastInputValidator.error("FORECAST_WINDOW_INCOMPLETE");
+  String fresh=freshness(all.get(all.size()-1).date(),market.calendar(id));
+  if("STALE".equals(fresh))throw ForecastInputValidator.error("FORECAST_INPUT_STALE");
   var bars=all.subList(all.size()-60,all.size()).stream().map(b->new InputBar(b.date().toString(),decimal(b.open()),decimal(b.high()),decimal(b.low()),decimal(b.close()),decimal(b.volumeShares()),decimal(b.amountYuan()),null)).toList();
-  return new RawWindow(instrument,"AVAILABLE",id,"baostock","RAW",(String)raw.get("content_hash"),bars);
+  return new RawWindow(instrument,"AVAILABLE",id,"baostock","RAW",(String)raw.get("content_hash"),fresh,bars);
  }
  public Publication publish(ForecastCandidate c){
   validator.validate(c);String requestHash=hash(c);
