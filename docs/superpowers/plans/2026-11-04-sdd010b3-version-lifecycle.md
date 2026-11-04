@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-11-04-sdd010b3-version-lifecycle-design.md
 
-状态：计划稿，尚未执行。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
+状态：2026-11-04 Task1契约/迁移基础已实现并通过隔离测试，未部署；Task2—8尚未执行。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
 
 ## 全局约束
 
@@ -35,11 +35,11 @@
 **Create:** backend/stock-market-service/src/main/resources/db/migration/V15__market_version_lifecycle.sql。
 **Modify:** 对应migration/README.md和test/support/MarketDatabaseFixture.java（核对fixture采用Flyway还是显式schema后同步，不改生产库造测试）。
 
-- [ ] 先写纯策略测试：ENABLED接受新使用，DRAINING/DISABLED拒绝；当前头拒绝停用；恢复不改头；最后凭据完成与cycle不符；revision溢出；空/重复/超限版本与未知用途、正代次及安全请求hash。
-- [ ] 执行专项确认失败，再实现最小记录/校验/纯状态决策。
-- [ ] 迁移建立lifecycle/use_bundle/use/action/action_event，建立外键仅限同库及聚合唯一键/索引，回填已有RAW为ENABLED。读取/释放按owner+代次，不按未经认证的useId授权。
-- [ ] 独立MySQL测试验证回填幂等、唯一约束、非RAW不误入及旧行情头/日线/预测输入行不变；新库全迁移和既有V14升级均验证。
-- [ ] 运行公共模块及迁移测试，提交单一基础功能；此时无公开写入口，不部署到生产。
+- [x] 先写纯策略测试：ENABLED接受新使用，DRAINING/DISABLED拒绝；当前头拒绝停用；恢复不改头；最后凭据完成与cycle不符；revision溢出；空/重复/超限版本与未知用途、正代次及安全请求hash。
+- [x] 执行专项确认失败，再实现最小记录/校验/纯状态决策。
+- [x] 迁移建立lifecycle/use_bundle/use/action/action_event，建立外键仅限同库及聚合唯一键/索引，回填已有RAW为ENABLED。读取/释放按owner+代次，不按未经认证的useId授权。
+- [x] 独立MySQL测试验证回填幂等、唯一约束、非RAW不误入及旧行情头/日线/预测输入行不变；新库全迁移和既有V14升级均验证。
+- [x] 运行公共模块及迁移测试，提交单一基础功能；此时无公开写入口，不部署到生产。
 
 ## Task2（B3-1）：本库原子登记和生命周期动作存储
 

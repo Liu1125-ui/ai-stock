@@ -103,7 +103,7 @@ MySQL集成测试必须用独立测试库，两连接+屏障控制并发，不�
 
 ## 11. 内部协议与复核补充
 
-内部登记POST /internal/v1/market-version-uses：正文{owner,purpose,ownerOperationId,generation,selector,requestId}。generation为正十进制字符串；owner与purpose组合固定白名单；selector恰为一种：RAW_VERSIONS（排序去重UUID集合）、COMPARISON_EVIDENCE（按既有比较请求顺序/股票绑定的evidenceIds，指纹保留原顺序）、CURRENT_HEADS（固定股票集合、provider=baostock、basis=RAW）。总版本上限100且不得突破各业务原有更小上限。requestId用于传输幂等，业务聚合键用于约束重复登记；两种身份均须保持正文一致。
+内部登记POST /internal/v1/market-version-uses：正文{owner,purpose,ownerOperationId,generation,selector,requestId}。generation为正十进制字符串；owner与purpose组合固定白名单；selector恰为一种：RAW_VERSIONS（排序去重UUID集合）、COMPARISON_EVIDENCE（保留股票/evidenceId配对并按股票排序的evidenceIds；selectorHash只标识使用选择，owner既有完整请求指纹仍绑定日期、公式及全部业务字段）、CURRENT_HEADS（固定股票集合、provider=baostock、basis=RAW）。总版本上限100且不得突破各业务原有更小上限。requestId用于传输幂等，业务聚合键用于约束重复登记；两种身份均须保持正文一致。
 
 响应{bundleId,owner,purpose,ownerOperationId,generation,versionIds,uses,protocolVersion}，每项use返回{useId,versionId,lifecycleRevision}。完整集合和manifest持久化在同一事务；丢失响应重试先按原业务聚合键查询，不能重选当前头。证据读取传bundleId、operationId与generation，并验证真实证据的RAW全集恰匹配对应用途的绑定，不以任意ACTIVE useId授权其它请求。
 
