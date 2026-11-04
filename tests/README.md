@@ -5,3 +5,5 @@
 check-compose.ps1 使用 PowerShell 7 验证实际容器。默认短暂停止行情验证故障并恢复，-SkipFault仅检查连接。算法容器可执行 docker compose --env-file .env -f deploy/compose.yaml exec -T algorithm python -m pytest -q -p no:cacheprovider。
 
 check-market-business.ps1：核验行情登录边界、三股版本行数；可选-Faults逐一停启算法、行情、用户服务，并在finally恢复。
+
+check-start-system.ps1：无Docker、无付费调用的启动编排隔离测试，验证依赖顺序、失败阻断和原容器身份；运行 pwsh -File tests/check-start-system.ps1。真实启动验收单独运行 scripts/start-system.ps1 -NoBrowser，记录见 docs/startup-reliability-20261104.md。

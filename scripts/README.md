@@ -57,3 +57,5 @@ python scripts/verify-forecast-evaluation.py --prediction-id 19ddcb7c-3fba-4df3-
 ```
 
 输出必须为项目内新的JSON文件，已有文件拒绝覆盖。报告见docs/verification-five-day-20261020.md。工具读取本机Docker已有专属账号环境，仅输出复核摘要，禁止将容器环境或含秘密配置打印出来。
+
+start-system.ps1：日常启动原部署。检查容器项目/服务标签，分阶段等待 MySQL、Nacos（HTTP与gRPC）、五业务服务、网关和前端；总等待默认600秒，Docker引擎启动另限120秒。已退出应用最多重启一次，不创建或重建容器。根目录启动系统.cmd调用本脚本，失败保留窗口；-NoBrowser适合命令行验收。
