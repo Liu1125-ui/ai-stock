@@ -25,6 +25,10 @@ aistock:
     scheduler-url: ${REFERENCE_SCHEDULER_URL:http://127.0.0.1:18084}
     notification-url: ${REFERENCE_NOTIFICATION_URL:http://127.0.0.1:18085}
   market:
+    lifecycle:
+      protocol-enabled: ${MARKET_VERSION_USE_PROTOCOL_ENABLED:false}
+      reconcile-enabled: ${MARKET_VERSION_USE_RECONCILE_ENABLED:false}
+      enforced: ${MARKET_VERSION_USE_ENFORCED:false}
     calendar-ttl-days: ${CALENDAR_TTL_DAYS:7}
   algorithm:
     url: ${ALGORITHM_URL:http://127.0.0.1:18090}

@@ -35,3 +35,9 @@ SDD-009B新增调度库V9版本字段与操作记录表。ADMIN_TASK_ACTIONS_ENA
 新增市场库V14（market_version_review及market_version_review_operation），仅保存审核修订和追加历史，不改变行情状态。市场迁移成功后再部署网关及前端；七应用健康及运行产物匹配。暂停只读核验期间后台八项开关，结束恢复原值，人工行情重取开关仍false。
 
 当前行情库备份在runtime/sdd010b2b/backup-20261029/before.sql；旧市场/网关/前端镜像身份与runtime/sdd010b2b/backup-20261028/old-images.tar匹配。回滚只恢复旧镜像，保留V14及审核历史，不drop新增表、不覆盖业务库；旧程序忽略这些新表。恢复演练未做。原数据库卷不得删除。验收详见docs/verification-sdd010b2b.md。
+
+## SDD010B3 Task3A协议暂存配置（未部署）
+
+MARKET_VERSION_USE_PROTOCOL_ENABLED、MARKET_VERSION_USE_RECONCILE_ENABLED、MARKET_VERSION_USE_ENFORCED均默认false；环境模板与Compose仅预留，不修改已有.env。当前构建不允许强制enforcement开启，管理员动作仍不可用。新接口仅在/internal/v1/market-version-uses下使用服务认证，不新增公共网关路由。
+
+Task3A只有内部协议和固定owner核对底座；真实证据入口/发布路径门禁及全部owner尚未接入，不将本阶段单独部署或开启flag用于演示停用保护。后续按原维护窗口与在途清理规则受控上线，不因表迁移有代码就提前启用。

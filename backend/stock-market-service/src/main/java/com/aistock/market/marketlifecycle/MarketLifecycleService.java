@@ -17,6 +17,52 @@ public final class MarketLifecycleService {
     public MarketLifecycleService(JdbcTemplate jdbc,Clock clock,BooleanSupplier commandsReady) {
         db=new MarketLifecycleStore(jdbc,clock);uses=new MarketUseRepository(db);lifecycle=new MarketLifecycleRepository(db);this.commandsReady=Objects.requireNonNull(commandsReady);
     }
+    public Bundle register(String requestId,UseIdentity identity,Selector requested,boolean enabled) {
+        MarketLifecycleContract.id(requestId);MarketLifecycleContract.identity(identity);var selector=MarketLifecycleContract.selector(requested);
+        MarketUseRepository.compatible(identity,selector);
+        var hash=MarketLifecycleStore.digest(MarketLifecycleStore.json(List.of(requestId,identity,selector)));
+        return db.write(()->{
+            db.guard("USE","REQUEST|"+requestId);
+            var prior=db.jdbc.queryForList("select bundle_id,request_hash from market_version_use_request where request_id=?",requestId);
+            if(!prior.isEmpty()) {
+                if(!hash.equals(prior.get(0).get("request_hash")))throw MarketLifecycleStore.conflict("MARKET_USE_REQUEST_CONFLICT");
+                return uses.binding((String)prior.get(0).get("bundle_id"),identity);
+            }
+            if(!enabled)throw MarketLifecycleStore.notReady();
+            var bundle=uses.acquire(identity,selector);
+            db.jdbc.update("insert into market_version_use_request(request_id,bundle_id,request_hash,created_at) values(?,?,?,?)",requestId,bundle.bundleId(),hash,db.now());
+            return bundle;
+        });
+    }
+    public Bundle registration(String requestId,UseIdentity identity) {
+        MarketLifecycleContract.id(requestId);MarketLifecycleContract.identity(identity);
+        return db.safe(()->{
+            var rows=db.jdbc.queryForList("select bundle_id from market_version_use_request where request_id=?",String.class,requestId);
+            if(rows.size()!=1)throw MarketLifecycleStore.notFound();return uses.binding(rows.get(0),identity);
+        });
+    }
+    public Selector selector(String bundleId,UseIdentity identity) {
+        uses.binding(bundleId,identity);
+        return db.safe(()->{
+            var rows=db.jdbc.queryForList("select selector_json,selector_hash from market_version_use_bundle where bundle_id=?",bundleId);
+            if(rows.size()!=1||rows.get(0).get("selector_json")==null)throw MarketLifecycleStore.notReady();
+            try {
+                var selector=new com.fasterxml.jackson.databind.ObjectMapper().readValue((String)rows.get(0).get("selector_json"),Selector.class);
+                selector=MarketLifecycleContract.selector(selector);
+                if(!MarketLifecycleContract.selectorHash(selector).equals(rows.get(0).get("selector_hash")))throw MarketLifecycleStore.unavailable();
+                return selector;
+            }catch(java.io.IOException e){throw MarketLifecycleStore.unavailable();}
+        });
+    }
+    public List<String> pendingUseIds(int limit) {
+        if(limit<1||limit>50)throw MarketLifecycleContract.invalid();
+        return db.safe(()->db.jdbc.queryForList("select bundle_id from market_version_use_bundle where state='ACTIVE' order by last_checked_at,bundle_id limit ?",String.class,limit));
+    }
+    public Bundle bundleForCheck(String id){MarketLifecycleContract.id(id);return db.safe(()->uses.bundle(id,false));}
+    public void markUseChecked(String bundleId) {
+        MarketLifecycleContract.id(bundleId);
+        db.safe(()->db.jdbc.update("update market_version_use_bundle set last_checked_at=? where bundle_id=? and state='ACTIVE'",db.now(),bundleId));
+    }
     public Bundle acquire(UseIdentity identity,Selector selector){return uses.acquire(identity,selector);}
     public Bundle binding(String bundleId,UseIdentity identity){return uses.binding(bundleId,identity);}
     public Snapshot snapshot(String stock,String version){return lifecycle.snapshot(stock,version);}

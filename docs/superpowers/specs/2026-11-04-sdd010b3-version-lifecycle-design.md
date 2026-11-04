@@ -122,3 +122,15 @@ MySQL集成测试必须用独立测试库，两连接+屏障控制并发，不�
 新仓储采用READ_COMMITTED并校验嵌套事务隔离级别，避免先前一致性读快照导致计数滞后；后续嵌入旧发布事务时应显式适配，不静默降级。首版仅支持已有且非空的baostock/RAW行情头，无头初始化仍属原待办，拒绝把缺头假定为“肯定不是当前头”。
 
 Task2中的releaseVerified仅为内部已核实证明的存储方法，尚未接入网络核验；不得对浏览器暴露原样提交证明即可释放的入口。Task3固定owner客户端及Task4/5不可再写终态接入完成前，不开放任何生产停用动作。
+
+## 13. Task3A协议落地与后续边界
+
+增加V17 selector_json与market_version_use_request。登记与原始选择同事务保存，requestId跨owner/正文冲突拒绝；业务代次不可重新选择头。旧selector缺失时，只允许原selectorHash匹配的重放补齐。回执可在协议开关关闭后查询，已释放原请求只返回RELEASED、不新增使用。
+
+新协议默认关闭。POST基础路径登记；GET /requests/{id}及/{bundleId}要求owner/purpose/ownerOperationId/generation四个单值查询参数；POST /{bundleId}/completion只接受这四个身份字段，拒绝调用方自报state/证明。回复以requestId、protocolVersion、bundleId、平铺owner身份、state、versionIds及uses组成，字段状态不构成后续取证据授权。
+
+固定owner证明路径/internal/v1/market-version-use-proofs/{purpose}/{ownerOperationId}?generation=...。client按配置owner根URL选择目标，不接受调用方URL，禁止跳转，完整响应上限64KiB和4秒截止。重复/不完整JSON、UNKNOWN、错身份/版本等均不释放；终态通知仍需owner真实不可再写的证明。
+
+核对以bundle为最小单位而非单个use，避免部分释放；每批最多50个，先更新时间再逐条查询，损坏或未知条目保留并轮转。任务默认不运行。当前能力明确enforcement=OFF/consumerIntegration=PENDING/admin actions=false；强行启用enforcement在本构建拒启动。
+
+本节仅为协议前置实现，实际证据/发布门禁留Task3B；不能把新内部接口等同于旧路径已经受保护，也不在生产单独部署当前片。

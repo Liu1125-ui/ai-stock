@@ -14,10 +14,11 @@ final class MarketUseRepository {
         compatible(identity,selector);var selectorHash=MarketLifecycleContract.selectorHash(selector);
         return db.write(()->{
             db.guard("USE",MarketLifecycleStore.useGuardIdentity(identity));
-            var existing=db.jdbc.queryForList("select bundle_id,selector_hash,purpose from market_version_use_bundle where owner=? and owner_operation_id=? and generation=? for update",identity.owner(),identity.ownerOperationId(),MarketLifecycleContract.generation(identity.generation()));
+            var existing=db.jdbc.queryForList("select bundle_id,selector_hash,purpose,selector_json from market_version_use_bundle where owner=? and owner_operation_id=? and generation=? for update",identity.owner(),identity.ownerOperationId(),MarketLifecycleContract.generation(identity.generation()));
             if(!existing.isEmpty()) {
                 var row=existing.get(0);
                 if(existing.size()!=1||!identity.purpose().equals(row.get("purpose"))||!selectorHash.equals(row.get("selector_hash")))throw conflict();
+                if(row.get("selector_json")==null)db.jdbc.update("update market_version_use_bundle set selector_json=? where bundle_id=? and selector_json is null",MarketLifecycleStore.json(selector),row.get("bundle_id"));
                 var bundle=bundle((String)row.get("bundle_id"),true);
                 if(!"ACTIVE".equals(bundle.state()))throw MarketLifecycleStore.conflict("MARKET_USE_ALREADY_RELEASED");
                 db.lockVersions(bundle.versionIds());verifyUses(bundle);
@@ -29,8 +30,8 @@ final class MarketUseRepository {
             var states=new TreeMap<String,State>();
             for(var version:versions){var state=db.state(version);MarketLifecyclePolicy.requireNewUse(state);states.put(version,state);}
             var bundleId=UUID.randomUUID().toString();
-            db.jdbc.update("insert into market_version_use_bundle(bundle_id,owner,purpose,owner_operation_id,generation,selector_hash,versions_hash,version_ids_json,state,created_at) values(?,?,?,?,?,?,?,?,'ACTIVE',?)",
-                bundleId,identity.owner(),identity.purpose(),identity.ownerOperationId(),MarketLifecycleContract.generation(identity.generation()),selectorHash,MarketLifecycleContract.versionsHash(versions),MarketLifecycleStore.json(versions),db.now());
+            db.jdbc.update("insert into market_version_use_bundle(bundle_id,owner,purpose,owner_operation_id,generation,selector_hash,versions_hash,version_ids_json,selector_json,state,created_at) values(?,?,?,?,?,?,?,?,?,'ACTIVE',?)",
+                bundleId,identity.owner(),identity.purpose(),identity.ownerOperationId(),MarketLifecycleContract.generation(identity.generation()),selectorHash,MarketLifecycleContract.versionsHash(versions),MarketLifecycleStore.json(versions),MarketLifecycleStore.json(selector),db.now());
             for(var version:versions)db.jdbc.update("insert into market_version_use(use_id,bundle_id,version_id,state,created_at) values(?,?,?,'ACTIVE',?)",UUID.randomUUID().toString(),bundleId,version,db.now());
             return bundle(bundleId,false);
         });
