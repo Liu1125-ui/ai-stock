@@ -1,0 +1,116 @@
+# SDD010B3 行情版本停用、恢复与在途保护详细设计
+
+日期：2026-11-04。阶段：代码核对后的设计稿；尚未实现、迁移或开放操作。依据FR-11、已交付010B1重取、010B2A引用检查与010B2B审核。沿用13项业务、五业务服务、两角色、现用任务书顺序。用户已授权代理自主设计、自审和推进常规实现，本文件中的首版策略为实现建议，不冒称用户逐条确认。
+
+## 1. 目的与范围
+
+管理员能够阻止有问题的历史RAW版本被新计算使用，查询等待中的停用操作、恢复允许新使用，并保留全部已有快照及审计。优先保证版本切换与正在进行的预测不会互相破坏。引用统计不作为停用许可，也不以定时等待代替在途核对。
+
+本片首版仅管理已发布的baostock/RAW历史版本。当前行情头禁止停用，返回明确原因；恢复不改变当前头。若当前行情本身存在问题，应先通过既有更新发布形成新头，再管理旧版本。该限制是可演进策略；将来支持当前头隔离需另补首页、自动更新及降级规则，不能暗中切换或清空头。
+
+不删除版本、不编辑价格、不重写历史预测/估值/对比/解释，不创建训练任务，不自动发送AI请求或邮件。审核标记与使用许可相互独立，“已核对”不自动恢复，“需复核”不自动停用。
+
+## 2. 已核对的真实实现及缺口
+
+MarketVersionReferenceService顺序读取三个owner的候选引用，属于不同时点的观测，无事务互锁。MarketQueryService显式版本读取及ForecastInputRepository对RAW的AVAILABLE检查只在读取/发布输入时发生，不能覆盖跨服务推理至结果保存的整个时间段。
+
+ForecastService.prepare/infer/succeed分属不同调用阶段；AnalysisService目前先取证据再claim，必须调整为先建立持久操作身份。ComparisonService、PortfolioService、VerificationService和AlertEvaluationService也会创建新版本相关结果，不能只保护预测入口。
+
+MarketVersionRepository.publish先锁行情头，再查询/复用AVAILABLE版本。它也必须遵守新许可门禁，避免重新把停用的历史版本发布成当前头。既有内容发布状态与新的使用管理状态表达不同事实，应分开。
+
+## 3. 两类状态与不可变事实
+
+market_data_version.status继续表达发布事实（STAGING/AVAILABLE等），不批量修改原行、价格或forecast_input_version。另建market_version_lifecycle，useState为ENABLED、DRAINING、DISABLED，revision为非负BIGINT，接口用十进制字符串传输。
+
+ENABLED：新业务可申请使用凭据。DRAINING：拒绝新的使用，已经登记的业务允许完成；不是“已停用”。DISABLED：无未解决的使用凭据，禁止新的计算使用。历史查看及已保存快照读取继续可用。
+
+停用命令的事务先阻止新使用，再判断是否有在途凭据；没有则直接DISABLED，否则DRAINING。最后一个凭据安全释放后自动完成原停用操作。恢复把DRAINING或DISABLED改为ENABLED，递增revision；若取消了等待中的停用，旧命令明确为SUPERSEDED，不留永久等待。重复提交使用原operationId读取原结果，不重复改变revision。
+
+每次新的停用都有独立cycleId。迟到的旧cycle完成通知不能关闭恢复后或第二次停用的周期。后台完成与恢复竞争使用同一版本行锁，以实际提交次序决定。
+
+## 4. 必须满足的不变量
+
+1. 停用与新使用登记在行情库锁同一版本生命周期行；不能发生“已经返回停用成功，但旧代码仍创建新引用”。
+2. 一个业务使用的每个版本都必须登记；版本集合、owner、业务操作和执行代次在凭据创建后不可更改。
+3. 在途保护覆盖取数、计算、结果持久化以及失败落库，不只覆盖HTTP读取时间。
+4. 只有owner明确证明该代次已不可再写入，才能释放凭据；超时、断网、进程退出及租约到期都不是证明。
+5. 历史快照永远保留原版本、原日期及数值；新使用许可不倒改历史模型输入或验证结果。
+6. 不跨业务库联表或写库。owner以本服务事务与内部接口提供状态证明；公共管理员接口不返回用户持仓、成本、问题内容或身份。
+
+## 5. 持久使用凭据
+
+新表market_version_use：useId UUID、owner（prediction/notification/market）、purpose枚举、ownerOperationId UUID、generation十进制长整数、versionId、requestHash、state（ACTIVE/RELEASED）、createdAt、lastCheckedAt、releasedAt、terminalProofHash。唯一键(owner,purpose,ownerOperationId,generation,versionId)。使用ID是关联凭据，不单独作为权限，仍要求内部服务认证。
+
+用途至少覆盖FORECAST、STOCK_ANALYSIS、COMPARISON、PORTFOLIO_VALUATION、PREDICTION_VERIFICATION、ALERT_EVALUATION及市场本地派生发布。新计算基于旧快照并额外读取RAW时也必须登记；只读取已经保存且不可变的解释/问答依据不重复登记。查看网页日线为只读浏览，不登记长期业务引用。
+
+新业务先在owner库持久化可查询的操作及执行代次，再申请凭据。市场在同一事务内解析头/明确版本集合，锁版本及许可行，检查全部ENABLED并原子登记全部凭据，再返回绑定版本的数据或读取授权；不得先返回证据再异步补登记。多股/多持仓任一失败全部回滚，不留下半个版本集合。
+
+同代次同集合重试返回原凭据；改变集合或用途冲突。收到旧响应时必须校验operationId/generation、版本集合和响应大小。DRAINING期间允许原ACTIVE凭据恢复读取，不允许RELEASED凭据重新使用或借旧编号新增版本。
+
+owner结果事务成功后通知释放；失败也必须先持久化终态。释放失败保留ACTIVE，后台重试查询owner只读终态再释放。owner采用generation及终态CAS，终态后迟到的推理、采集和AI响应不能重新提交结果。新执行代次必须重新申请，旧凭据不能授权新重试。
+
+后台按有界批次核对（建议每分钟最多50条，逐owner短超时）；owner返回UNKNOWN、处理中、找不到、代次不符、网络异常均保持ACTIVE，显示“待核对”，不自动消除。原长期RUNNING且没有安全终态机制的业务先补终态CAS和恢复机制；不得提供管理员强制释放按钮绕过。该故障可能使停用等待较长时间，保护数据优先，后续可以按owner真实回执修复孤儿操作。
+
+## 6. 表与事务设计
+
+行情库新增market_version_use_bundle：bundleId主键、owner/purpose/ownerOperationId/generation唯一聚合键、selectorHash、versionsHash、规范化不可变versionIds与state；先锁聚合身份再解析/登记集合。同业务重复登记先返回原绑定，不因行情头变化重选；异集合冲突，不允许同代次增补版本。新增market_version_lifecycle（versionId主键、useState、revision、cycleId、updatedAt）；market_version_use（上述凭据和检索索引）；market_version_action（operationId主键、actorId、versionId、action、expectedRevision、requestHash、reason、cycleId、state、beforeState、afterState、createdAt、finishedAt、安全拒绝原因）；history可使用独立追加event表记录异步完成/取代，禁止覆盖原请求正文。
+
+动作正文固定{operationId, action:DISABLE|RESTORE, expectedRevision, reason}；reason去首尾空白后1—300字符，拒绝控制字符，requestHash覆盖规范化正文及股票/版本/actor。相同编号不同用户或正文冲突。开关关闭允许重放已提交回执和读取历史，不能首次执行新命令。
+
+迁移为全部既有已发布RAW建立ENABLED记录；不修改行情头、日线或既有内容状态。后续新版本发布必须在同事务建立ENABLED行。门禁开启后缺少许可行默认拒绝并返回需核对，不能默认为可用。
+
+锁顺序统一：业务聚合登记行（所有修改bundle的路径，包括登记重放、恢复绑定及整组释放）→行情头（如需解析头，按instrument/provider/basis稳定排序）→RAW版本（UUID稳定排序）→生命周期→使用/动作行。管理员停用/恢复及单版本异步完成不锁bundle；不能先锁version/use再更新bundle.state。整组释放先锁bundle，再按排序锁所有版本/许可/use，提交时一并更新聚合终态。不得跨版本按不稳定顺序加锁。所有相关发布、输入生成、批量解析和命令路径遵守；不得在跨服务HTTP调用期间持有数据库行锁。仅在本库短事务进行状态转换，跨服务状态先读再本地按代次幂等处理。
+
+停用在锁头后核对当前指针；若已经被重新发布为当前头，拒绝本次停用。发布复用旧版本前必须锁并检查ENABLED。不能依赖较早预检或引用数。停用旧版本不会将已有forecast_input_version批量改状态，未来使用需回查其RAW许可；同库输入发布在短事务内检查并锁许可。
+
+## 7. 各链路接入范围
+
+- 五日预测：持久claim→准备固定RAW/输入并申请使用→推理→快照成功/失败事务→释放。旧请求恢复校验同代次，失败不生成占位结果。
+- 综合分析：把操作身份前置，再原子绑定固定RAW及凭据；在检查许可失败时不调用MaaS。AI最终成功/失败落库后释放。已经保存的综合分析问答只使用原快照，保持历史读取。
+- 多股比较：保留请求中已参与指纹的evidenceIds，按固定比较证据原子解析其rawVersionId全集并登记；不能拿当前头凭据保护旧证据，更不能替换用户指定证据。持仓估值才在同一事务解析全部当前头并登记完整集合。两者均在owner快照保存成功/失败后释放，拒绝部分成功和自动换版本。空持仓集合不造凭据。
+- 实际行情验证：原预测快照只读不重算，新的实际行情证据RAW需要凭据；新验证版本完成后释放。停用相关RAW时保留旧验证，提示证据当前不可新用，不补造实际价。
+- 预警评估：通知服务建立执行代次后，绑定证据RAW，再评估并在同库事务提交触发/消息/邮件outbox后释放。邮件真正投递只消费已保存通知，不重新读取RAW；历史预警不撤回、不补发。
+- 调度：队列本身不凭候选引用长期占用版本；真正执行前在业务owner申请凭据。排队时冻结具体RAW的任务若尚未申请，执行时版本DRAINING/DISABLED必须明确拒绝，不自动切换。取消执行中任务继续沿既有禁止规则。
+- 行情发布/派生输入/比较采集/预警证据：所有返回新业务证据的入口检查绑定使用身份，市场内单事务发布持锁完成；临时外部采集不能跨HTTP长持锁，应建立本地持久操作及凭据直到终态。
+
+## 8. HTTP、安全与页面
+
+管理员GET /api/v1/admin/market-data/{stock}/versions/{version}/lifecycle：当前许可状态、revision、是否当前头、在途数量、可操作原因及开关状态。POST同路径/actions：单次提交；GET /actions/{operationId}恢复原请求；GET /actions?cursor=...只读历史。按既有marketreview权限模式，直连与网关均解析真实管理员会话，配置同源Origin/自定义管理操作头、JSON大小限制、no-store与错误白名单。
+
+内部使用协议建议位于/internal/v1/market-version-uses，支持按owner业务身份原子绑定/读取、终态通知及只读查询，稳定请求hash并限制版本数量。不得提供“服务端只信前端说已完成”的任意释放接口。owner终态证明走固定内部地址/固定用途枚举，禁止调用方传任意URL，认证失败/响应不完整一律保留凭据。owner证明状态需限定代次、terminalAt、fencingRevision和结果身份，不返回业务正文。
+
+页面在固定版本详情新增“使用状态与操作”面板，与审核和引用检查分开。默认展示状态与原因，写操作需明确按钮及原因输入、确认固定股票/版本/动作；DRAINING显示等待数量和只读刷新，不显示停用成功。请求超时保留operationId并先查询；不自动换编号重发。切换版本/账号清理私人状态并忽略迟到响应。窄屏、键盘、加载与错误消息遵循既有组件。
+
+新增ADMIN_MARKET_VERSION_ACTIONS_ENABLED默认false；MARKET_VERSION_USE_ENFORCED默认false仅为迁移期兼容。操作开关为true而门禁未开启或owner版本能力未齐备时仍拒绝新写命令。门禁开关不能在存在DRAINING/DISABLED或ACTIVE凭据时随意关闭，启动/配置检查必须阻止不安全回退。
+
+## 9. 分期交付与上线门槛
+
+B3-1：许可状态、持久凭据和纯策略/事务基础，操作入口关闭，不宣称支持停用。
+B3-2：全部创建新版本引用的owner与市场内部入口接入，故障恢复/代次CAS/多版本原子绑定验证，旧worker不得绕过。
+B3-3：管理员接口/页面、部署与受控验收。只有全部链路接入、旧进程退出且旧在途完成后才开启强制门禁。应用健康额外报告协议版本，服务版本缺失拒绝操作；能力报告不替代停机切换时清理旧在途。
+
+部署先保留业务库备份和受影响镜像，在新写入口关闭时滚动兼容代码；正式启用门禁前安排短维护窗口，停止新业务接入及相关planner/worker，等待旧在途终态并核对未解决请求；有无法证明终态者不启用动作。记录并恢复原后台开关，不把备份等同恢复演练。先开启强制门禁、核对协议能力和任务，再单独开启管理员动作入口。
+
+回退保持动作关闭；若存在DRAINING/DISABLED或未释放凭据，只允许回退前端到兼容查询版本，不回退后端到不执行门禁的旧镜像。恢复许可应以新系统显式命令完成且留痕，不能靠删除新增表或SQL批量改写绕过保护。迁移不自动回滚删除数据。
+
+## 10. 必测反例与验收
+
+至少覆盖：acquire/disable两事务竞争；两个方向均线性化；头在预检后变化；恢复/最后凭据释放/第二次停用竞争；多股原子全有全无；同编号异actor/正文/代次/集合；重复回执与未知提交；owner崩溃后完成回执丢失；终态CAS禁止迟到保存；租约过期不释放；依赖不可达及错误证明不释放；停用RAW已有输入不得新推理；历史快照读取/哈希不变；已保存问答不重取；排队冻结任务拒绝换版本；发布不得复用停用旧版本；审核状态不改变许可；邮件不因状态切换补发。
+
+MySQL集成测试必须用独立测试库，两连接+屏障控制并发，不能只用mock证明跨事务正确。HTTP验证ADMIN/USER/匿名、直连和网关、CSRF边界/no-store/正文上限及安全错误；前端验证操作恢复、切换隔离、状态提示、窄屏与键盘。真实验收先使用隔离测试版本，不停用用户正在使用的生产版本制造场景；任何生产写操作单独限定版本、动作和次数预算，不借设计授权无限操作。
+
+通过实现、集成、审查、部署及真实受控验收后再更新状态，不提前将FR-11整体关闭。当前头管理、任意历史初始化等原范围限制继续列待办。
+
+## 11. 内部协议与复核补充
+
+内部登记POST /internal/v1/market-version-uses：正文{owner,purpose,ownerOperationId,generation,selector,requestId}。generation为正十进制字符串；owner与purpose组合固定白名单；selector恰为一种：RAW_VERSIONS（排序去重UUID集合）、COMPARISON_EVIDENCE（按既有比较请求顺序/股票绑定的evidenceIds，指纹保留原顺序）、CURRENT_HEADS（固定股票集合、provider=baostock、basis=RAW）。总版本上限100且不得突破各业务原有更小上限。requestId用于传输幂等，业务聚合键用于约束重复登记；两种身份均须保持正文一致。
+
+响应{bundleId,owner,purpose,ownerOperationId,generation,versionIds,uses,protocolVersion}，每项use返回{useId,versionId,lifecycleRevision}。完整集合和manifest持久化在同一事务；丢失响应重试先按原业务聚合键查询，不能重选当前头。证据读取传bundleId、operationId与generation，并验证真实证据的RAW全集恰匹配对应用途的绑定，不以任意ACTIVE useId授权其它请求。
+
+终态通知POST /internal/v1/market-version-uses/{bundleId}/completion仅表示“请求核对”；市场从固定owner终态证明接口读取{owner,purpose,ownerOperationId,generation,state,terminalAt,fencingRevision,resultIdentity,versionIds}，state只接受已完成或已持久化不可再写的失败/取消。服务端核对代次与全集；证明不匹配不释放。通知重复幂等，同一bundle全部使用释放在一个本地事务内；锁所有相关版本按排序，不允许逐个部分释放后宣称整个业务完成。长时间处理中只记录检查时间与安全原因。
+
+两侧健康/能力接口报告protocolVersion=market-version-use-v1及enforcementMode，不将协议能力报告当作普通用户授权。所有新协议入口仍有正文大小/时限/认证约束，未知枚举拒绝；内部接口不经公共网关暴露。
+
+2026-11-04独立设计审阅指出：原§7比较与持仓共用“解析当前头”会破坏比较固定evidenceIds契约。已按现有ComparisonRecords.Input/ComparisonService修正为比较保护证据实际RAW集合、持仓才解析当前头，并补充聚合manifest和重试绑定规则。其余核心机制未见重大遗漏；这不是实现或部署验收。
+
+最终复核补充：统一登记重放与整组释放的bundle优先锁序，避免version/use→bundle反向更新形成死锁；Task2加入相应双连接竞争测试。
