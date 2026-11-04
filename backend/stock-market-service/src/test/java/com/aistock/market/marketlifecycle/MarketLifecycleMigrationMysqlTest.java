@@ -39,7 +39,7 @@ class MarketLifecycleMigrationMysqlTest {
         return id;
     }
     @Test void freshDatabaseMigratesAndRejectsBrokenState() {
-        assertEquals("15",migrate("latest").info().current().getVersion().toString());
+        assertEquals("15",migrate("15").info().current().getVersion().toString());
         var version=version("baostock","AVAILABLE","a");
         jdbc.update("insert into market_version_lifecycle(version_id,use_state,revision,updated_at) values(?,'ENABLED',0,now(3))",version);
         rejects(3819,()->jdbc.update("update market_version_lifecycle set use_state='DRAINING' where version_id=?",version));
@@ -55,7 +55,7 @@ class MarketLifecycleMigrationMysqlTest {
         jdbc.update("insert into forecast_input_version(input_version_id,raw_version_id,instrument_id,provider,definition_code,content_hash,calendar_hash,source_payload_hash,fetched_at,origin_date,calendar_start,calendar_end,status) values(?,?,'SH600030','baostock','test',?,?,?,now(3),'2026-10-23','2026-01-01','2026-11-01','AVAILABLE')",UUID.randomUUID().toString(),raw,"e".repeat(64),"f".repeat(64),"b".repeat(64));
         var tables=List.of("market_data_version","instrument_data_head","market_daily_bar","forecast_input_version");
         var before=new ArrayList<List<Map<String,Object>>>();for(var table:tables)before.add(jdbc.queryForList("select * from "+table));
-        var latest=migrate("latest");assertEquals("15",latest.info().current().getVersion().toString());
+        var latest=migrate("15");assertEquals("15",latest.info().current().getVersion().toString());
         assertEquals(1,jdbc.queryForObject("select count(*) from market_version_lifecycle",Integer.class));
         assertEquals(raw,jdbc.queryForObject("select version_id from market_version_lifecycle where use_state='ENABLED' and revision=0 and cycle_id is null",String.class));
         for(int i=0;i<tables.size();i++)assertEquals(before.get(i),jdbc.queryForList("select * from "+tables.get(i)));
@@ -63,7 +63,7 @@ class MarketLifecycleMigrationMysqlTest {
         assertEquals(1,jdbc.queryForObject("select count(*) from market_version_lifecycle",Integer.class));
     }
     @Test void bundleIdentityAndPerVersionUsesCannotDuplicateOrOutliveTheirParents() {
-        migrate("latest");var raw=version("baostock","AVAILABLE","a");
+        migrate("15");var raw=version("baostock","AVAILABLE","a");
         jdbc.update("insert into market_version_lifecycle(version_id,use_state,revision,updated_at) values(?,'ENABLED',0,now(3))",raw);
         var bundle=UUID.randomUUID().toString();var op=UUID.randomUUID().toString();
         insertBundle(bundle,op,raw);
@@ -79,7 +79,7 @@ class MarketLifecycleMigrationMysqlTest {
         assertEquals("RELEASED",jdbc.queryForObject("select state from market_version_use where use_id=?",String.class,use));
     }
     @Test void concurrentRegistrationsShareOneBusinessIdentity() throws Exception {
-        migrate("latest");var raw=version("baostock","AVAILABLE","a");var op=UUID.randomUUID().toString();
+        migrate("15");var raw=version("baostock","AVAILABLE","a");var op=UUID.randomUUID().toString();
         var start=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
         try {
             var attempts=new ArrayList<Future<Boolean>>();

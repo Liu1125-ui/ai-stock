@@ -114,3 +114,11 @@ MySQL集成测试必须用独立测试库，两连接+屏障控制并发，不�
 2026-11-04独立设计审阅指出：原§7比较与持仓共用“解析当前头”会破坏比较固定evidenceIds契约。已按现有ComparisonRecords.Input/ComparisonService修正为比较保护证据实际RAW集合、持仓才解析当前头，并补充聚合manifest和重试绑定规则。其余核心机制未见重大遗漏；这不是实现或部署验收。
 
 最终复核补充：统一登记重放与整组释放的bundle优先锁序，避免version/use→bundle反向更新形成死锁；Task2加入相应双连接竞争测试。
+
+## 12. Task2实现裁决（2026-11-04）
+
+在不存在bundle时直接SELECT FOR UPDATE不足以构成稳定的业务身份锁。新增V16内部market_version_command_guard，先获取命令身份锁，再按既定bundle→头→版本→许可→use/action顺序工作。USE锁按owner/ownerOperationId/generation串行，记录已绑定purpose；改变用途冲突，新generation重新登记。ACTION锁按operationId串行，避免同编号跨版本/actor竞争形成反向加锁。锁记录在同一短事务里提交或回滚，无新公开入口。
+
+新仓储采用READ_COMMITTED并校验嵌套事务隔离级别，避免先前一致性读快照导致计数滞后；后续嵌入旧发布事务时应显式适配，不静默降级。首版仅支持已有且非空的baostock/RAW行情头，无头初始化仍属原待办，拒绝把缺头假定为“肯定不是当前头”。
+
+Task2中的releaseVerified仅为内部已核实证明的存储方法，尚未接入网络核验；不得对浏览器暴露原样提交证明即可释放的入口。Task3固定owner客户端及Task4/5不可再写终态接入完成前，不开放任何生产停用动作。

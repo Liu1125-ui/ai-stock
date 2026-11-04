@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-11-04-sdd010b3-version-lifecycle-design.md
 
-状态：2026-11-04 Task1契约/迁移基础已实现并通过隔离测试，未部署；Task2—8尚未执行。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
+状态：2026-11-04 Task1/2契约、迁移和事务基础已实现并通过隔离测试，未部署；Task3—8尚未执行。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
 
 ## 全局约束
 
@@ -45,12 +45,12 @@
 
 **Create:** backend/stock-market-service/src/main/java/com/aistock/market/marketlifecycle/{README.md,MarketUseRepository.java,MarketLifecycleRepository.java,MarketLifecycleService.java}；相应测试与README。
 
-- [ ] 先写双连接屏障测试：acquire先提交→disable等待；disable先提交→acquire拒绝；多版本一个被禁则全部回滚；同代次不同manifest冲突；同bundle登记重放与整组释放竞争，所有更新bundle的路径先锁bundle，不得version/use后再锁bundle。
-- [ ] 先写恢复/最后释放/再停用、动作重放与异actor冲突、预检后头改变、依赖未齐、SQL中途异常回滚测试，确认失败。
-- [ ] 实现聚合键先锁、重放先返回绑定，再按稳定顺序锁头/RAW/许可；基于固定evidenceIds解析比较证据，不查询当前头替换证据。CURRENT_HEADS仅用于明确允许的用途。
-- [ ] 实现动作原子写、事件追加、原编号查询及有界历史分页；DRAINING持续显示未完成，最后release只有在当前cycle仍有效时完成动作；恢复取代等待动作。
-- [ ] 实现终态核对后的整bundle释放，所有版本同事务；未知状态保持ACTIVE。历史引用数量不参与许可决策。
-- [ ] 独立MySQL运行并保存并发证据、全部专项回归后提交。尚不开启生产动作。
+- [x] 先写双连接屏障测试：acquire先提交→disable等待；disable先提交→acquire拒绝；多版本一个被禁则全部回滚；同代次不同manifest冲突；同bundle登记重放与整组释放竞争，所有更新bundle的路径先锁bundle，不得version/use后再锁bundle。
+- [x] 先写恢复/最后释放/再停用、动作重放与异actor冲突、预检后头改变、依赖未齐、SQL中途异常回滚测试，确认失败。
+- [x] 实现聚合键先锁、重放先返回绑定，再按稳定顺序锁头/RAW/许可；基于固定evidenceIds解析比较证据，不查询当前头替换证据。CURRENT_HEADS仅用于明确允许的用途。
+- [x] 实现动作原子写、事件追加、原编号查询及有界历史分页；DRAINING持续显示未完成，最后release只有在当前cycle仍有效时完成动作；恢复取代等待动作。
+- [x] 实现终态核对后的整bundle释放，所有版本同事务；未知状态保持ACTIVE。历史引用数量不参与许可决策。
+- [x] 独立MySQL运行并保存并发证据、全部专项回归后提交。尚不开启生产动作。
 
 ## Task3（B3-2）：内部入口、证据读取门禁与发布互锁
 
