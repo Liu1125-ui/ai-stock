@@ -38,7 +38,7 @@ public final class ComparisonRefreshRepository {
    return new Claim(inserted==1&&"RUNNING".equals(got.state()),got);
   });
  }
- public Result complete(Request r,ComparisonEvidenceRecords.Candidate candidate,String errorCode){
+ public Result complete(Request r,ComparisonEvidenceRecords.Candidate candidate,String errorCode){return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(r.rawVersionId().toString());
   validate(r);
   try{return tx.execute(s->{
    var row=lock(r);var known=result(row);if(!"RUNNING".equals(known.state()))return known;
@@ -58,7 +58,7 @@ public final class ComparisonRefreshRepository {
    if(!"ATTEMPT_EXPIRED".equals(e.code()))throw e;
    return lookup(r.operationId());
   }
- }
+ });}
  static void checkCandidate(Request r,ComparisonEvidenceRecords.Candidate c){
   if(c==null||!r.operationId().toString().equals(c.operationId())||!r.instrumentId().equals(c.instrumentId())||!r.rawVersionId().equals(c.rawVersionId())
     ||!r.start().equals(c.from())||!r.end().equals(c.to())||!"baostock".equals(c.provider())||!r.definition().equals(c.definition()))

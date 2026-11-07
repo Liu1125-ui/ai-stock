@@ -10,7 +10,7 @@
 
 **Spec:** E:/aiStock/项目代码/stock-system/docs/superpowers/specs/2026-11-04-sdd010b3-version-lifecycle-design.md
 
-状态：2026-11-04 Task1/2契约、迁移和事务基础已实现并通过隔离测试，未部署；Task3A内部协议底座已实现并验证；Task3B证据/发布门禁与Task4—8尚待实施。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
+状态：2026-11-04 Task1/2契约、迁移和事务基础已实现并通过隔离测试，未部署；Task3A协议底座已完成，Task3B证据/发布门禁已完成，公共65/行情312共377项verify通过；Task4—8仍待实施，未部署。本计划按B3-1、B3-2、B3-3交付，不把第一阶段基础代码宣称为功能已上线。
 
 ## 全局约束
 
@@ -58,26 +58,28 @@
 **Modify:** market/version/MarketVersionRepository.java；market/forecast/{ForecastInputRepository.java,ForecastInputService.java,ForecastInputController.java}；market/quotation/AnalysisEvidenceController.java；market/comparison/{ComparisonEvidenceController.java,ComparisonEvidenceService.java,ComparisonEvidenceRepository.java,ComparisonRefreshService.java}；market/valuation/{ValuationQuoteController.java,ValuationQuoteRepository.java}；market/alert/{AlertEvidenceController.java,AlertEvidenceService.java}；application.yml。
 执行前核对真实文件名，计划中未确认存在的方法不得凭空调用；改动只落在真实证据产生或读取边界。
 
-- [ ] 先写真实HTTP反例：门禁开启无使用身份拒绝；错owner/用途/代次/RAW拒绝；RELEASED拒绝；原ACTIVE在DRAINING可读；内部认证错误及公共代理路由不可达。
-- [ ] 先写发布与停用竞争、复用停用旧版本拒绝、停用RAW旧输入准备/读取拒绝，以及同库输入发布持锁测试。
-- [ ] 按规格§11实现64KiB请求上限、100版本上限、短HTTP超时与固定owner地址、no-store、白名单错误；实际证据必须匹配完整manifest，不能仅校验token格式。
-- [ ] 新RAW发布同事务建ENABLED许可；内容去重只复用ENABLED版本；维护与Task2一致的锁顺序。外部采集不得长持行锁。
-- [ ] reconciler以lastCheckedAt+useId稳定游标分批，避免前50条UNKNOWN饿死后续；owner证明不存在/不可达不释放。非生产隔离环境断网/超时验证。
-- [ ] 配置默认不强制且动作始终关闭；报告协议能力，但未完成owner接入不能以此认为可开放。专项与市场模块回归，提交。
+- [x] 先写真实HTTP反例：门禁开启无使用身份拒绝；错owner/用途/代次/RAW拒绝；RELEASED拒绝；原ACTIVE在DRAINING可读；内部认证错误及公共代理路由不可达。
+- [x] 先写发布与停用竞争、复用停用旧版本拒绝、停用RAW旧输入准备/读取拒绝，以及同库输入发布持锁测试。
+- [x] 按规格§11实现64KiB请求上限、100版本上限、短HTTP超时与固定owner地址、no-store、白名单错误；实际证据必须匹配完整manifest，不能仅校验token格式。
+- [x] 新RAW发布同事务建ENABLED许可；内容去重只复用ENABLED版本；维护与Task2一致的锁顺序。外部采集不得长持行锁。
+- [x] reconciler以lastCheckedAt+useId稳定游标分批，避免前50条UNKNOWN饿死后续；owner证明不存在/不可达不释放。非生产隔离环境断网/超时验证。
+- [x] 配置默认不强制且动作始终关闭；报告协议能力，但未完成owner接入不能以此认为可开放。专项与市场模块回归，提交。
 
 ### Task3A执行状态（2026-11-04）
 
 内部认证协议、requestId持久回执、selector_json原选择、固定owner证明client、有界保守轮转及默认关闭配置已完成；新迁移V17只在隔离测试库。以上为Task3的前置部分，原Task3清单中的证据读取/发布互锁尚未完成，不能将Task3整体勾选。
 
-Task3B继续：保护旧证据入口，依据selector将预测/估值/比较/验证解析固定到bundle的RAW，禁止随新头变化重选；取数返回与同库派生发布使用短事务校验，外部采集不能持DB锁。新RAW同事务创建许可、旧停用版本不得去重复用。回执/只读binding不能代替原子读取准入。完成后再进入Task4 owner终态CAS及真实消费接入，仍不启用生产动作。
+Task3B已实施：保护旧证据入口，依据selector将预测/估值/比较/验证解析固定到bundle的RAW，禁止随新头变化重选；取数返回与同库派生发布使用短事务校验，外部采集不能持DB锁。新RAW同事务创建许可、旧停用版本不得去重复用。回执/只读binding不能代替原子读取准入。完成后再进入Task4 owner终态CAS及真实消费接入，仍不启用生产动作。
+
+2026-11-07 Task3B完整verify通过（公共65/行情312共377项，无失败/错误/跳过），独立审查重要项已复现修复。以上勾选仅表示市场侧实现及隔离验证完成；公共网关无内部证据转发路由作静态核对，生产现场验收仍留Task8。详见docs/verification-sdd010b3-task3b.md。
 
 ## Task4（B3-2）：预测、分析与实际验证接入
 
 **Create:** backend/stock-prediction-service/src/main/java/com/aistock/prediction/marketuse/{README.md,MarketUseClient.java,MarketUseOwnerService.java,MarketUseProofController.java,MarketUseRecovery.java}；相应测试目录。
-**Modify:** forecast/{ForecastService.java,ForecastRepository.java,HttpForecastDependencies.java,ForecastDependencies.java}；analysis/{AnalysisService.java,AnalysisRepository.java,AnalysisMarketClient.java}；verification/{VerificationService.java,VerificationRepository.java,HttpVerificationMarketClient.java}；安全配置和必要新Flyway迁移（实施前核对当前最大序号，不覆盖旧迁移）。
+**Modify:** backend/algorithm/app/inference/publication.py及相关算法服务路由/测试（在线行情复核必须转发同一使用凭据；离线候选不冒充在线使用）；forecast/{ForecastService.java,ForecastRepository.java,HttpForecastDependencies.java,ForecastDependencies.java}；analysis/{AnalysisService.java,AnalysisRepository.java,AnalysisMarketClient.java}；verification/{VerificationService.java,VerificationRepository.java,HttpVerificationMarketClient.java}；安全配置和必要新Flyway迁移（实施前核对当前最大序号，不覆盖旧迁移）。
 
 - [ ] 先写测试复现AnalysisService先取证据后claim的缺口，再把持久操作身份前置，保持既有请求指纹和已保存结果重放。
-- [ ] 给缺少执行代次/终态CAS的仓储补本地fencing；记录使用bundle和完整版本集合，新代次不能复用旧凭据。
+- [ ] owner客户端在接线时明确核对市场侧协议及证据门禁实际开启状态，不能把协议可用当作门禁已开启。给缺少执行代次/终态CAS的仓储补本地fencing；记录使用bundle和完整版本集合，新代次不能复用旧凭据。
 - [ ] 三条链路均实现claim→绑定使用→取证据/计算→终态事务→通知核对；许可拒绝不调用模型/外部源。验证仅为新实际证据登记，旧预测快照保持只读。
 - [ ] 证明接口只返回代次/终态/版本集合/结果身份，不泄露原问题或用户身份。未知bundle响应通过原业务键读取恢复，不能重新选头。
 - [ ] 用伪HTTP依赖/独立MySQL测试取证据后停用、推理晚到、结果落库后通知丢失、owner重启、未知提交、重复请求和代次错误；确认旧快照hash不变且不产生额外AI调用。

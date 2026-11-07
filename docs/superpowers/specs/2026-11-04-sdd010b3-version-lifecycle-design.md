@@ -134,3 +134,15 @@ Task2中的releaseVerified仅为内部已核实证明的存储方法，尚未接
 核对以bundle为最小单位而非单个use，避免部分释放；每批最多50个，先更新时间再逐条查询，损坏或未知条目保留并轮转。任务默认不运行。当前能力明确enforcement=OFF/consumerIntegration=PENDING/admin actions=false；强行启用enforcement在本构建拒启动。
 
 本节仅为协议前置实现，实际证据/发布门禁留Task3B；不能把新内部接口等同于旧路径已经受保护，也不在生产单独部署当前片。
+
+## 14. Task3B证据与发布接入（2026-11-07）
+
+计算证据请求在原CandidateRequestFilter完成服务认证后，使用X-Market-Use-Bundle、Owner、Purpose、Operation、Generation五个头建立请求scope。用途按原计算路由固定白名单，缺失/重复头、错误owner/用途/代次或已释放凭据均拒绝。请求scope包含服务端已保存的selector和按股票分组RAW，不能由调用方填写价格或自行授权。
+
+每段本地读取/发布以withActiveUse重新验证并锁定guard→bundle→RAW→许可，只有原ACTIVE可在DRAINING继续；scope元数据不是已释放后仍可使用的令牌。预测rawWindow及无显式inputId的窗口、比较rawWindow、持仓报价、实际行情验证head都解析到scope固定RAW，不再随新头变化。比较读取还必须属于原evidenceIds配对，不能借相同RAW读另一份证据；估值必须匹配整个股票集合。
+
+本地派生发布（输入、比较证据、实际验证、预警）在短事务内再检查，外部采集不在本地事务中。RAW新发布同事务创建ENABLED行，内容复用锁版本和许可，DRAINING/DISABLED不能重新成为新头；原已提交操作回执可读，不重新附着头。直接本地生产者没有scope时也不能向被禁RAW新增派生引用。
+
+预警准备专门拆为短事务内的begin及prepareLocal快照，collector保持外置；release发生在scope创建后也不能继续读取RAW。采集前checkpoint失败不转换成普通源不可用，迟到结果发布再次拒绝。公开历史行情/快照、内部回执、选项/规则边界等只读元数据不因停用被删除或改写，也不凭这些只读结果获得新的计算许可。
+
+MARKET_VERSION_EVIDENCE_GATES_ENABLED默认false，仅供隔离接入测试。强制全局启用与管理员动作仍拒绝，直到Task4/5所有owner持久执行代次、终态CAS、证明及头转发完成。Task4必须同时改Java依赖客户端和Python app/inference/publication.py的内部行情复核，要求在线调用转发同一业务凭据；历史离线候选验收保持原边界。新的业务选新头，已经登记的在途业务固定原RAW，不偷偷替换。

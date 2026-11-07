@@ -11,9 +11,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration(proxyBeanMethods=false)
 public class MarketUseConfiguration {
     @Bean MarketLifecycleService marketLifecycleService(JdbcTemplate jdbc,Clock clock,@Value("${aistock.market.lifecycle.enforced:false}")boolean enforced) {
-        if(enforced)throw new IllegalStateException("Owner evidence gates are not integrated; enforcement cannot be enabled in this build");
+        if(enforced)throw new IllegalStateException("All owner completion fences are not integrated; enforcement cannot be enabled in this build");
         return new MarketLifecycleService(jdbc,clock,()->false);
     }
+    @Bean MarketEvidenceGate marketEvidenceGate(MarketLifecycleService service,@Value("${aistock.market.lifecycle.evidence-gates-enabled:false}")boolean enabled){return new MarketEvidenceGate(service,enabled);}
     @Bean MarketUseProofClient marketUseProofClient(
         @Value("${aistock.references.prediction-url:http://127.0.0.1:18083}")String prediction,
         @Value("${aistock.references.notification-url:http://127.0.0.1:18085}")String notification,

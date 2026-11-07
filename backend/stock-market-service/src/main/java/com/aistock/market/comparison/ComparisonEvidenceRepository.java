@@ -25,7 +25,7 @@ final class ComparisonEvidenceRepository {
     Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator) {
         return publish(c,requestHash,validator,()->{});
     }
-    Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator,Runnable beforeReturn) {
+    Publication publish(Candidate c,String requestHash,ComparisonEvidenceValidator validator,Runnable beforeReturn) {return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(c.rawVersionId().toString());
         return tx.execute(status -> {
             jdbc.update("INSERT INTO comparison_evidence_operation(operation_id,request_hash,created_at) VALUES(?,?,?) ON DUPLICATE KEY UPDATE operation_id=operation_id",c.operationId(),requestHash,Timestamp.from(clock.instant()));
             var op=jdbc.queryForMap("SELECT * FROM comparison_evidence_operation WHERE operation_id=? FOR UPDATE",c.operationId());
@@ -40,7 +40,7 @@ final class ComparisonEvidenceRepository {
             if(!c.instrumentId().equals(raw.get("instrument_id"))||!"baostock".equals(raw.get("provider"))
                 ||!"RAW".equals(raw.get("price_basis"))||!"AVAILABLE".equals(raw.get("status")))
                 throw ComparisonEvidenceValidator.invalid("COMPARISON_RAW_INCOMPATIBLE");
-            var v=validator.validate(c,market.bars(c.rawVersionId().toString()));
+            com.aistock.market.marketlifecycle.MarketEvidenceGate.publishable(jdbc,c.rawVersionId().toString());var v=validator.validate(c,market.bars(c.rawVersionId().toString()));
             var supplied=new HashMap<java.time.LocalDate,Boolean>();
             c.calendar().forEach(d -> supplied.put(d.date(),d.open()));
             if(market.calendar(c.rawVersionId().toString()).stream().anyMatch(d -> supplied.containsKey(d.date())&&supplied.get(d.date())!=d.open()))
@@ -54,7 +54,7 @@ final class ComparisonEvidenceRepository {
             jdbc.update("UPDATE comparison_evidence_operation SET evidence_id=? WHERE operation_id=?",saved,c.operationId());
             beforeReturn.run();return new Publication(UUID.fromString(saved),v.contentHash(),false);
         });
-    }
+    });}
     ComparisonEvidenceOptions.Options options(List<String> ids,String period) {
         ComparisonEvidenceOptions.validate(ids,period);
         var read=new TransactionTemplate(Objects.requireNonNull(tx.getTransactionManager()));
@@ -92,8 +92,8 @@ final class ComparisonEvidenceRepository {
         if(id==null)throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
         var rows=jdbc.queryForList("SELECT evidence_json FROM comparison_evidence_version WHERE evidence_id=?",String.class,id.toString());
         if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);
-        try{return mapper.readValue(rows.get(0),Evidence.class);}
-        catch(Exception e){throw error("COMPARISON_RECORD_INVALID",HttpStatus.INTERNAL_SERVER_ERROR);}
+        try{var result=mapper.readValue(rows.get(0),Evidence.class);com.aistock.market.marketlifecycle.MarketEvidenceGate.evidence(result.evidenceId().toString(),result.instrumentId(),result.rawVersionId().toString());return result;}
+        catch(com.aistock.common.BusinessException e){throw e;}catch(Exception e){throw error("COMPARISON_RECORD_INVALID",HttpStatus.INTERNAL_SERVER_ERROR);}
     }
     private String json(Object value) {
         try{return mapper.writeValueAsString(value);}

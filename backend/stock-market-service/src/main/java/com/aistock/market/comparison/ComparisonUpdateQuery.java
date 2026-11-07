@@ -85,7 +85,7 @@ public class ComparisonUpdateQuery {
   }
   return ComparisonUpdatePolicy.target(days,asOf,20);
  }
- public ComparisonEvidenceService.RawWindow fixedWindow(Request r){
+ public ComparisonEvidenceService.RawWindow fixedWindow(Request r){return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{
   if(r==null||r.operationId()==null||r.rawVersionId()==null||r.instrumentId()==null||!r.instrumentId().matches("(SH|SZ)[0-9]{6}")
    ||r.rawContentHash()==null||!r.rawContentHash().matches("[a-f0-9]{64}")||!ComparisonEvidenceValidator.DEFINITION.equals(r.definition())
    ||r.start()==null||r.end()==null||!r.start().equals(r.end().minusYears(1))||r.start().isBefore(LocalDate.of(1990,1,1))
@@ -96,7 +96,7 @@ public class ComparisonUpdateQuery {
    var row=rows.get(0);
    if(!r.instrumentId().equals(row.get("instrument_id"))||!r.rawContentHash().equals(row.get("content_hash"))||!"AVAILABLE".equals(row.get("status"))
      ||!"baostock".equals(row.get("provider"))||!"RAW".equals(row.get("price_basis")))throw ComparisonEvidenceValidator.invalid("COMPARISON_RAW_INCOMPATIBLE");
-   var all=market.bars(r.rawVersionId().toString());var rawDays=market.calendar(r.rawVersionId().toString());
+   com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(r.rawVersionId().toString());var all=market.bars(r.rawVersionId().toString());var rawDays=market.calendar(r.rawVersionId().toString());
    if(all.isEmpty()||r.end().isAfter(target(all.get(all.size()-1).date(),clock.instant(),rawDays)))throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
    ComparisonUpdatePolicy.calendar(rawDays,r.start(),r.end());
    var bars=all.stream().filter(b->!b.date().isBefore(r.start())&&!b.date().isAfter(r.end())).toList();
@@ -106,6 +106,6 @@ public class ComparisonUpdateQuery {
     bars.stream().map(b->new ComparisonEvidenceService.RawPoint(b.date(),number(b.open()),number(b.high()),number(b.low()),number(b.close()),
      number(b.volumeShares()),number(b.amountYuan()),b.tradeStatus())).toList(),days);
   });
- }
+ });}
  private static String number(java.math.BigDecimal n){return n==null?null:n.stripTrailingZeros().toPlainString();}
 }

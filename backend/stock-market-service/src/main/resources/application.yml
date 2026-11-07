@@ -26,6 +26,7 @@ aistock:
     notification-url: ${REFERENCE_NOTIFICATION_URL:http://127.0.0.1:18085}
   market:
     lifecycle:
+      evidence-gates-enabled: ${MARKET_VERSION_EVIDENCE_GATES_ENABLED:false}
       protocol-enabled: ${MARKET_VERSION_USE_PROTOCOL_ENABLED:false}
       reconcile-enabled: ${MARKET_VERSION_USE_RECONCILE_ENABLED:false}
       enforced: ${MARKET_VERSION_USE_ENFORCED:false}

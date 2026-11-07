@@ -12,7 +12,7 @@ public final class ComparisonRefreshService {
   if(!clock.instant().isBefore(r.leaseUntil())||r.leaseUntil().isAfter(clock.instant().plusSeconds(120)))throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
   query.fixedWindow(r);var claim=records.begin(r);if(!claim.execute())return claim.receipt();
   ComparisonCollector.Collected source;
-  try{source=collector.collect(r);}catch(Exception e){return records.complete(r,null,"SOURCE_UNAVAILABLE");}
+  com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();try{source=collector.collect(r);}catch(Exception e){return records.complete(r,null,"SOURCE_UNAVAILABLE");}
   if(source==null)return records.complete(r,null,"SOURCE_INVALID");
   if(!"AVAILABLE".equals(source.state())){
    var code=java.util.Set.of("SOURCE_BUSY","SOURCE_TIMEOUT","SOURCE_UNAVAILABLE","SOURCE_INVALID").contains(source.state())?source.state():"SOURCE_INVALID";

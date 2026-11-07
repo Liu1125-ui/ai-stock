@@ -68,7 +68,16 @@ public class MarketVersionRepository {
                 for(var row:c.bars()) jdbc.update("INSERT INTO market_daily_bar VALUES (?,?,?,?,?,?,?,?,?,?)",version,row.date(),row.open(),row.high(),row.low(),row.close(),row.volumeShares(),row.amountYuan(),row.tradeStatus(),row.sourceAdjustmentRatio());
                 for(var day:c.calendar()) jdbc.update("INSERT INTO market_calendar_day VALUES (?,?,?)",version,day.date(),day.open());
                 jdbc.update("UPDATE market_data_version SET status='AVAILABLE' WHERE version_id=? AND status='STAGING'",version);
-            } else version=existing.get(0);
+                if("baostock".equals(c.provider())&&"RAW".equals(c.priceBasis()))jdbc.update("INSERT INTO market_version_lifecycle(version_id,use_state,revision,updated_at) VALUES (?,'ENABLED',0,?)",version,now);
+            } else {
+                version=existing.get(0);
+                if("baostock".equals(c.provider())&&"RAW".equals(c.priceBasis())) {
+                    jdbc.queryForObject("SELECT version_id FROM market_data_version WHERE version_id=? FOR UPDATE",String.class,version);
+                    var states=jdbc.queryForList("SELECT use_state FROM market_version_lifecycle WHERE version_id=? FOR UPDATE",String.class,version);
+                    if(states.size()!=1)throw new BusinessException("MARKET_LIFECYCLE_NOT_READY","行情版本使用状态缺失，请核对后重试",HttpStatus.CONFLICT);
+                    if(!"ENABLED".equals(states.get(0)))throw conflict("MARKET_VERSION_USE_BLOCKED");
+                }
+            }
             var sourceCode=c.provider().equals("baostock")?c.ticker().substring(0,2).toLowerCase()+"."+c.ticker().substring(2):c.ticker().substring(2)+"."+c.ticker().substring(0,2);
             jdbc.update("INSERT INTO source_code_map VALUES (?,?,?) ON DUPLICATE KEY UPDATE instrument_id=instrument_id",c.provider(),sourceCode,c.instrumentId());
             checkDeadline(deadline,clock);

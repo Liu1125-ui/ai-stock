@@ -8,12 +8,12 @@ import static com.aistock.market.valuation.ValuationQuoteRecords.*;
 @Service public class ValuationQuoteService {
  private final ValuationQuoteRepository repo;private final CalendarService calendars;private final Clock clock;
  public ValuationQuoteService(ValuationQuoteRepository repo,CalendarService calendars,Clock clock){this.repo=repo;this.calendars=calendars;this.clock=clock;}
- public QuoteBatch batch(QuoteRequest r){
+ public QuoteBatch batch(QuoteRequest r){return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{
   var now=clock.instant().atZone(ZoneId.of("Asia/Shanghai"));var max=now.toLocalTime().isBefore(LocalTime.of(20,0))?now.toLocalDate().minusDays(1):now.toLocalDate();
   if(r==null||r.asOfDate()==null||r.asOfDate().isBefore(LocalDate.of(1990,1,1))||r.asOfDate().isAfter(max)||r.instrumentIds()==null||r.instrumentIds().isEmpty()||r.instrumentIds().size()>100)throw invalid();
   var ids=List.copyOf(r.instrumentIds());if(ids.stream().anyMatch(id->id==null||!id.matches("(SH|SZ)[0-9]{6}"))||new HashSet<>(ids).size()!=ids.size())throw invalid();
-  return repo.read(()->new QuoteBatch(r.asOfDate(),clock.instant(),ids.stream().map(id->quote(id,r.asOfDate())).toList()));
- }
+  com.aistock.market.marketlifecycle.MarketEvidenceGate.stocks(ids);return repo.read(()->new QuoteBatch(r.asOfDate(),clock.instant(),ids.stream().map(id->quote(id,r.asOfDate())).toList()));
+ });}
  private Quote quote(String id,LocalDate cutoff){
   var head=repo.head(id).orElse(null);if(head==null)return unavailable(id,"NO_DATA",null,null,null,null,null,null,false);
   var price=repo.price(head.versionId(),cutoff).orElse(null);if(price==null)return unavailable(id,"NO_VALID_CLOSE",head.versionId(),head.contentHash(),null,null,null,null,false);

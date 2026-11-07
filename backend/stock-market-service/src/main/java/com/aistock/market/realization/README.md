@@ -7,3 +7,5 @@
 验证：RealizationMysqlTest、RealizationHttpTest、RealizationCollectorTest；测试库必须stock_market_test。外部源与正式部署另记录证据。用户验证结果存储及统一调度仍由MS-03/MS-04后续接通，本模块不提供用户直接上传真实价格入口。
 
 证据保留完整当次calendar及其hash，后续日历修订不覆盖固定版本。不同operation并发内容去重后以FOR UPDATE当前读获取胜出版本，避免重复读快照误报缺行。
+
+SDD010B3 Task3B：计算证据读取/派生发布接入MarketEvidenceGate.local短事务校验，按业务凭据固定RAW；外部采集在事务外，发布前再次校验。门禁默认关闭，实际owner转发和完整上线仍在后续阶段，历史快照与只读元数据保留。

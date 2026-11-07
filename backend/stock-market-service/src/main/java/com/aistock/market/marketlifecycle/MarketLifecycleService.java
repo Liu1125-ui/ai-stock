@@ -63,6 +63,18 @@ public final class MarketLifecycleService {
         MarketLifecycleContract.id(bundleId);
         db.safe(()->db.jdbc.update("update market_version_use_bundle set last_checked_at=? where bundle_id=? and state='ACTIVE'",db.now(),bundleId));
     }
+    public <T>T withActiveUse(String bundleId,UseIdentity identity,java.util.function.Function<Grant,T> work) {
+        MarketLifecycleContract.id(bundleId);MarketLifecycleContract.identity(identity);
+        return db.write(()->{
+            db.guard("USE",MarketLifecycleStore.useGuardIdentity(identity));var bundle=uses.bundle(bundleId,true);
+            if(!bundle.identity().equals(identity))throw MarketLifecycleStore.conflict("MARKET_USE_BINDING_MISMATCH");
+            if(!"ACTIVE".equals(bundle.state()))throw MarketLifecycleStore.conflict("MARKET_USE_ALREADY_RELEASED");
+            db.lockVersions(bundle.versionIds());uses.verifyUses(bundle);
+            for(var version:bundle.versionIds())if(db.state(version).useState()==UseState.DISABLED)throw MarketLifecycleStore.conflict("MARKET_VERSION_USE_BLOCKED");
+            var byStock=new TreeMap<String,List<String>>();for(var version:bundle.versionIds())byStock.computeIfAbsent(db.meta(version,false).stock(),k->new ArrayList<>()).add(version);
+            return work.apply(new Grant(bundle,selector(bundleId,identity),byStock));
+        });
+    }
     public Bundle acquire(UseIdentity identity,Selector selector){return uses.acquire(identity,selector);}
     public Bundle binding(String bundleId,UseIdentity identity){return uses.binding(bundleId,identity);}
     public Snapshot snapshot(String stock,String version){return lifecycle.snapshot(stock,version);}
