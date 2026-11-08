@@ -7,6 +7,7 @@ import com.aistock.common.marketrefs.*;import com.aistock.common.marketrefs.Mark
    new Source("explanations","预测解释","prediction_explanation",List.of(),List.of("context_json")),
    new Source("explanation_ops","预测解释操作","prediction_explanation_operation",List.of(),List.of("context_json")),
    new Source("analyses","综合分析","stock_analysis_result",List.of("market_version_id"),List.of("context_json")),
+   new Source("portfolio_market_uses","持仓执行使用凭据","portfolio_market_use",List.of(),List.of("receipt_json")),
    new Source("comparison_market_uses","比较执行使用凭据","comparison_market_use",List.of(),List.of("receipt_json")),
    new Source("prediction_market_uses","预测验证使用凭据","prediction_market_use",List.of("raw_version_id"),List.of()),
    new Source("analysis_market_uses","分析使用凭据","stock_analysis_market_use",List.of("raw_version_id"),List.of()),

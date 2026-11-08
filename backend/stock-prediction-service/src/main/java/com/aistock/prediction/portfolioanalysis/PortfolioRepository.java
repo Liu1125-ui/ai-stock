@@ -30,7 +30,7 @@ public final class PortfolioRepository {
    String resultJson=json(result,524288);
    jdbc.update("insert into portfolio_analysis_result(analysis_id,owner_id,snapshot_json,quotes_json,result_json,source_hash,created_at) values(?,?,?,?,?,?,?)",id.toString(),owner.toString(),snapshotJson,quotesJson,resultJson,calculation.sourceHash(),ts(afterLock));
    Instant beforeUpdate=clock.instant();
-   int updated=jdbc.update("update portfolio_analysis_operation set state='SUCCEEDED',result_id=?,finished_at=? where owner_id=? and request_id=? and state='RUNNING' and lease_generation=? and deadline_at>? and lease_until>?",id.toString(),ts(beforeUpdate),owner.toString(),request.toString(),generation.toString(),ts(beforeUpdate),ts(beforeUpdate));
+   int updated=jdbc.update("update portfolio_analysis_operation set state='SUCCEEDED',fencing_revision=fencing_revision+1,result_id=?,finished_at=? where owner_id=? and request_id=? and state='RUNNING' and lease_generation=? and deadline_at>? and lease_until>?",id.toString(),ts(beforeUpdate),owner.toString(),request.toString(),generation.toString(),ts(beforeUpdate),ts(beforeUpdate));
    if(updated!=1)throw PortfolioErrors.conflict();return receipt(locked(owner,request));
   });
  }
@@ -38,7 +38,7 @@ public final class PortfolioRepository {
   var row=ownedGeneration(owner,request,generation);Instant afterLock=clock.instant();if(expire(owner,request,row,afterLock))return receipt(locked(owner,request));
   String safe=error!=null&&error.matches("[A-Z0-9_]{1,64}")?error:"PORTFOLIO_SOURCE_UNAVAILABLE";
   Instant beforeUpdate=clock.instant();if(expire(owner,request,row,beforeUpdate))return receipt(locked(owner,request));
-  int updated=jdbc.update("update portfolio_analysis_operation set state='FAILED',error_code=?,finished_at=? where owner_id=? and request_id=? and state='RUNNING' and lease_generation=? and deadline_at>? and lease_until>?",safe,ts(beforeUpdate),owner.toString(),request.toString(),generation.toString(),ts(beforeUpdate),ts(beforeUpdate));
+  int updated=jdbc.update("update portfolio_analysis_operation set state='FAILED',fencing_revision=fencing_revision+1,error_code=?,finished_at=? where owner_id=? and request_id=? and state='RUNNING' and lease_generation=? and deadline_at>? and lease_until>?",safe,ts(beforeUpdate),owner.toString(),request.toString(),generation.toString(),ts(beforeUpdate),ts(beforeUpdate));
   if(updated!=1)throw PortfolioErrors.conflict();return receipt(locked(owner,request));
  });}
  public JsonNode get(UUID owner,UUID id){var found=jdbc.queryForList("select result_json from portfolio_analysis_result where owner_id=? and analysis_id=?",String.class,owner.toString(),id.toString());if(found.isEmpty())throw PortfolioErrors.missing();return parse(found.get(0));}
@@ -49,10 +49,14 @@ public final class PortfolioRepository {
   var result=new ArrayList<JsonNode>();for(var row:found.subList(0,Math.min(20,found.size()))){var node=(ObjectNode)parse((String)row.get("result_json"));node.remove("lines");result.add(node);}
   return new Page(List.copyOf(result),u.toString(),found.size()>20?found.get(19).get("history_seq").toString():null);
  }
+ /** Locks the actual executable owner before preparing a durable market selector. */
+ public com.aistock.common.marketlifecycle.MarketUseRecords.Selector useInput(UUID owner,UUID request,UUID execution,List<String> stocks,Clock clock){return tx.execute(s->{var row=ownedGeneration(owner,request,execution);if(expire(owner,request,row,clock.instant()))throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();return com.aistock.common.marketlifecycle.MarketLifecycleContract.selector(new com.aistock.common.marketlifecycle.MarketUseRecords.Selector("CURRENT_HEADS",null,null,stocks));});}
+ /** Reading time after the owner lock makes an expired proof physically irreversible. */
+ public JsonNode executionTerminal(UUID execution,Clock clock){return tx.execute(s->{var bindings=jdbc.queryForList("select owner_id,request_id from portfolio_market_use where execution_id=?",execution.toString());if(bindings.size()!=1)throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();var binding=bindings.get(0);UUID owner=UUID.fromString(binding.get("owner_id").toString()),request=UUID.fromString(binding.get("request_id").toString());var row=locked(owner,request);if(!execution.toString().equals(row.get("lease_generation")))throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();expire(owner,request,row,clock.instant());row=locked(owner,request);if(!Set.of("SUCCEEDED","FAILED").contains(row.get("state"))||row.get("finished_at")==null)throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();var n=mapper.createObjectNode();n.put("state",row.get("state").toString()).put("terminalAt",instant(row.get("finished_at")).toString()).put("fencingRevision",row.get("fencing_revision").toString()).put("resultIdentity",row.get("result_id")==null?execution.toString():row.get("result_id").toString());return n;});}
  private Map<String,Object> ownedGeneration(UUID owner,UUID request,UUID generation){var row=locked(owner,request);if(!"RUNNING".equals(row.get("state"))||generation==null||!generation.toString().equals(row.get("lease_generation")))throw PortfolioErrors.conflict();return row;}
  private boolean expire(UUID owner,UUID request,Map<String,Object> row,Instant now){
   if(!"RUNNING".equals(row.get("state"))||now.isBefore(instant(row.get("deadline_at")))&&now.isBefore(instant(row.get("lease_until"))))return false;
-  jdbc.update("update portfolio_analysis_operation set state='FAILED',error_code='PORTFOLIO_OPERATION_EXPIRED',finished_at=? where owner_id=? and request_id=? and state='RUNNING'",ts(now),owner.toString(),request.toString());return true;
+  jdbc.update("update portfolio_analysis_operation set state='FAILED',fencing_revision=fencing_revision+1,error_code='PORTFOLIO_OPERATION_EXPIRED',finished_at=? where owner_id=? and request_id=? and state='RUNNING'",ts(now),owner.toString(),request.toString());return true;
  }
  private Map<String,Object> locked(UUID owner,UUID request){var found=rows(owner,request,true);if(found.isEmpty())throw PortfolioErrors.missing();return found.get(0);}
  private List<Map<String,Object>> rows(UUID owner,UUID request,boolean lock){return jdbc.queryForList("select * from portfolio_analysis_operation where owner_id=? and request_id=?"+(lock?" for update":""),owner.toString(),request.toString());}

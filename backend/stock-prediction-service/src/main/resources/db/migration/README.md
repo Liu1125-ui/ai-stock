@@ -15,3 +15,5 @@ V13：新增本库stock_analysis_market_use，绑定不可变原operation/代次
 V14：预测/实际验证补执行代次和fencing；预测新增finished_at，新提交才记录实际终态时间，不虚构旧记录的完成时刻。新增prediction_market_use用于两种业务的原请求和固定头回执；原快照JSON与原验证版本不更新。当前仅测试库，生产迁移仍留统一验收。
 
 V15：比较父操作增加单调fencing_revision；comparison_market_use每轮保留原请求、选择与不可逆终态，FK仅连本库父操作。复合状态约束显式处理SQL NULL，禁止半终态。开发期间仅重建带专用标签容器里的stock_prediction_test以应用未提交约束修正，不接触业务库。
+
+V16 portfolio_market_use：仅股票选择和市场回执；父持仓操作增加fencing_revision。迁移不修改历史估值、持仓和预测。

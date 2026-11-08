@@ -186,3 +186,7 @@ V15为每个执行身份建立独立comparison_market_use，保存原owner/reque
 完成/失败与当前业务结果同事务写入本轮不可逆终态。重领旧过期执行时，在父请求行锁下先保存旧执行FAILED，再替换lease UUID；proof若发现租约到期而未重领，也必须先替换父行执行UUID，形成真正的写入隔离，再持久失败证明。父请求保持可重领的RUNNING/expired语义，不能为了释放凭据删掉原重试能力。仅看到过期时间不是释放依据；旧UUID被替换后，原ownedLease检查永远拒绝旧写入，即便时钟回拨。
 
 原登记响应未知只查询原传输requestId，不更改selector或计算；恢复先轮转再解码，最多25条。管理员动作/全局门禁仍关闭，持仓与通知随后接入。
+
+## 19. Task5B持仓消费者细化
+
+采用原portfolio lease UUID为全局内部执行ID，generation=1。原请求不重领，deadline/lease与固定历史契约不变。非空快照验证后登记规范股票全集，引用凭据只传市场报价，完整RAW集合匹配再估值；空仓不登记。操作终态/fencing在原本地事务提交，proof锁父行后读取时钟，先物理过期再证明；不因租期推测释放。恢复保留原selector/request，仅查原回执，绝不使用会话令牌或持仓数量/成本。全局能力仍PARTIAL，新增默认false开关，FR-11保持开放。

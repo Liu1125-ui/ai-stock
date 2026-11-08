@@ -12,10 +12,12 @@ public final class PortfolioDependencyHttp {
   try{
    URI uri=URI.create(base);if(!Set.of("http","https").contains(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getFragment()!=null||uri.getQuery()!=null||!path.startsWith("/internal/v1/"))throw PortfolioErrors.unavailable();
    var builder=HttpRequest.newBuilder(uri.resolve(path)).timeout(Duration.ofSeconds(seconds)).header("X-Service-Token",token).header("Accept","application/json");
+   if("/internal/v1/market/valuation-quotes".equals(path))com.aistock.prediction.marketuse.MarketUseContext.headers().forEach(builder::header);
    if(body==null)builder.GET();else builder.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
    var subscriber=new Limited();var future=client.sendAsync(builder.build(),i->subscriber);
    try{var response=future.get(seconds,TimeUnit.SECONDS);if(response.statusCode()>=300&&response.statusCode()<400)throw PortfolioErrors.unavailable();
     var envelope=mapper.readTree(response.body());if(envelope==null||!envelope.isObject())throw PortfolioErrors.unavailable();
+    if(response.statusCode()!=200&&Set.of("MARKET_VERSION_USE_BLOCKED","MARKET_USE_NOT_READY","MARKET_USE_ALREADY_RELEASED","MARKET_VERSION_UNAVAILABLE","MARKET_USE_UNAVAILABLE").contains(envelope.path("code").asText()))throw new BusinessException(envelope.path("code").asText(),"行情使用暂不可用，已有持仓分析保留",HttpStatus.CONFLICT);
     if(response.statusCode()==401&&"AUTH_REQUIRED".equals(envelope.path("code").asText()))throw new BusinessException("AUTH_REQUIRED","请重新登录",HttpStatus.UNAUTHORIZED);
     if(response.statusCode()==404&&"RESOURCE_NOT_FOUND".equals(envelope.path("code").asText()))throw PortfolioErrors.missing();
     if(response.statusCode()!=200||!"OK".equals(envelope.path("code").asText())||!envelope.path("data").isObject())throw PortfolioErrors.unavailable();
