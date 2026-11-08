@@ -16,6 +16,10 @@ aistock:
     mail-poll-ms: ${ALERT_MAIL_POLL_MS:2000}
     mail-retry-initial-seconds: ${ALERT_MAIL_RETRY_INITIAL_SECONDS:60}
     mail-retry-later-seconds: ${ALERT_MAIL_RETRY_LATER_SECONDS:300}
+  market-use:
+    market-url: ${NOTIFICATION_MARKET_USE_URL:http://127.0.0.1:18082}
+    alert-enabled: ${NOTIFICATION_MARKET_USE_ALERT_ENABLED:false}
+    recovery-enabled: ${NOTIFICATION_MARKET_USE_RECOVERY_ENABLED:false}
   internal:
     token: ${SERVICE_TOKEN:}
   mail:

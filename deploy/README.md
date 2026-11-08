@@ -51,3 +51,5 @@ Task4C新增PREDICTION_MARKET_USE_FORECAST_ENABLED、PREDICTION_MARKET_USE_VERIF
 Task5A新增PREDICTION_MARKET_USE_COMPARISON_ENABLED，模板false。仍未齐备持仓、通知和市场本地生产者，不单独打开全局门禁或管理员动作。部署前必须等完整Task5—8检查。
 
 Task5B PREDICTION_MARKET_USE_PORTFOLIO_ENABLED默认false；全局尚未完成消费者检查，不部署开启。
+
+Task5C新增通知侧使用登记与恢复开关，默认false；独立固定MARKET_USE_URL映射容器行情服务，不能提前开启全局动作。

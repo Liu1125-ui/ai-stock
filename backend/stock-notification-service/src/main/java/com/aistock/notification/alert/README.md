@@ -10,3 +10,5 @@ B2基础：AlertAccountClient读取权威账号状态，AlertEvidenceClient核�
 B2评价内核：内部令牌保护EvaluateRequest与分页扫描，固定证据、实时账号状态在事务外读取，沿用owner guard串行核验规则修订；触发、站内消息与回执同事务保存。四种比较严格大于/小于；规则ID+用户+股票+交易日去重，旧触发不覆盖；来源缺失独立于价格可用性。自动调度、公开消息页尚未接入，未部署V3到业务数据库。
 
 SDD006C基础：AlertMailAccountClient使用独立context/target协议，revision锚定收件人；连接2秒、整体10秒、64KiB、禁止重定向和重复/未知字段；404/409收件人失效与依赖暂不可用区分。只读接口不发送邮件，原AlertAccountClient保持兼容。
+
+Task5C：原评价operation为owner身份，先查固定引用元数据，持久原RAW和市场登记编号，再读取证据。终态与trigger/inbox/mail同事务；锁owner后物理过期，恢复只GET原登记，最多25条。新开关默认false，旧结果与当前边界检查不变。

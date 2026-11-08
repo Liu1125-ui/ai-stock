@@ -190,3 +190,7 @@ V15为每个执行身份建立独立comparison_market_use，保存原owner/reque
 ## 19. Task5B持仓消费者细化
 
 采用原portfolio lease UUID为全局内部执行ID，generation=1。原请求不重领，deadline/lease与固定历史契约不变。非空快照验证后登记规范股票全集，引用凭据只传市场报价，完整RAW集合匹配再估值；空仓不登记。操作终态/fencing在原本地事务提交，proof锁父行后读取时钟，先物理过期再证明；不因租期推测释放。恢复保留原selector/request，仅查原回执，绝不使用会话令牌或持仓数量/成本。全局能力仍PARTIAL，新增默认false开关，FR-11保持开放。
+
+## 20. Task5C预警评价消费者细化
+
+原全局operationId为实际执行身份，generation=1，不重领。固定引用元数据接口仅投影evidenceId/instrumentId/rawVersionId，内部认证，不返回内容或新增引用；内容GET继续受凭据门禁。评价先持久准入，再存原引用选择和登记编号，只登记一次；未知响应原编号GET。实际终态、触发、站内信、邮件渠道决策同事务。proof通过owner guard后锁实际操作并检查期限，失败映射FAILED，其余完成映射SUCCEEDED；旧证据仍与当前边界核对，过期不补发。恢复不重读证据或账号、不重新评价，开关默认false。市场本地生产者/worker及全局动作仍待后续。
