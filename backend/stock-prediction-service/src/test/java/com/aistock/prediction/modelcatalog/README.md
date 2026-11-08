@@ -7,3 +7,5 @@ AlgorithmArtifactInspectorTest通过本机临时HttpServer发送响应头后停�
 预测回归：ForecastMysqlTest验证同用户并发重放/冲突/到期旧写/隐藏及错误股票拒绝；ForecastHttpTest使用隔离测试会话，验证Origin/CSRF和ADMIN也不得访问他人普通历史；ForecastDependencyTest本机HTTP fixture验证缺输入自动准备、重定向/超大体拒绝。全部fixture只用于工程协议，不是预测效果证据。
 
 SDD010B3 Task4A：AnalysisAdmissionMysqlTest用真实SQL与并发屏障验证取证据前已提交、重复请求只读取一次、失败持久重放、代次/终态/到期保护及共享AI槽保全；没有外部模型调用。AnalysisAdmissionMigrationMysqlTest仅在强校验的随机stock_prediction_v12_临时schema迁移V11→V12，逐字段比较已完成操作和结果，finally仅删除自己创建的schema，不清理原业务库。
+
+SDD010B3 Task4B：AnalysisMarketUseMysqlTest验证本地提交→登记→证据→结果提交→通知，实际终态证明、未知登记原编号恢复、确认丢失、默认关闭无活动、每批25条轮转与25损坏记录不阻塞后续。全部远端依赖为mock，不调用真实模型。恢复错误保留pending，不自动POST新登记。

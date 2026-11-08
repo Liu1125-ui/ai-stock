@@ -1,10 +1,16 @@
 package com.aistock.prediction.analysis;
 import com.aistock.common.BusinessException;import com.aistock.prediction.explanation.*;import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.node.ObjectNode;import java.time.*;import java.util.*;import org.springframework.http.HttpStatus;
 public final class AnalysisService {
- private final AnalysisRepository records;private final AnalysisMarketClient market;private final MaasClient client;private final ObjectMapper m;private final Clock clock;private final AnalysisPredictionSource predictions;
+ private final AnalysisRepository records;private final AnalysisMarketClient market;private final MaasClient client;private final ObjectMapper m;private final Clock clock;private final AnalysisPredictionSource predictions;private final com.aistock.prediction.marketuse.MarketUseOwnerService marketUses;
  public AnalysisService(AnalysisRepository records,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock){this(records,market,client,m,clock,null);}
- public AnalysisService(AnalysisRepository records,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock,AnalysisPredictionSource predictions){this.records=records;this.market=market;this.client=client;this.m=m;this.clock=clock;this.predictions=predictions;}
+ public AnalysisService(AnalysisRepository records,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock,AnalysisPredictionSource predictions){this(records,market,client,m,clock,predictions,null);}
+ public AnalysisService(AnalysisRepository records,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock,AnalysisPredictionSource predictions,com.aistock.prediction.marketuse.MarketUseOwnerService marketUses){this.marketUses=marketUses;this.records=records;this.market=market;this.client=client;this.m=m;this.clock=clock;this.predictions=predictions;}
  public JsonNode generate(UUID user,AnalysisInput in){if(in==null||in.operationId()==null||in.marketVersionId()==null)throw invalid();validate(in.instrumentId(),in.from(),in.to(),1);var prior=records.replay(user,in,clock.instant());if(prior!=null)return prior;if(!client.enabled())throw new BusinessException("AI_NOT_CONFIGURED","AI分析未配置，行情仍可查看",HttpStatus.SERVICE_UNAVAILABLE);var admission=records.begin(user,in,clock.instant());if(!admission.execute())return admission.receipt();
+ try(var scope=marketUses==null?com.aistock.prediction.marketuse.MarketUseContext.empty():marketUses.acquire(in.operationId(),admission.generation())){return generateAdmitted(user,in,admission);}
+ catch(BusinessException e){records.complete(in.operationId(),admission.generation(),null,e.code(),clock.instant());throw e;}
+ finally{if(marketUses!=null)marketUses.notifyCompleted(in.operationId(),admission.generation());}
+ }
+ private JsonNode generateAdmitted(UUID user,AnalysisInput in,AnalysisRepository.Claim admission){
  AnalysisPredictionSource.Reference ref;AnalysisFacts.Facts facts;
  try{ref=in.predictionId()==null?null:source().read(user,in.instrumentId(),in.predictionId());facts=AnalysisFacts.build(market.evidence(in.instrumentId(),in.from(),in.to(),in.marketVersionId()),client.model(),m);if(ref!=null)facts=AnalysisPredictionFacts.combine(facts,in.predictionId(),ref,client.model(),m);}
  catch(BusinessException e){records.complete(in.operationId(),admission.generation(),null,e.code(),clock.instant());throw e;}

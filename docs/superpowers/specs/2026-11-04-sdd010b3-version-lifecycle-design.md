@@ -154,3 +154,15 @@ MARKET_VERSION_EVIDENCE_GATES_ENABLED默认false，仅供隔离接入测试。�
 bindFacts按同代次RUNNING且未准备条件只写一次上下文；缓存查找先于共享MaaS槽申请，未命中才申请付费槽。到期准备、槽位到期、成功或失败都持久为不可再写终态；条件更新递增fencingRevision。首版同一操作不重新启动，executionGeneration固定1，传入错代次拒绝；新操作独立编号。旧记录通过V12默认1/1/true保全。
 
 本片不提供market use bundle登记、完成证明或Java/Python转发，不能据此声明Task4整体完成、凭租约释放市场凭据或启用保护。后续Task4B须把本地准入与固定manifest、能力检查及真实终态核对接通。
+
+## 16. Task4B分析owner使用协议（2026-11-08）
+
+本片仅接入STOCK_ANALYSIS。V13本库表保存原operation/代次、requestId与单一RAW选择，在任何登记POST前提交registration_started；固定客户端验证protocolEnabled与evidenceGatesEnabled均为true。协议能力新增后者，仍明确全局enforcement=OFF、consumerIntegration=PENDING及actions=false。响应必须与原owner/purpose/op/generation/requestId和完整RAW集合一致，uses逐项核验；64KiB全响应与4秒截止、禁止重定向，只有配置固定市场根URL可用。
+
+首次登记结果未知只用原requestId与原身份GET核对，找不到也不自动POST、换头或重算。记录不因租约过期、依赖错误或回执损坏而删除。BOUND后向市场证据客户端转发五项头，scope结束清理；不向MaaS发送这些头。已提交分析结果保持原缓存和重放，市场许可拒绝或未就绪时不取证据、不调用模型。
+
+证明GET /internal/v1/market-version-use-proofs/STOCK_ANALYSIS/{operation}?generation=...，独立服务认证先于参数/正文，拒绝重复token、非GET、有正文或额外/重复参数，no-store。证明只由本库实际分析操作不可再写终态、同代次和已绑定版本集组成，返回owner/purpose/op/generation/state/terminalAt/fencingRevision/resultIdentity/versionIds九字段，不含用户、问题、事实或持仓。尚在途、未知绑定和错代次不提供成功证明；即使停止新登记，原绑定终态仍可查询。
+
+本地分析提交完成后再通知市场请求核对；通知失败不撤销结果或假定已释放。默认关闭的恢复每批最多25条，先记录lastChecked再解码，损坏与未知记录保留但轮转，不饿死后续。恢复只查询原登记并请求核对终态，不启动模型。proof短事务按共享MaaS槽→分析操作读取，登记/附着按分析操作→本库使用记录，网络全部在事务之外；与市场库不跨库联表或写入。
+
+预测、实际验证、Python和其它owner仍未接通，owner完整能力报告及全链路就绪留Task4C/5/6。当前两个新开关均false；本片不能单独启用生产证据门禁或管理员停用动作。

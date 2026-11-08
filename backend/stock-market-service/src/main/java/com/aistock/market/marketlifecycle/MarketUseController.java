@@ -15,15 +15,15 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/internal/v1/market-version-uses")
 public final class MarketUseController {
-    private final MarketLifecycleService service;private final MarketUseProofClient proofs;private final boolean enabled;
-    public MarketUseController(MarketLifecycleService service,MarketUseProofClient proofs,@Value("${aistock.market.lifecycle.protocol-enabled:false}")boolean enabled){this.service=service;this.proofs=proofs;this.enabled=enabled;}
+    private final MarketLifecycleService service;private final MarketUseProofClient proofs;private final boolean enabled;private final boolean evidenceGatesEnabled;
+    public MarketUseController(MarketLifecycleService service,MarketUseProofClient proofs,@Value("${aistock.market.lifecycle.protocol-enabled:false}")boolean enabled,@Value("${aistock.market.lifecycle.evidence-gates-enabled:false}")boolean evidenceGatesEnabled){this.service=service;this.proofs=proofs;this.enabled=enabled;this.evidenceGatesEnabled=evidenceGatesEnabled;}
     @PostMapping public ApiResponse<?> register(HttpServletRequest request)throws IOException {
         if(!request.getParameterMap().isEmpty())throw MarketUseProtocol.invalid();var r=MarketUseProtocol.register(body(request));
         return ok(request,MarketUseProtocol.receipt(r.requestId(),service.register(r.requestId(),r.identity(),r.selector(),enabled)));
     }
     @GetMapping("/capabilities") public ApiResponse<?> capabilities(HttpServletRequest request) {
         if(!request.getParameterMap().isEmpty())throw MarketUseProtocol.invalid();
-        return ok(request,Map.of("protocolVersion",MarketLifecycleContract.PROTOCOL,"protocolEnabled",enabled,"enforcementMode","OFF","actionsEnabled",false,"consumerIntegration","PENDING"));
+        return ok(request,Map.of("protocolVersion",MarketLifecycleContract.PROTOCOL,"protocolEnabled",enabled,"evidenceGatesEnabled",evidenceGatesEnabled,"enforcementMode","OFF","actionsEnabled",false,"consumerIntegration","PENDING"));
     }
     @GetMapping("/requests/{id}") public ApiResponse<?> registration(@PathVariable String id,@RequestParam MultiValueMap<String,String> query,HttpServletRequest request) {
         var identity=queryIdentity(query);return ok(request,MarketUseProtocol.receipt(id,service.registration(id,identity)));

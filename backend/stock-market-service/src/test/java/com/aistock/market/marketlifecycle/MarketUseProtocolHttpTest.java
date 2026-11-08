@@ -17,7 +17,7 @@ class MarketUseProtocolHttpTest {
     private MarketLifecycleService service;private MarketUseProofClient proofs;private MockMvc mvc;
     private final String base="/internal/v1/market-version-uses";
     private String body(){return "{\"owner\":\"prediction\",\"purpose\":\"FORECAST\",\"ownerOperationId\":\""+id+"\",\"generation\":\"1\",\"requestId\":\""+id+"\",\"selector\":{\"kind\":\"RAW_VERSIONS\",\"versionIds\":[\""+version+"\"]}}";}
-    @BeforeEach void setup(){service=mock(MarketLifecycleService.class);proofs=mock(MarketUseProofClient.class);mvc=MockMvcBuilders.standaloneSetup(new MarketUseController(service,proofs,true)).setControllerAdvice(new ApiExceptionHandler()).addFilters(new MarketUseAccessFilter("private",new ObjectMapper())).build();}
+    @BeforeEach void setup(){service=mock(MarketLifecycleService.class);proofs=mock(MarketUseProofClient.class);mvc=MockMvcBuilders.standaloneSetup(new MarketUseController(service,proofs,true,false)).setControllerAdvice(new ApiExceptionHandler()).addFilters(new MarketUseAccessFilter("private",new ObjectMapper())).build();}
     @Test void authenticationPrecedesBodyParsingAndAllResponsesAreNoStore()throws Exception {
         mvc.perform(post(base).contentType("application/json").content("bad")).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post(base).header("X-Service-Token","private","other").contentType("application/json").content(body())).andExpect(status().isUnauthorized());
@@ -41,11 +41,13 @@ class MarketUseProtocolHttpTest {
         mvc.perform(post(base+"/"+id+"/completion").header("X-Service-Token","private").contentType("application/json").content(bad)).andExpect(status().isBadRequest());verifyNoInteractions(service,proofs);
     }
     @Test void capabilitiesAreHonestAndUnknownMethodsAreRejected()throws Exception {
-        mvc.perform(get(base+"/capabilities").header("X-Service-Token","private")).andExpect(status().isOk()).andExpect(jsonPath("$.data.enforcementMode").value("OFF")).andExpect(jsonPath("$.data.actionsEnabled").value(false));
+        mvc.perform(get(base+"/capabilities").header("X-Service-Token","private")).andExpect(status().isOk()).andExpect(jsonPath("$.data.enforcementMode").value("OFF")).andExpect(jsonPath("$.data.actionsEnabled").value(false)).andExpect(jsonPath("$.data.evidenceGatesEnabled").value(false));
         mvc.perform(delete(base).header("X-Service-Token","private")).andExpect(status().isNotFound());verifyNoInteractions(service,proofs);
     }
     @Test void registrationLookupRequiresExactIdentityQueryAndNoBody()throws Exception {
         mvc.perform(get(base+"/requests/"+id).header("X-Service-Token","private")).andExpect(status().isBadRequest());
         mvc.perform(get(base+"/requests/"+id).header("X-Service-Token","private").param("owner","prediction").param("purpose","FORECAST").param("ownerOperationId",id).param("generation","1","2")).andExpect(status().isBadRequest());verifyNoInteractions(service,proofs);
     }
+
+    @Test void capabilityReportsEnabledEvidenceGateWithoutClaimingGlobalEnforcement()throws Exception{var enabledMvc=MockMvcBuilders.standaloneSetup(new MarketUseController(service,proofs,true,true)).setControllerAdvice(new ApiExceptionHandler()).addFilters(new MarketUseAccessFilter("private",new ObjectMapper())).build();enabledMvc.perform(get(base+"/capabilities").header("X-Service-Token","private")).andExpect(status().isOk()).andExpect(jsonPath("$.data.evidenceGatesEnabled").value(true)).andExpect(jsonPath("$.data.enforcementMode").value("OFF")).andExpect(jsonPath("$.data.actionsEnabled").value(false));}
 }

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
             jdbc.update("insert into stock_analysis_result(analysis_id,user_id,instrument_id,range_from,range_to,market_version_id,context_hash,context_json,paragraphs_json,created_at) values(?,?,'SH600030','2026-07-07','2026-10-07',?,?,?,?,'2026-10-07 07:00:00')",result,user,version,hash,"{\"facts\":{\"STOCK\":\"SH600030\"}}","[{\"text\":\"fixture\"}]");
             jdbc.update("insert into stock_analysis_operation(operation_id,user_id,instrument_id,range_from,range_to,market_version_id,request_hash,context_hash,context_json,state,analysis_id,created_at,lease_until,finished_at) values(?,?,'SH600030','2026-07-07','2026-10-07',?,?,?,?,'SUCCEEDED',?,'2026-10-07 07:00:00','2026-10-07 07:00:50','2026-10-07 07:00:02')",op,user,version,hash,hash,"{\"facts\":{\"STOCK\":\"SH600030\"}}",result);
             var oldResult=jdbc.queryForMap("select * from stock_analysis_result where analysis_id=?",result);var oldOperation=jdbc.queryForMap("select * from stock_analysis_operation where operation_id=?",op);
-            Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+            Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("12").load().migrate();
             assertEquals(oldResult,jdbc.queryForMap("select * from stock_analysis_result where analysis_id=?",result));
             var upgraded=jdbc.queryForMap("select * from stock_analysis_operation where operation_id=?",op);
             assertEquals(1,((Number)upgraded.remove("execution_generation")).longValue());assertEquals(1,((Number)upgraded.remove("fencing_revision")).longValue());

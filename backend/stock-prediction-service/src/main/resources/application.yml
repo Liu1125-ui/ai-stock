@@ -16,6 +16,9 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  market-use:
+    analysis-enabled: ${PREDICTION_MARKET_USE_ANALYSIS_ENABLED:false}
+    recovery-enabled: ${PREDICTION_MARKET_USE_RECOVERY_ENABLED:false}
   portfolio-question:
     enabled: ${PORTFOLIO_QUESTION_ENABLED:false}
     max-facts: ${PORTFOLIO_QUESTION_MAX_FACTS:1800}

@@ -4,5 +4,5 @@ import com.aistock.prediction.explanation.MaasClient;import com.fasterxml.jackso
  @Bean AnalysisRepository analysisRecords(JdbcTemplate jdbc,ObjectMapper m){return new AnalysisRepository(jdbc,m);}
  @Bean AnalysisMarketClient analysisMarket(@Value("${aistock.forecast.market-url:}")String base,@Value("${aistock.internal.token:}")String token,ObjectMapper m){return new HttpAnalysisMarketClient(base,token,m);}
  @Bean AnalysisPredictionSource analysisPredictionSource(JdbcTemplate jdbc,ObjectMapper m,com.aistock.prediction.verification.VerificationQueryRepository verifications){return new AnalysisPredictionSource(jdbc,m,verifications);}
- @Bean AnalysisService analysisService(AnalysisRepository r,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock,AnalysisPredictionSource source){return new AnalysisService(r,market,client,m,clock,source);}
+ @Bean AnalysisService analysisService(AnalysisRepository r,AnalysisMarketClient market,MaasClient client,ObjectMapper m,Clock clock,AnalysisPredictionSource source,com.aistock.prediction.marketuse.MarketUseOwnerService uses){return new AnalysisService(r,market,client,m,clock,source,uses);}
 }
