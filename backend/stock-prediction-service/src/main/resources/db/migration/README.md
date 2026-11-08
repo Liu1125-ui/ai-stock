@@ -13,3 +13,5 @@ V12：分析操作增加execution_generation/fencing_revision/context_ready；�
 V13：新增本库stock_analysis_market_use，绑定不可变原operation/代次、requestId、RAW、bundle回执及完成确认。FK仅指向本库分析操作；完成通知未知或回执坏损不删行、不猜测释放。旧V12迁移保全测试固定原目标12，测试夹具按子表→操作顺序清理，业务库未迁移。
 
 V14：预测/实际验证补执行代次和fencing；预测新增finished_at，新提交才记录实际终态时间，不虚构旧记录的完成时刻。新增prediction_market_use用于两种业务的原请求和固定头回执；原快照JSON与原验证版本不更新。当前仅测试库，生产迁移仍留统一验收。
+
+V15：比较父操作增加单调fencing_revision；comparison_market_use每轮保留原请求、选择与不可逆终态，FK仅连本库父操作。复合状态约束显式处理SQL NULL，禁止半终态。开发期间仅重建带专用标签容器里的stock_prediction_test以应用未提交约束修正，不接触业务库。

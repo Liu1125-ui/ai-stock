@@ -20,7 +20,7 @@ public class MarketUseClient {
     public record Request(String operationId,String generation,String requestId,String purpose,MarketUseRecords.Selector selector) {
         public Request {
             MarketLifecycleContract.identity(new UseIdentity("prediction",purpose,operationId,generation));MarketLifecycleContract.id(requestId);selector=MarketLifecycleContract.selector(selector);
-            if(!Set.of("STOCK_ANALYSIS","FORECAST","PREDICTION_VERIFICATION").contains(purpose)||!("RAW_VERSIONS".equals(selector.kind())&&selector.versionIds().size()==1||!"STOCK_ANALYSIS".equals(purpose)&&"CURRENT_HEADS".equals(selector.kind())&&selector.instruments().size()==1))throw invalid();
+            boolean valid=switch(purpose){case "STOCK_ANALYSIS"->"RAW_VERSIONS".equals(selector.kind())&&selector.versionIds().size()==1;case "FORECAST","PREDICTION_VERIFICATION"->("RAW_VERSIONS".equals(selector.kind())&&selector.versionIds().size()==1)||("CURRENT_HEADS".equals(selector.kind())&&selector.instruments().size()==1);case "COMPARISON"->"COMPARISON_EVIDENCE".equals(selector.kind())&&selector.evidence().size()>=2&&selector.evidence().size()<=3;default->false;};if(!valid)throw invalid();
         }
         public Request(String operationId,String generation,String requestId,String rawVersionId){this(operationId,generation,requestId,"STOCK_ANALYSIS",new MarketUseRecords.Selector("RAW_VERSIONS",List.of(rawVersionId),null,null));}
         public String rawVersionId(){return "RAW_VERSIONS".equals(selector.kind())?selector.versionIds().get(0):null;}
@@ -50,10 +50,12 @@ public class MarketUseClient {
         fields(n,Set.of("requestId","protocolVersion","bundleId","owner","purpose","ownerOperationId","generation","state","versionIds","uses"));
         for(var e:r.identity().entrySet())if(!n.path(e.getKey()).isTextual()||!e.getValue().equals(n.path(e.getKey()).asText()))throw invalid();
         if(!MarketLifecycleContract.PROTOCOL.equals(text(n,"protocolVersion"))||request&&!r.requestId().equals(text(n,"requestId"))||!request&&!n.path("requestId").isNull())throw invalid();
-        if(!n.path("versionIds").isArray()||n.path("versionIds").size()!=1||!n.path("versionIds").get(0).isTextual()||r.rawVersionId()!=null&&!r.rawVersionId().equals(n.path("versionIds").get(0).asText()))throw invalid();
-        if(!n.path("uses").isArray()||n.path("uses").size()!=1)throw invalid();var use=n.path("uses").get(0);fields(use,Set.of("useId","versionId","lifecycleRevision"));MarketLifecycleContract.id(text(use,"useId"));MarketLifecycleContract.revision(text(use,"lifecycleRevision"));if(!n.path("versionIds").get(0).asText().equals(text(use,"versionId")))throw invalid();
-        return new Receipt(text(n,"bundleId"),text(n,"state"),List.of(n.path("versionIds").get(0).asText()));
+        int expected=switch(r.selector().kind()){case "RAW_VERSIONS"->r.selector().versionIds().size();case "CURRENT_HEADS"->r.selector().instruments().size();default->r.selector().evidence().size();};
+        if(!n.path("versionIds").isArray()||n.path("versionIds").size()!=expected)throw invalid();var values=new ArrayList<String>();for(var value:n.path("versionIds")){if(!value.isTextual())throw invalid();values.add(value.asText());}var versions=MarketLifecycleContract.versionSet(values);if(r.selector().versionIds()!=null&&!r.selector().versionIds().equals(versions))throw invalid();
+        if(!n.path("uses").isArray()||n.path("uses").size()!=expected)throw invalid();var used=new TreeSet<String>();var ids=new HashSet<String>();for(var use:n.path("uses")){fields(use,Set.of("useId","versionId","lifecycleRevision"));var useId=text(use,"useId");MarketLifecycleContract.id(useId);if(!ids.add(useId)||!used.add(text(use,"versionId")))throw invalid();MarketLifecycleContract.revision(text(use,"lifecycleRevision"));}if(!versions.equals(List.copyOf(used)))throw invalid();
+        return new Receipt(text(n,"bundleId"),text(n,"state"),versions);
     }
+
     private JsonNode call(String path,Object payload,boolean missing){
         if(token==null||token.isBlank())throw unavailable();CompletableFuture<HttpResponse<byte[]>> future=null;var body=new LimitedBody();
         try{

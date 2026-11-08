@@ -35,8 +35,9 @@ public final class ComparisonRepository {
             fingerprint(row,input);
             var prior=receipt(row,now);
             if(inserted==0&&(!prior.state().equals("RUNNING")||!prior.expired()))return new Claim(false,null,prior,false);
-            var generation=UUID.randomUUID();
-            jdbc.update("UPDATE stock_comparison_operation SET lease_generation=?,lease_until=? WHERE owner_id=? AND request_id=?",generation.toString(),ts(now.plusSeconds(45)),owner.toString(),input.requestId().toString());
+            if(row.get("lease_generation")!=null)useTerminal(UUID.fromString(row.get("lease_generation").toString()),"FAILED",UUID.fromString(row.get("lease_generation").toString()),now,((Number)row.get("fencing_revision")).longValue()+1);
+            UUID generation;do{generation=UUID.randomUUID();}while(generation.toString().equals(row.get("lease_generation"))||jdbc.queryForObject("select count(*) from comparison_market_use where execution_id=?",Integer.class,generation.toString())!=0);
+            jdbc.update("UPDATE stock_comparison_operation SET lease_generation=?,lease_until=?,fencing_revision=fencing_revision+1 WHERE owner_id=? AND request_id=?",generation.toString(),ts(now.plusSeconds(45)),owner.toString(),input.requestId().toString());
             return new Claim(true,generation,receipt(rows(owner,input.requestId(),false).get(0),now),inserted==1);
         });
     }
@@ -50,20 +51,33 @@ public final class ComparisonRepository {
             summary.remove(List.of("sourceRefs","sourceHash"));
             summary.path("stocks").forEach(stock->((ObjectNode)stock).remove(List.of("chart","dataIssues")));
             jdbc.update("INSERT INTO stock_comparison_result(comparison_id,owner_id,result_json,summary_json,source_snapshots_json,source_hash,created_at) VALUES(?,?,?,?,?,?,?)",id.toString(),owner.toString(),json(result),json(summary),json(sources),calculation.sourceHash(),ts(now));
-            int updated=jdbc.update("UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?,lease_until=NULL,error_code=NULL WHERE owner_id=? AND request_id=? AND state='RUNNING' AND lease_generation=? AND lease_until>?",id.toString(),owner.toString(),input.requestId().toString(),generation.toString(),ts(now));
+            int updated=jdbc.update("UPDATE stock_comparison_operation SET state='SUCCEEDED',result_id=?,lease_until=NULL,error_code=NULL,fencing_revision=fencing_revision+1 WHERE owner_id=? AND request_id=? AND state='RUNNING' AND lease_generation=? AND lease_until>?",id.toString(),owner.toString(),input.requestId().toString(),generation.toString(),ts(now));
             if(updated!=1)throw ComparisonErrors.conflict();
+            useTerminal(generation,"SUCCEEDED",id,now,((Number)row.get("fencing_revision")).longValue()+1);
             return receipt(rows(owner,input.requestId(),false).get(0),now);
         });
     }
     public Operation fail(UUID owner,Input input,UUID generation,String error,Instant now) {
         return tx.execute(status->{
-            ownedLease(owner,input,generation,now);
+            var row=ownedLease(owner,input,generation,now);
             String safe=error!=null&&error.matches("[A-Z0-9_]{1,64}")?error:"COMPARISON_MARKET_UNAVAILABLE";
-            int updated=jdbc.update("UPDATE stock_comparison_operation SET state='FAILED',error_code=?,lease_until=NULL WHERE owner_id=? AND request_id=? AND state='RUNNING' AND lease_generation=? AND lease_until>?",safe,owner.toString(),input.requestId().toString(),generation.toString(),ts(now));
+            int updated=jdbc.update("UPDATE stock_comparison_operation SET state='FAILED',error_code=?,lease_until=NULL,fencing_revision=fencing_revision+1 WHERE owner_id=? AND request_id=? AND state='RUNNING' AND lease_generation=? AND lease_until>?",safe,owner.toString(),input.requestId().toString(),generation.toString(),ts(now));
             if(updated!=1)throw ComparisonErrors.conflict();
+            useTerminal(generation,"FAILED",generation,now,((Number)row.get("fencing_revision")).longValue()+1);
             return receipt(rows(owner,input.requestId(),false).get(0),now);
         });
     }
+    /** Called while the parent request lock is held; retirement becomes visible atomically with its fence. */
+    private void useTerminal(UUID execution,String state,UUID result,Instant now,long revision){jdbc.update("update comparison_market_use set terminal_state=?,terminal_at=?,terminal_revision=?,result_identity=? where execution_id=? and terminal_state is null",state,ts(now),revision,result.toString(),execution.toString());}
+    public com.aistock.common.marketlifecycle.MarketUseRecords.Selector useInput(UUID owner,Input input,UUID execution,Instant now){return tx.execute(s->{ownedLease(owner,input,execution,now);var pairs=new ArrayList<com.aistock.common.marketlifecycle.MarketUseRecords.EvidenceBinding>();for(int i=0;i<input.instrumentIds().size();i++)pairs.add(new com.aistock.common.marketlifecycle.MarketUseRecords.EvidenceBinding(input.instrumentIds().get(i),input.evidenceIds().get(i).toString()));return com.aistock.common.marketlifecycle.MarketLifecycleContract.selector(new com.aistock.common.marketlifecycle.MarketUseRecords.Selector("COMPARISON_EVIDENCE",null,pairs,null));});}
+    public JsonNode executionTerminal(UUID execution,Instant now){return tx.execute(s->{
+        var pointers=jdbc.queryForList("select owner_id,request_id from comparison_market_use where execution_id=?",execution.toString());if(pointers.size()!=1)throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();var pointer=pointers.get(0);var owner=UUID.fromString(pointer.get("owner_id").toString());var request=UUID.fromString(pointer.get("request_id").toString());var parent=rows(owner,request,true);if(parent.size()!=1)throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();var row=parent.get(0);var use=jdbc.queryForMap("select * from comparison_market_use where execution_id=? for update",execution.toString());
+        if(use.get("terminal_state")==null){long fence=((Number)row.get("fencing_revision")).longValue();if(execution.toString().equals(row.get("lease_generation"))){
+            if("RUNNING".equals(row.get("state"))){if(row.get("lease_until")!=null&&now.isBefore(instant(row.get("lease_until"))))throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();UUID retired;do{retired=UUID.randomUUID();}while(retired.equals(execution));jdbc.update("update stock_comparison_operation set lease_generation=?,fencing_revision=fencing_revision+1 where owner_id=? and request_id=? and lease_generation=? and state='RUNNING'",retired.toString(),owner.toString(),request.toString(),execution.toString());fence++;useTerminal(execution,"FAILED",execution,now,fence);}
+            else{boolean success="SUCCEEDED".equals(row.get("state"));if(success&&row.get("result_id")==null)throw com.aistock.prediction.marketuse.MarketUseClient.unavailable();useTerminal(execution,success?"SUCCEEDED":"FAILED",success?UUID.fromString(row.get("result_id").toString()):execution,now,Math.max(1,fence));}
+        }else useTerminal(execution,"FAILED",execution,now,Math.max(1,fence));use=jdbc.queryForMap("select * from comparison_market_use where execution_id=?",execution.toString());}
+        return mapper.createObjectNode().put("state",use.get("terminal_state").toString()).put("terminalAt",instant(use.get("terminal_at")).toString()).put("fencingRevision",use.get("terminal_revision").toString()).put("resultIdentity",use.get("result_identity").toString());
+    });}
     private Map<String,Object> ownedLease(UUID owner,Input input,UUID generation,Instant now) {
         var found=rows(owner,input.requestId(),true);
         if(found.isEmpty())throw ComparisonErrors.conflict();

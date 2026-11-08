@@ -17,6 +17,7 @@ spring:
             readTimeout: 3000
 aistock:
   market-use:
+    comparison-enabled: ${PREDICTION_MARKET_USE_COMPARISON_ENABLED:false}
     forecast-enabled: ${PREDICTION_MARKET_USE_FORECAST_ENABLED:false}
     verification-enabled: ${PREDICTION_MARKET_USE_VERIFICATION_ENABLED:false}
     analysis-enabled: ${PREDICTION_MARKET_USE_ANALYSIS_ENABLED:false}
