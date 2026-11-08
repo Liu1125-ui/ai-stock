@@ -42,6 +42,7 @@ public final class HttpComparisonTaskClient implements ComparisonTaskClient {
    "rawContentHash",s.rawContentHash(),"start",s.start(),"end",s.end(),"definition",s.definition(),"leaseUntil",c.leaseUntil());
   try{return result(data(http.call("/internal/v1/market/comparison-refresh",body,executeTimeout)),c);}
   catch(ComparisonTaskHttp.Remote e){
+   if(MarketUseTaskErrors.definitive(e.status,e.code))return new MarketRefreshClient.Result(c.attemptId(),"FAILED",null,e.code);
    if((e.status==401||e.status==403))return new MarketRefreshClient.Result(c.attemptId(),"FAILED",null,"COMPARISON_ACCESS_DENIED");
    if(e.status>=400&&e.status<500&&e.status!=409&&Set.of("COMPARISON_REQUEST_INVALID","COMPARISON_RAW_INCOMPATIBLE",
      "COMPARISON_CALENDAR_UNAVAILABLE","COMPARISON_RAW_UNAVAILABLE","RESOURCE_NOT_FOUND").contains(e.code))

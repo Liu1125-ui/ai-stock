@@ -20,3 +20,5 @@ active事件每个持久轮次固定cutoff；跨北京时间20点或跨日后仅
 COMPARISON_UPDATE上下文在MS04本库固定周期、RAW引用、窗口和尝试上限，日键由服务生成。claim与pendingReceipts按启用类型筛选；比较退避900/1800秒，人工retry按累计尝试守住原预算。
 
 ComparisonUpdatePlan在上海20点后只读就绪并建立当天任务；HttpComparisonTaskClient使用45/3/5秒独立期限、256KiB正文且不重试。TaskWorker按两类开关筛选领取与回执，未知比较POST立即核对原编号；两个新开关默认关闭。
+
+Task5D1：MarketUseTaskErrors仅分类明确许可拒绝；执行适配器以原attempt失败，不换冻结RAW、不扩大重试白名单；receipt失败仍是未知，保留原编号核对。

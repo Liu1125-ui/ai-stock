@@ -47,4 +47,6 @@ class ComparisonTaskClientTest {
    assertTrue(Duration.ofNanos(System.nanoTime()-start).toMillis()<1800);
   }finally{release.countDown();server.stop(0);}
  }
+ @Test void deniedFrozenRawDoesNotSwitchVersionOrRetry()throws Exception{var task=UUID.randomUUID().toString();var claim=new TaskRepository.Claim(task,UUID.randomUUID().toString(),"SH600030",DAY,NOW.plusSeconds(90),"COMPARISON_UPDATE",null,null);var ctx=new ComparisonTaskRecords.Context(task,DAY,snapshot(NOW),3);var calls=new AtomicInteger();var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/",e->{calls.incrementAndGet();var body=MAPPER.readTree(e.getRequestBody());assertEquals(ctx.snapshot().rawVersionId().toString(),body.path("rawVersionId").asText());assertEquals(claim.attemptId(),body.path("operationId").asText());byte[] out="{\"code\":\"MARKET_VERSION_USE_BLOCKED\",\"data\":null}".getBytes();e.sendResponseHeaders(409,out.length);e.getResponseBody().write(out);e.close();});server.start();try{var client=new HttpComparisonTaskClient("http://127.0.0.1:"+server.getAddress().getPort(),"private",MAPPER,Clock.fixed(NOW,ZoneOffset.UTC));var result=client.execute(claim,ctx);assertEquals("FAILED",result.state());assertEquals("MARKET_VERSION_USE_BLOCKED",result.errorCode());assertEquals(1,calls.get());}finally{server.stop(0);}}
+
 }

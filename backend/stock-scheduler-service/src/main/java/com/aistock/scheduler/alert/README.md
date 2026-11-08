@@ -16,3 +16,5 @@ V6仅新增本库alert_scan_cursor、alert_calendar_refresh、alert_scan_budget�
 
 ## 当前部署状态
 SDD006B2 Task7已部署并开启本机planner/worker，模板默认false保持。扫描显式查询[today-366,today]日历覆盖而非默认审计头，真实日历刷新/事件与补查游标/重启已核验；当前停用规则无触发是正常结果。预警邮件C仍未实现，见docs/verification-sdd006b2.md。
+
+Task5D1预警prepare/evaluate执行响应仅对明确许可拒绝记录FAILED；未知状态和receipt异常继续核对，不重POST。

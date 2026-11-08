@@ -4,6 +4,8 @@ public final class AdminTaskReasons {
  private AdminTaskReasons(){}
  private static final Map<String,String> MESSAGES=messages();
  private static Map<String,String> messages(){var m=new HashMap<String,String>();
+  add(m,"行情版本当前不接受本次使用，任务已停止", "MARKET_VERSION_USE_BLOCKED","MARKET_VERSION_UNAVAILABLE","MARKET_USE_ALREADY_RELEASED");
+  add(m,"行情使用保护未就绪或凭据不匹配，请核对配置", "MARKET_USE_NOT_READY","MARKET_USE_BINDING_MISMATCH");
   add(m,"数据源响应超时，按任务计划处理", "SOURCE_TIMEOUT");
   add(m,"数据源繁忙或暂不可用", "SOURCE_BUSY","SOURCE_UNAVAILABLE","COMPARISON_SOURCE_UNAVAILABLE","VERIFICATION_SOURCE_UNAVAILABLE");
   add(m,"正在核对上次执行结果", "RESULT_UNKNOWN");
