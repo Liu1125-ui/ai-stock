@@ -23,3 +23,5 @@ portfolioQuestions.ts：本人固定估值的规则GET和问答POST/历史/恢�
 adminTasks只调用三类GET契约，使用既有认证请求器和安全整数检查。
 
 adminTaskActions.ts：任务能力/操作/原回执/历史；使用新增requestWithoutRetry保留认证代次和401处理，但不沿用403自动重发/CSRF刷新。409保留经绑定校验的data回执；恢复原请求由用户再次确认，传输层每次调用只发一次。原request与其他业务流程不变。
+
+分析操作回执在证据准备前允许contextHash=null；执行代次/修订/contextReady为兼容可选字段，前端不自行生成或修改执行代次。未知响应仍恢复原operation，不能据此重新选行情版本。

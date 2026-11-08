@@ -146,3 +146,11 @@ Task2中的releaseVerified仅为内部已核实证明的存储方法，尚未接
 预警准备专门拆为短事务内的begin及prepareLocal快照，collector保持外置；release发生在scope创建后也不能继续读取RAW。采集前checkpoint失败不转换成普通源不可用，迟到结果发布再次拒绝。公开历史行情/快照、内部回执、选项/规则边界等只读元数据不因停用被删除或改写，也不凭这些只读结果获得新的计算许可。
 
 MARKET_VERSION_EVIDENCE_GATES_ENABLED默认false，仅供隔离接入测试。强制全局启用与管理员动作仍拒绝，直到Task4/5所有owner持久执行代次、终态CAS、证明及头转发完成。Task4必须同时改Java依赖客户端和Python app/inference/publication.py的内部行情复核，要求在线调用转发同一业务凭据；历史离线候选验收保持原边界。新的业务选新头，已经登记的在途业务固定原RAW，不偷偷替换。
+
+## 15. Task4A分析持久准入（2026-11-08）
+
+先补齐分析owner的本地准入缺口：检查本地请求/配置后，以原operationId/owner/requestHash登记并提交，再读取预测引用和行情。准备状态仍为RUNNING，但contextReady=false；不得把占位requestHash宣称为已核验contextHash。缺失或错误证据先保存失败，再保留原错误响应，原operation重新请求返回失败回执；修正业务选择须使用新operationId，不允许改写原指纹。准备不持数据库事务或付费槽位。
+
+bindFacts按同代次RUNNING且未准备条件只写一次上下文；缓存查找先于共享MaaS槽申请，未命中才申请付费槽。到期准备、槽位到期、成功或失败都持久为不可再写终态；条件更新递增fencingRevision。首版同一操作不重新启动，executionGeneration固定1，传入错代次拒绝；新操作独立编号。旧记录通过V12默认1/1/true保全。
+
+本片不提供market use bundle登记、完成证明或Java/Python转发，不能据此声明Task4整体完成、凭租约释放市场凭据或启用保护。后续Task4B须把本地准入与固定manifest、能力检查及真实终态核对接通。

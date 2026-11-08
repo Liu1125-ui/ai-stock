@@ -78,12 +78,16 @@ Task3B已实施：保护旧证据入口，依据selector将预测/估值/比较/
 **Create:** backend/stock-prediction-service/src/main/java/com/aistock/prediction/marketuse/{README.md,MarketUseClient.java,MarketUseOwnerService.java,MarketUseProofController.java,MarketUseRecovery.java}；相应测试目录。
 **Modify:** backend/algorithm/app/inference/publication.py及相关算法服务路由/测试（在线行情复核必须转发同一使用凭据；离线候选不冒充在线使用）；forecast/{ForecastService.java,ForecastRepository.java,HttpForecastDependencies.java,ForecastDependencies.java}；analysis/{AnalysisService.java,AnalysisRepository.java,AnalysisMarketClient.java}；verification/{VerificationService.java,VerificationRepository.java,HttpVerificationMarketClient.java}；安全配置和必要新Flyway迁移（实施前核对当前最大序号，不覆盖旧迁移）。
 
-- [ ] 先写测试复现AnalysisService先取证据后claim的缺口，再把持久操作身份前置，保持既有请求指纹和已保存结果重放。
+- [x] 先写测试复现AnalysisService先取证据后claim的缺口，再把持久操作身份前置，保持既有请求指纹和已保存结果重放。
 - [ ] owner客户端在接线时明确核对市场侧协议及证据门禁实际开启状态，不能把协议可用当作门禁已开启。给缺少执行代次/终态CAS的仓储补本地fencing；记录使用bundle和完整版本集合，新代次不能复用旧凭据。
 - [ ] 三条链路均实现claim→绑定使用→取证据/计算→终态事务→通知核对；许可拒绝不调用模型/外部源。验证仅为新实际证据登记，旧预测快照保持只读。
 - [ ] 证明接口只返回代次/终态/版本集合/结果身份，不泄露原问题或用户身份。未知bundle响应通过原业务键读取恢复，不能重新选头。
 - [ ] 用伪HTTP依赖/独立MySQL测试取证据后停用、推理晚到、结果落库后通知丢失、owner重启、未知提交、重复请求和代次错误；确认旧快照hash不变且不产生额外AI调用。
 - [ ] 跑公共/预测/市场受影响回归，提交。不开放生产动作。
+
+### Task4分步记录（2026-11-08）
+
+Task4A先修复分析owner取证据前无持久身份的问题，增加V12代次/终态fencing和准备状态，保持原指纹、缓存及共享MaaS槽。本片已完成，公共65/预测266共331项verify、前端14项/类型检查通过，独立审查无重要问题；详见verification-sdd010b3-task4a.md。Task4第一项准入顺序可由本片证明；其余bundle登记/能力检查/终态证明/恢复以及预测、验证与Python转发仍为Task4B/C，不能勾选整个Task4或部署开启门禁。
 
 ## Task5（B3-2）：比较、持仓、预警和后台任务接入
 
