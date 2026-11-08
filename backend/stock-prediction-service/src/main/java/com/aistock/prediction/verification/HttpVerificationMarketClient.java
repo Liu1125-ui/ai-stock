@@ -1,7 +1,7 @@
 package com.aistock.prediction.verification;
 import com.fasterxml.jackson.databind.*;import java.util.*;import java.time.*;
 public final class HttpVerificationMarketClient implements VerificationMarketClient {
- static final Set<String> SOURCE_ERRORS=Set.of("SOURCE_BUSY","SOURCE_TIMEOUT","SOURCE_UNAVAILABLE","SOURCE_INVALID","ATTEMPT_EXPIRED","REALIZATION_RAW_UNAVAILABLE","REALIZATION_RAW_MISMATCH","REALIZATION_SOURCE_INVALID","REALIZATION_CALENDAR_INVALID","REALIZATION_ORIGIN_MISSING","REALIZATION_REQUEST_INVALID","REALIZATION_RECORD_INVALID","REALIZATION_OPERATION_CONFLICT","REALIZATION_PAYLOAD_TOO_LARGE");
+ static final Set<String> SOURCE_ERRORS=Set.of("MARKET_USE_BINDING_MISMATCH","MARKET_USE_ALREADY_RELEASED","MARKET_VERSION_USE_BLOCKED","MARKET_USE_NOT_READY","MARKET_USE_UNAVAILABLE","SOURCE_BUSY","SOURCE_TIMEOUT","SOURCE_UNAVAILABLE","SOURCE_INVALID","ATTEMPT_EXPIRED","REALIZATION_RAW_UNAVAILABLE","REALIZATION_RAW_MISMATCH","REALIZATION_SOURCE_INVALID","REALIZATION_CALENDAR_INVALID","REALIZATION_ORIGIN_MISSING","REALIZATION_REQUEST_INVALID","REALIZATION_RECORD_INVALID","REALIZATION_OPERATION_CONFLICT","REALIZATION_PAYLOAD_TOO_LARGE");
  private final String base;private final VerificationDependencyHttp http;private final int prepareSeconds,readSeconds;
  public HttpVerificationMarketClient(String base,String token,ObjectMapper mapper){this(base,token,mapper,50,10);}
  HttpVerificationMarketClient(String base,String token,ObjectMapper mapper,int prepareSeconds,int readSeconds){this.base=base;this.http=new VerificationDependencyHttp(token,mapper);this.prepareSeconds=prepareSeconds;this.readSeconds=readSeconds;}

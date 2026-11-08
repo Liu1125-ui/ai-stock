@@ -18,3 +18,5 @@ D3B2到期发现：内部身份保护的GET /internal/v1/prediction-verification
 
 ## 行情修订影响范围
 /internal/v1/prediction-verifications/affected按证券查询成功且首目标已到期的预测，含hidden与current已完整结果；有界UUID分页，仍限制origin+90和截止日。只查询MS03本库，不改写原预测。
+
+SDD010B3 Task4C：新实际证据单独登记PREDICTION_VERIFICATION，沿用原operationId与冻结请求。尚未到期直接SKIPPED，不申请凭据；到期后取固定RAW的实际证据，核对RAW一致再计算。AVAILABLE映射为内部SUCCEEDED证明，结果身份为验证版本；错代次和迟到写入不能改终态。原forecast snapshot_json保持只读，新增验证仍独立保存。

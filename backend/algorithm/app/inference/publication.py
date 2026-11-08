@@ -10,11 +10,11 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):return None
 
 
-def read_business(base,path,unavailable,not_found=None):
+def read_business(base,path,unavailable,not_found=None,market_use=None):
     token=os.environ.get('SERVICE_TOKEN','')
     if not token or not base:raise PublicationFailure(unavailable)
     try:
-        request=Request(base.rstrip('/')+path,headers={'X-Service-Token':token,'Accept':'application/json'})
+        request=Request(base.rstrip('/')+path,headers={'X-Service-Token':token,'Accept':'application/json',**(market_use or {})})
         with build_opener(NoRedirect()).open(request,timeout=3) as response:
             raw=response.read(65537)
             if len(raw)>65536:raise PublicationFailure(unavailable)
@@ -39,14 +39,17 @@ def fetch_publication(body):
 
 
 def fetch_window(body):
+    from .market_use import validate_usage
+    try:usage=validate_usage(body.get('_marketUse'))
+    except (ValueError,TypeError,AttributeError):raise PublicationFailure('MODEL_MARKET_USE_INVALID') from None
     # Both values are canonical, validated IDs; the host/path never comes from the request.
     path='/internal/v1/market/forecast-window?instrumentId='+body['instrumentId']+'&inputVersionId='+body['inputVersionId']
-    data=read_business(os.environ.get('MARKET_INPUT_AUTHORITY_URL',''),path,'MODEL_INPUT_UNAVAILABLE')
+    data=read_business(os.environ.get('MARKET_INPUT_AUTHORITY_URL',''),path,'MODEL_INPUT_UNAVAILABLE',market_use=usage)
     if data.get('instrumentId')!=body['instrumentId'] or data.get('inputVersionId')!=body['inputVersionId']:
         raise PublicationFailure('MODEL_INPUT_INCOMPATIBLE')
     if data.get('freshness')!='FRESH':raise PublicationFailure('MODEL_INPUT_NOT_CURRENT')
-    # Date freshness does not detect revisions with the same last trading date.
-    head=read_business(os.environ.get('MARKET_INPUT_AUTHORITY_URL',''),'/internal/v1/market/forecast-raw-window?instrumentId='+body['instrumentId'],'MODEL_INPUT_UNAVAILABLE')
+    # Both reads forward the same usage: the market pins its bound RAW, not a new live head.
+    head=read_business(os.environ.get('MARKET_INPUT_AUTHORITY_URL',''),'/internal/v1/market/forecast-raw-window?instrumentId='+body['instrumentId'],'MODEL_INPUT_UNAVAILABLE',market_use=usage)
     if (head.get('instrumentId')!=body['instrumentId'] or head.get('state')!='AVAILABLE'
             or head.get('provider')!='baostock' or head.get('priceBasis')!='RAW'):
         raise PublicationFailure('MODEL_INPUT_INCOMPATIBLE')

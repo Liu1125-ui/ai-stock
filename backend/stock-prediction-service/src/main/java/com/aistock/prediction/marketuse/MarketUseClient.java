@@ -17,9 +17,14 @@ import org.springframework.http.HttpStatus;
 
 /** Fixed market endpoint, strict bounded responses, and no implicit mutation retry. */
 public class MarketUseClient {
-    public record Request(String operationId,String generation,String requestId,String rawVersionId) {
-        public Request {MarketLifecycleContract.identity(new UseIdentity("prediction","STOCK_ANALYSIS",operationId,generation));MarketLifecycleContract.id(requestId);MarketLifecycleContract.id(rawVersionId);}
-        public Map<String,String> identity(){return Map.of("owner","prediction","purpose","STOCK_ANALYSIS","ownerOperationId",operationId,"generation",generation);}
+    public record Request(String operationId,String generation,String requestId,String purpose,MarketUseRecords.Selector selector) {
+        public Request {
+            MarketLifecycleContract.identity(new UseIdentity("prediction",purpose,operationId,generation));MarketLifecycleContract.id(requestId);selector=MarketLifecycleContract.selector(selector);
+            if(!Set.of("STOCK_ANALYSIS","FORECAST","PREDICTION_VERIFICATION").contains(purpose)||!("RAW_VERSIONS".equals(selector.kind())&&selector.versionIds().size()==1||!"STOCK_ANALYSIS".equals(purpose)&&"CURRENT_HEADS".equals(selector.kind())&&selector.instruments().size()==1))throw invalid();
+        }
+        public Request(String operationId,String generation,String requestId,String rawVersionId){this(operationId,generation,requestId,"STOCK_ANALYSIS",new MarketUseRecords.Selector("RAW_VERSIONS",List.of(rawVersionId),null,null));}
+        public String rawVersionId(){return "RAW_VERSIONS".equals(selector.kind())?selector.versionIds().get(0):null;}
+        public Map<String,String> identity(){return Map.of("owner","prediction","purpose",purpose,"ownerOperationId",operationId,"generation",generation);}
     }
     public record Receipt(String bundleId,String state,List<String> versionIds) {
         public Receipt {MarketLifecycleContract.id(bundleId);if(!Set.of("ACTIVE","RELEASED").contains(state))throw invalid();versionIds=MarketLifecycleContract.versionSet(versionIds);}
@@ -37,17 +42,17 @@ public class MarketUseClient {
         var n=call(BASE+"/capabilities",null,false);
         if(!MarketLifecycleContract.PROTOCOL.equals(n.path("protocolVersion").asText())||!n.path("protocolEnabled").isBoolean()||!n.path("protocolEnabled").booleanValue()||!n.path("evidenceGatesEnabled").isBoolean()||!n.path("evidenceGatesEnabled").booleanValue())throw notReady();
     }
-    public Receipt register(Request r){var body=new HashMap<String,Object>(r.identity());body.put("requestId",r.requestId());body.put("selector",Map.of("kind","RAW_VERSIONS","versionIds",List.of(r.rawVersionId())));return receipt(call(BASE,body,false),r,true);}
+    public Receipt register(Request r){var body=new HashMap<String,Object>(r.identity());body.put("requestId",r.requestId());body.put("selector",r.selector());return receipt(call(BASE,body,false),r,true);}
     public Optional<Receipt> find(Request r){var n=call(BASE+"/requests/"+r.requestId()+query(r),null,true);return n==null?Optional.empty():Optional.of(receipt(n,r,true));}
     public Receipt complete(Request r,Receipt original){var result=receipt(call(BASE+"/"+original.bundleId()+"/completion",r.identity(),false),r,false);if(!original.bundleId().equals(result.bundleId())||!original.versionIds().equals(result.versionIds())||!"RELEASED".equals(result.state()))throw invalid();return result;}
-    private String query(Request r){return "?owner=prediction&purpose=STOCK_ANALYSIS&ownerOperationId="+r.operationId()+"&generation="+r.generation();}
+    private String query(Request r){return "?owner=prediction&purpose="+r.purpose()+"&ownerOperationId="+r.operationId()+"&generation="+r.generation();}
     private Receipt receipt(JsonNode n,Request r,boolean request){
         fields(n,Set.of("requestId","protocolVersion","bundleId","owner","purpose","ownerOperationId","generation","state","versionIds","uses"));
         for(var e:r.identity().entrySet())if(!n.path(e.getKey()).isTextual()||!e.getValue().equals(n.path(e.getKey()).asText()))throw invalid();
         if(!MarketLifecycleContract.PROTOCOL.equals(text(n,"protocolVersion"))||request&&!r.requestId().equals(text(n,"requestId"))||!request&&!n.path("requestId").isNull())throw invalid();
-        if(!n.path("versionIds").isArray()||n.path("versionIds").size()!=1||!n.path("versionIds").get(0).isTextual()||!r.rawVersionId().equals(n.path("versionIds").get(0).asText()))throw invalid();
-        if(!n.path("uses").isArray()||n.path("uses").size()!=1)throw invalid();var use=n.path("uses").get(0);fields(use,Set.of("useId","versionId","lifecycleRevision"));MarketLifecycleContract.id(text(use,"useId"));MarketLifecycleContract.revision(text(use,"lifecycleRevision"));if(!r.rawVersionId().equals(text(use,"versionId")))throw invalid();
-        return new Receipt(text(n,"bundleId"),text(n,"state"),List.of(r.rawVersionId()));
+        if(!n.path("versionIds").isArray()||n.path("versionIds").size()!=1||!n.path("versionIds").get(0).isTextual()||r.rawVersionId()!=null&&!r.rawVersionId().equals(n.path("versionIds").get(0).asText()))throw invalid();
+        if(!n.path("uses").isArray()||n.path("uses").size()!=1)throw invalid();var use=n.path("uses").get(0);fields(use,Set.of("useId","versionId","lifecycleRevision"));MarketLifecycleContract.id(text(use,"useId"));MarketLifecycleContract.revision(text(use,"lifecycleRevision"));if(!n.path("versionIds").get(0).asText().equals(text(use,"versionId")))throw invalid();
+        return new Receipt(text(n,"bundleId"),text(n,"state"),List.of(n.path("versionIds").get(0).asText()));
     }
     private JsonNode call(String path,Object payload,boolean missing){
         if(token==null||token.isBlank())throw unavailable();CompletableFuture<HttpResponse<byte[]>> future=null;var body=new LimitedBody();

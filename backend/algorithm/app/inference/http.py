@@ -6,7 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter,Header,HTTPException,Request
 from starlette.concurrency import run_in_threadpool
 router=APIRouter();_INFERENCE_SLOT=threading.BoundedSemaphore(1)
-ERRORS={'MODEL_NOT_PUBLISHED','MODEL_PUBLICATION_UNAVAILABLE','MODEL_PUBLICATION_MISMATCH','MODEL_INPUT_NOT_CURRENT','MODEL_INPUT_UNAVAILABLE','MODEL_ARTIFACT_NOT_CONFIGURED','MODEL_ARTIFACT_INVALID','MODEL_ARTIFACT_NOT_FOUND','MODEL_REQUEST_INVALID','MODEL_MANIFEST_HASH_MISMATCH','MODEL_MANIFEST_INVALID','MODEL_CHECKPOINT_HASH_MISMATCH','MODEL_CHECKPOINT_INVALID','MODEL_INPUT_INVALID','MODEL_INPUT_INCOMPATIBLE','MODEL_OUTPUT_INVALID','MODEL_VALIDATION_FAILED','MODEL_VALIDATION_TIMEOUT','MODEL_VALIDATION_BUSY','MODEL_WORKER_INVALID'}
+ERRORS={'MODEL_MARKET_USE_INVALID','MODEL_NOT_PUBLISHED','MODEL_PUBLICATION_UNAVAILABLE','MODEL_PUBLICATION_MISMATCH','MODEL_INPUT_NOT_CURRENT','MODEL_INPUT_UNAVAILABLE','MODEL_ARTIFACT_NOT_CONFIGURED','MODEL_ARTIFACT_INVALID','MODEL_ARTIFACT_NOT_FOUND','MODEL_REQUEST_INVALID','MODEL_MANIFEST_HASH_MISMATCH','MODEL_MANIFEST_INVALID','MODEL_CHECKPOINT_HASH_MISMATCH','MODEL_CHECKPOINT_INVALID','MODEL_INPUT_INVALID','MODEL_INPUT_INCOMPATIBLE','MODEL_OUTPUT_INVALID','MODEL_VALIDATION_FAILED','MODEL_VALIDATION_TIMEOUT','MODEL_VALIDATION_BUSY','MODEL_WORKER_INVALID'}
 
 def failure(code):return {'state':code,'result':None}
 
@@ -36,6 +36,10 @@ async def infer_published(request:Request,x_service_token:str|None=Header(defaul
     try:
         if any(not isinstance(body[key],str) or str(UUID(body[key]))!=body[key] for key in ('modelId','inputVersionId')) or not isinstance(body['instrumentId'],str) or not re.fullmatch(r'(SH|SZ)[0-9]{6}',body['instrumentId']):raise ValueError()
     except (ValueError,TypeError,AttributeError):raise HTTPException(status_code=422,detail='MODEL_REQUEST_INVALID') from None
+    from .market_use import request_usage
+    try:usage=request_usage(request.headers)
+    except (ValueError,TypeError,AttributeError):raise HTTPException(status_code=422,detail='MODEL_MARKET_USE_INVALID') from None
+    if usage:body['_marketUse']=usage
     return await run_in_threadpool(run_worker,body)
 
 @router.post('/internal/v1/model-artifacts/validate')

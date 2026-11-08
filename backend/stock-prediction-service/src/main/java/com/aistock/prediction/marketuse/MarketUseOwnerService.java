@@ -17,6 +17,7 @@ public class MarketUseOwnerService {
     private record Binding(MarketUseClient.Request request,boolean started,MarketUseClient.Receipt receipt,boolean acked){}
     private final JdbcTemplate jdbc;private final ObjectMapper json;private final AnalysisRepository analyses;private final MarketUseClient client;private final Clock clock;private final boolean enabled;private final TransactionTemplate tx;
     public MarketUseOwnerService(JdbcTemplate jdbc,ObjectMapper json,AnalysisRepository analyses,MarketUseClient client,Clock clock,boolean enabled){this.jdbc=jdbc;this.json=json;this.analyses=analyses;this.client=client;this.clock=clock;this.enabled=enabled;tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));tx.setTimeout(5);}
+    public boolean enabled(){return enabled;}
     public MarketUseContext.Scope acquire(UUID operation,long generation){
         if(!enabled)return MarketUseContext.empty();var binding=prepare(operation,generation);client.requireReady();
         if(binding.receipt()==null){

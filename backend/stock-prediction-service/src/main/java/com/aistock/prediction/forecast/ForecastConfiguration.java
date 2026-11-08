@@ -4,5 +4,5 @@ import org.springframework.context.annotation.*;import org.springframework.beans
 @Configuration public class ForecastConfiguration {
  @Bean ForecastRepository forecasts(JdbcTemplate jdbc,ObjectMapper mapper,Clock clock){return new ForecastRepository(jdbc,mapper,clock);}
  @Bean ForecastDependencies forecastDependencies(@Value("${aistock.forecast.market-url:http://127.0.0.1:18082}")String market,@Value("${aistock.algorithm.url:}")String algorithm,@Value("${aistock.internal.token:}")String token,ObjectMapper mapper){return new HttpForecastDependencies(market,algorithm,token,mapper);}
- @Bean ForecastService forecastService(ForecastRepository forecasts,ModelRepository models,ForecastDependencies dependencies,ObjectMapper mapper,Clock clock){return new ForecastService(forecasts,models,dependencies,mapper,clock);}
+ @Bean ForecastService forecastService(ForecastRepository forecasts,ModelRepository models,ForecastDependencies dependencies,ObjectMapper mapper,Clock clock,com.aistock.prediction.marketuse.PredictionMarketUseOwner uses){return new ForecastService(forecasts,models,dependencies,mapper,clock,uses);}
 }

@@ -11,7 +11,7 @@ app = FastAPI(title="AI Stock Algorithm", version="0.1.0")
 
 @app.get("/health")
 def health():
-    return {"status": "UP", "inference": "PUBLICATION_CHECK_REQUIRED" if os.environ.get("PREDICTION_MODEL_AUTHORITY_URL", "") else "UNAVAILABLE", "candidateValidation": "CONFIGURED" if os.environ.get("MODEL_ARTIFACT_ROOT", "") else "NOT_CONFIGURED"}
+    return {"marketUseProtocol":"market-version-use-v1","marketUseRequired":os.environ.get("MARKET_VERSION_USE_REQUIRED","false").strip().lower()=="true","status": "UP", "inference": "PUBLICATION_CHECK_REQUIRED" if os.environ.get("PREDICTION_MODEL_AUTHORITY_URL", "") else "UNAVAILABLE", "candidateValidation": "CONFIGURED" if os.environ.get("MODEL_ARTIFACT_ROOT", "") else "NOT_CONFIGURED"}
 
 
 @app.post("/internal/v1/market/collect")
