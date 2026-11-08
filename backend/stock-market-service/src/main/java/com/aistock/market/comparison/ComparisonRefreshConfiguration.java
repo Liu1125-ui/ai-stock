@@ -12,7 +12,7 @@ public class ComparisonRefreshConfiguration {
  @Bean ComparisonRefreshRepository comparisonRefreshRepository(MarketVersionRepository market,ObjectMapper mapper,Clock clock){
   return new ComparisonRefreshRepository(market.jdbc(),new ComparisonEvidenceRepository(market,mapper,clock),new ComparisonEvidenceValidator(clock),mapper,clock);
  }
- @Bean ComparisonRefreshService comparisonRefreshService(ComparisonRefreshRepository records,ComparisonUpdateQuery query,ComparisonCollector collector,Clock clock){
-  return new ComparisonRefreshService(records,query,collector,clock);
+ @Bean ComparisonRefreshService comparisonRefreshService(ComparisonRefreshRepository records,ComparisonUpdateQuery query,ComparisonCollector collector,Clock clock,com.aistock.market.marketlifecycle.MarketComparisonUseOwner uses){
+  return new ComparisonRefreshService(records,query,collector,clock,uses);
  }
 }

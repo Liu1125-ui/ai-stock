@@ -12,3 +12,5 @@ V15：分离内容发布事实与新使用许可，新增生命周期、使用bu
 V16：内部USE/ACTION命令身份锁，解决首次登记没有bundle行可锁的问题；无新业务数据或公共接口。USE锁按owner/operation/generation串行，已绑定用途不能改变。V15迁移专项固定验证到V15，新仓储集成测试通过夹具迁移到最新V16；仅测试环境执行。
 
 V17：bundle追加可空selector_json保留原选择，新增use_request传输幂等回执表；旧selector为空只能在相同selectorHash的原登记重放时补齐。新回执引用bundle，测试清理先删request再删bundle。未在业务库执行。
+
+V18给比较刷新receipt增加fencing及本地使用记录；只新增列/表，不更改旧内容、头或证据。

@@ -26,6 +26,8 @@ aistock:
     notification-url: ${REFERENCE_NOTIFICATION_URL:http://127.0.0.1:18085}
   market:
     lifecycle:
+      local-comparison-enabled: ${MARKET_LOCAL_COMPARISON_USE_ENABLED:false}
+      local-comparison-recovery-enabled: ${MARKET_LOCAL_COMPARISON_USE_RECOVERY_ENABLED:false}
       evidence-gates-enabled: ${MARKET_VERSION_EVIDENCE_GATES_ENABLED:false}
       protocol-enabled: ${MARKET_VERSION_USE_PROTOCOL_ENABLED:false}
       reconcile-enabled: ${MARKET_VERSION_USE_RECONCILE_ENABLED:false}

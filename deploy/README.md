@@ -53,3 +53,5 @@ Task5A新增PREDICTION_MARKET_USE_COMPARISON_ENABLED，模板false。仍未齐�
 Task5B PREDICTION_MARKET_USE_PORTFOLIO_ENABLED默认false；全局尚未完成消费者检查，不部署开启。
 
 Task5C新增通知侧使用登记与恢复开关，默认false；独立固定MARKET_USE_URL映射容器行情服务，不能提前开启全局动作。
+
+Task5D2 MARKET_LOCAL_COMPARISON_USE_ENABLED/RECOVERY_ENABLED默认false；开启前必须同版本启用protocol和evidence gates。其他本地派生尚未完成，全局enforced仍拒绝开启，当前不部署。

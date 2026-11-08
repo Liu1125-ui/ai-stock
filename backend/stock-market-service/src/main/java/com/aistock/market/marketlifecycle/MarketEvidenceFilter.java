@@ -14,9 +14,10 @@ import org.springframework.web.util.UrlPathHelper;
 /** Runs after CandidateRequestFilter, which authenticates and bounds the original payload. */
 @Component @Order(Ordered.HIGHEST_PRECEDENCE+11)
 public final class MarketEvidenceFilter extends OncePerRequestFilter {
-    private final MarketEvidenceGate gate;private final ObjectMapper json;
-    public MarketEvidenceFilter(MarketEvidenceGate gate,ObjectMapper json){this.gate=gate;this.json=json;}
-    @Override protected boolean shouldNotFilter(HttpServletRequest request){return !gate.enabled()||MarketEvidenceGate.purposes(new UrlPathHelper().getPathWithinApplication(request)).isEmpty();}
+    private final boolean localComparison;private final MarketEvidenceGate gate;private final ObjectMapper json;
+    public MarketEvidenceFilter(MarketEvidenceGate gate,ObjectMapper json){this(gate,json,false);}
+    @org.springframework.beans.factory.annotation.Autowired public MarketEvidenceFilter(MarketEvidenceGate gate,ObjectMapper json,@org.springframework.beans.factory.annotation.Value("${aistock.market.lifecycle.local-comparison-enabled:false}")boolean localComparison){this.localComparison=localComparison;this.gate=gate;this.json=json;}
+    @Override protected boolean shouldNotFilter(HttpServletRequest request){return localComparison&&"POST".equals(request.getMethod())&&"/internal/v1/market/comparison-refresh".equals(new UrlPathHelper().getPathWithinApplication(request))||!gate.enabled()||MarketEvidenceGate.purposes(new UrlPathHelper().getPathWithinApplication(request)).isEmpty();}
     @Override protected void doFilterInternal(HttpServletRequest r,HttpServletResponse s,FilterChain chain)throws IOException,ServletException {
         s.setHeader("Cache-Control","no-store");
         try(var scope=gate.open(r,MarketEvidenceGate.purposes(new UrlPathHelper().getPathWithinApplication(r)))) {chain.doFilter(r,s);}

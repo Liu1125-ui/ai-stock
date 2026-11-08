@@ -198,3 +198,7 @@ V15为每个执行身份建立独立comparison_market_use，保存原owner/reque
 ## 21. Task5D1调度明确拒绝语义
 
 执行请求收到409明确版本/凭据拒绝，或503 MARKET_USE_NOT_READY，以原attemptId记录失败，原冻结RAW/请求不变；不扩大自动重试白名单。超时、未知登记、MARKET_USE_UNAVAILABLE/RESPONSE_INVALID等继续只查原回执，receipt本身的失败不伪造成终态。Task5D2市场本地派生接入仍待完成，不能提前启用全局动作。
+
+## 22. Task5D2市场比较本地owner细化
+
+内部token认证后，由比较服务先保存原刷新操作，再登记原RAW，不由调度器冒充市场owner。作用域覆盖fixedWindow/采集/最终事务，原指纹/期限不变；父真实操作与结果同事务fencing，证明锁后物理过期再返回。登记未知只查原request，恢复不采集或登记。仅local comparison开关与protocol/evidence gates同时就绪时，comparison-refresh POST准入责任转到服务，其他门禁不变；组合错误拒绝启动。原比较receipt RAW外键与生命周期use表保留本地关系，不改变跨服务固定引用报告owner枚举。可信同库owner仓储证明可直接整组释放，HTTP对外仍只返回九字段内部终态。其余生产者与Task6—8未完成，全局PARTIAL/default false。

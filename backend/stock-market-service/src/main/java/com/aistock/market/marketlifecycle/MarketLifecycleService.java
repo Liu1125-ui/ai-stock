@@ -82,7 +82,7 @@ public final class MarketLifecycleService {
     public Receipt operation(String stock,String version,String actor,String operation){return lifecycle.operation(stock,version,actor,operation);}
     public History history(String stock,String version,String cursor,int size){return lifecycle.history(stock,version,cursor,size);}
 
-    /** Caller must be the fixed authenticated owner-proof client, never a browser-supplied proof. */
+    /** Caller must be a trusted owner-terminal reader (fixed authenticated client or same-service repository), never a browser-supplied proof. */
     public void releaseVerified(String bundleId,TerminalProof proof) {
         MarketLifecycleContract.id(bundleId);
         if(proof==null)throw MarketLifecycleContract.invalid();MarketLifecycleContract.identity(proof.identity());

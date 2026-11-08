@@ -45,12 +45,12 @@ public final class ComparisonRefreshRepository {
    guard(r);
    if(errorCode!=null){
     if(!errorCode.matches("[A-Z][A-Z0-9_]{0,63}"))throw ComparisonEvidenceValidator.invalid("COMPARISON_REQUEST_INVALID");
-    jdbc.update("update comparison_refresh_receipt set state='FAILED',error_code=?,finished_at=? where operation_id=?",errorCode,Timestamp.from(clock.instant()),r.operationId().toString());
+    jdbc.update("update comparison_refresh_receipt set state='FAILED',fencing_revision=fencing_revision+1,error_code=?,finished_at=? where operation_id=?",errorCode,Timestamp.from(clock.instant()),r.operationId().toString());
     guard(r);return new Result(r.operationId().toString(),"FAILED",null,errorCode);
    }
    checkCandidate(r,candidate);
    var published=evidence.publish(candidate,hash(candidate),validator,()->guard(r));
-   jdbc.update("update comparison_refresh_receipt set state='AVAILABLE',evidence_id=?,finished_at=? where operation_id=?",
+   jdbc.update("update comparison_refresh_receipt set state='AVAILABLE',fencing_revision=fencing_revision+1,evidence_id=?,finished_at=? where operation_id=?",
     published.evidenceId().toString(),Timestamp.from(clock.instant()),r.operationId().toString());
    guard(r);
    return new Result(r.operationId().toString(),"AVAILABLE",published.evidenceId().toString(),null);
@@ -59,6 +59,8 @@ public final class ComparisonRefreshRepository {
    return lookup(r.operationId());
   }
  });}
+ public String marketUseInput(Request request){return tx.execute(s->{var row=lock(request);if(!"RUNNING".equals(row.get("state"))||!clock.instant().isBefore(instant(row.get("lease_until"))))throw com.aistock.market.marketlifecycle.MarketComparisonUseOwner.unavailable();return row.get("raw_version_id").toString();});}
+ public com.aistock.market.marketlifecycle.MarketLifecycleRecords.TerminalProof executionTerminal(UUID operation,List<String> versions){return tx.execute(s->{var rows=jdbc.queryForList("select * from comparison_refresh_receipt where operation_id=? for update",operation.toString());if(rows.size()!=1)throw com.aistock.market.marketlifecycle.MarketComparisonUseOwner.unavailable();var row=rows.get(0);if(!versions.equals(List.of(row.get("raw_version_id").toString())))throw com.aistock.market.marketlifecycle.MarketComparisonUseOwner.unavailable();Instant now=clock.instant();if("RUNNING".equals(row.get("state"))&&!now.isBefore(instant(row.get("lease_until")))){jdbc.update("update comparison_refresh_receipt set state='FAILED',error_code='ATTEMPT_EXPIRED',finished_at=?,fencing_revision=fencing_revision+1 where operation_id=? and state='RUNNING'",Timestamp.from(now),operation.toString());row=jdbc.queryForMap("select * from comparison_refresh_receipt where operation_id=?",operation.toString());}if(!Set.of("AVAILABLE","FAILED").contains(row.get("state"))||row.get("finished_at")==null)throw com.aistock.market.marketlifecycle.MarketComparisonUseOwner.unavailable();return new com.aistock.market.marketlifecycle.MarketLifecycleRecords.TerminalProof(new com.aistock.common.marketlifecycle.MarketUseRecords.UseIdentity("market","COMPARISON_EVIDENCE_PUBLISH",operation.toString(),"1"),"AVAILABLE".equals(row.get("state"))?"SUCCEEDED":"FAILED",instant(row.get("finished_at")),row.get("fencing_revision").toString(),row.get("evidence_id")==null?operation.toString():row.get("evidence_id").toString(),versions);});}
  static void checkCandidate(Request r,ComparisonEvidenceRecords.Candidate c){
   if(c==null||!r.operationId().toString().equals(c.operationId())||!r.instrumentId().equals(c.instrumentId())||!r.rawVersionId().equals(c.rawVersionId())
     ||!r.start().equals(c.from())||!r.end().equals(c.to())||!"baostock".equals(c.provider())||!r.definition().equals(c.definition()))

@@ -7,3 +7,5 @@ Task3A另有HTTP认证/严格正文、固定owner网络限体/超时/重定向�
 Task3B有真实HTTP认证/用途/路由与scope清理测试、固定RAW跨预测/分析/比较/估值/验证/预警测试，包含同RAW但未选evidence拒绝、迟到采集不发布、RAW发布与停用双向并发、释放先于预警prepare时不读RAW/建回执。测试数据为显式夹具，不作为真实行情或模型结果。
 
 Task4B能力测试分别检查证据门禁false/true，均不得声称全局enforcement或管理员动作已启用。
+
+Task5D2本地比较proof仍内部鉴权/严格bodyless GET；新增配置组合测试，不满足protocol/evidence gates启动失败。

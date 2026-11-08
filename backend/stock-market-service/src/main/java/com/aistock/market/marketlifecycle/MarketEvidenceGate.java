@@ -24,6 +24,7 @@ public final class MarketEvidenceGate {
         MarketLifecycleContract.identity(identity);if(!allowed.contains(identity.purpose()))throw mismatch();
         var grant=service.withActiveUse(bundleId,identity,g->g);return new Scope(new Context(service,grant));
     }
+    public static Scope passthrough(){return new Scope(CURRENT.get());}
     public static final class Scope implements AutoCloseable {
         private final Context previous;private boolean closed;
         private Scope(Context context){previous=CURRENT.get();CURRENT.set(context);}
