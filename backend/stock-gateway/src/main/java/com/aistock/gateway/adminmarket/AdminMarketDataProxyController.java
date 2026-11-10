@@ -74,21 +74,7 @@ public class AdminMarketDataProxyController {
                     MarketLifecycleContract.id(cursor.textValue());
                     if(items.isEmpty()||!cursor.textValue().equals(items.get(items.size()-1).path("operationId").textValue()))throw unavailable();
                 }
-                for(var item:items) {
-                    if(!matchesVersion(item,instrument,version)
-                        ||!fields(item,"operationId","instrumentId","versionId","action","expectedRevision","reason","state",
-                            "errorCode","revision","beforeState","afterState","cycleId","createdAt","finishedAt")
-                        ||!Set.of("DISABLE","RESTORE").contains(item.path("action").asText())
-                        ||!item.path("reason").isTextual()||!item.path("state").isTextual()
-                        ||!item.path("createdAt").isTextual())throw unavailable();
-                    MarketLifecycleContract.id(item.path("operationId").textValue());
-                    MarketLifecycleContract.revision(item.path("revision").textValue());
-                    MarketLifecycleContract.revision(item.path("expectedRevision").textValue());
-                    for(String key:List.of("errorCode","beforeState","afterState","cycleId","finishedAt")) {
-                        var field=item.path(key);
-                        if(!field.isNull()&&!field.isTextual())throw unavailable();
-                    }
-                }
+                for(var item:items)validateReceipt(item,instrument,version);
                 return;
             }
             if(!matchesVersion(data,instrument,version)
@@ -102,11 +88,27 @@ public class AdminMarketDataProxyController {
         }catch(BusinessException error){throw unavailable();}
     }
 
-    private boolean fields(JsonNode value,String... names) {
+    static void validateReceipt(JsonNode item,String instrument,String version) {
+        if(!matchesVersion(item,instrument,version)
+            ||!fields(item,"operationId","instrumentId","versionId","action","expectedRevision","reason","state",
+                "errorCode","revision","beforeState","afterState","cycleId","createdAt","finishedAt")
+            ||!Set.of("DISABLE","RESTORE").contains(item.path("action").asText())
+            ||!item.path("reason").isTextual()||!item.path("state").isTextual()
+            ||!item.path("createdAt").isTextual())throw unavailable();
+        MarketLifecycleContract.id(item.path("operationId").textValue());
+        MarketLifecycleContract.revision(item.path("revision").textValue());
+        MarketLifecycleContract.revision(item.path("expectedRevision").textValue());
+        for(String key:List.of("errorCode","beforeState","afterState","cycleId","finishedAt")) {
+            var field=item.path(key);
+            if(!field.isNull()&&!field.isTextual())throw unavailable();
+        }
+    }
+
+    private static boolean fields(JsonNode value,String... names) {
         return value.isObject()&&value.size()==names.length&&Arrays.stream(names).allMatch(value::has);
     }
 
-    private boolean matchesVersion(JsonNode value,String instrument,String version) {
+    private static boolean matchesVersion(JsonNode value,String instrument,String version) {
         return value.isObject()&&instrument.equals(value.path("instrumentId").textValue())
             &&version.equals(value.path("versionId").textValue());
     }

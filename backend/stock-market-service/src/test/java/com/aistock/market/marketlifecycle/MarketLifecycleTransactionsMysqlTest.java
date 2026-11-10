@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @Tag("mysql")
 class MarketLifecycleTransactionsMysqlTest {
@@ -211,5 +213,44 @@ class MarketLifecycleTransactionsMysqlTest {
             var state=service.snapshot("SH600030",old);assertEquals("DISABLED",state.useState());assertEquals(next.operationId(),state.cycleId());
             assertEquals("SUPERSEDED",service.operation("SH600030",old,actor,firstStop.operationId()).state());assertEquals("COMPLETED",service.operation("SH600030",old,actor,next.operationId()).state());
         }finally{release.countDown();pool.shutdownNow();}
+    }
+
+    @Test void adminHttpDisableWaitsAndRestoreReopensWithoutMovingHead() throws Exception {
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        var identity=org.mockito.Mockito.mock(com.aistock.market.security.SessionIdentityClient.class);
+        org.mockito.Mockito.when(identity.resolve(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(com.aistock.common.ApiResponse.success(
+                new com.aistock.market.security.SessionIdentityClient.Identity(actor,"ADMIN",false,1),"test"));
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders
+            .standaloneSetup(new MarketLifecycleAdminReadController(service))
+            .setControllerAdvice(new com.aistock.common.ApiExceptionHandler())
+            .addFilters(new com.aistock.market.adminquery.AdminMarketDataAccessFilter(identity,"fixture",mapper)).build();
+        var cookie=new jakarta.servlet.http.Cookie("AISTOCK_SESSION","fixture");
+        String path="/api/v1/admin/market-data/SH600030/versions/"+old+"/lifecycle";
+        var bundle=service.acquire(identity(),raw(old));
+        var stop=disable("0");
+        var body=mapper.writeValueAsBytes(stop);
+        mvc.perform(post(path+"/actions").cookie(cookie).contentType("application/json").content(body))
+            .andExpect(status().isForbidden());
+        assertEquals(0,count("market_version_action"));
+        mvc.perform(post(path+"/actions").cookie(cookie).contentType("application/json").content(body)
+            .header("Origin","http://127.0.0.1:15173").header("X-Aistock-Admin-Action","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("WAITING"));
+        mvc.perform(get(path).cookie(cookie)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.useState").value("DRAINING"))
+            .andExpect(jsonPath("$.data.actionsReady").value(true));
+        assertEquals("MARKET_VERSION_USE_BLOCKED",assertThrows(BusinessException.class,
+            ()->service.acquire(identity(),raw(old))).code());
+        service.releaseVerified(bundle.bundleId(),proof(bundle));
+        mvc.perform(get(path+"/actions/"+stop.operationId()).cookie(cookie)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.state").value("COMPLETED")).andExpect(jsonPath("$.data.afterState").value("DISABLED"));
+        var resume=restore(service.snapshot("SH600030",old).revision());
+        mvc.perform(post(path+"/actions").cookie(cookie).contentType("application/json").content(mapper.writeValueAsBytes(resume))
+            .header("Origin","http://127.0.0.1:15173").header("X-Aistock-Admin-Action","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.afterState").value("ENABLED"));
+        assertFalse(service.snapshot("SH600030",old).currentHead());
+        assertTrue(service.snapshot("SH600030",current).currentHead());
+        assertEquals("ACTIVE",service.acquire(identity(),raw(old)).state());
     }
 }

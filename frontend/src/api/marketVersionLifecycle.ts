@@ -10,13 +10,17 @@ export interface LifecycleStatus {
   currentHead:boolean
   actionsReady:boolean
 }
-export interface LifecycleOperation {
+export interface LifecycleCommand {
+  operationId:string
+  action:'DISABLE'|'RESTORE'
+  expectedRevision:string
+  reason:string
+}
+export interface LifecycleOperation extends LifecycleCommand {
   operationId:string
   instrumentId:string
   versionId:string
-  action:'DISABLE'|'RESTORE'
   state:'WAITING'|'COMPLETED'|'REJECTED'|'SUPERSEDED'
-  reason:string
   createdAt:string
   errorCode:string|null
 }
@@ -55,16 +59,37 @@ export async function getLifecycleHistory(stock:string,version:string,cursor:str
   if(!data||!Array.isArray(data.items)||data.items.length>pageSize)invalid()
   const ids=new Set<string>()
   for(const item of data.items) {
-    if(!item||item.instrumentId!==stock||item.versionId!==version||
-      typeof item.operationId!=='string'||!uuid.test(item.operationId)||
-      ids.has(item.operationId)||item.operationId===cursor||
-      !['DISABLE','RESTORE'].includes(item.action)||
-      !['WAITING','COMPLETED','REJECTED','SUPERSEDED'].includes(item.state)||
-      typeof item.reason!=='string'||typeof item.createdAt!=='string'||!Number.isFinite(Date.parse(item.createdAt))||
-      !(item.errorCode===null||typeof item.errorCode==='string'))invalid()
+    validateOperation(item,stock,version)
+    if(ids.has(item.operationId)||item.operationId===cursor)invalid()
     ids.add(item.operationId)
   }
   if(data.nextCursor!==null&&(typeof data.nextCursor!=='string'||!uuid.test(data.nextCursor)||
     data.nextCursor!==data.items.at(-1)?.operationId))invalid()
   return data
+}
+
+function validateOperation(item:LifecycleOperation,stock:string,version:string) {
+  if(!item||item.instrumentId!==stock||item.versionId!==version||
+    typeof item.operationId!=='string'||!uuid.test(item.operationId)||
+    !['DISABLE','RESTORE'].includes(item.action)||
+    typeof item.expectedRevision!=='string'||!/^(0|[1-9][0-9]*)$/.test(item.expectedRevision)||
+    !['WAITING','COMPLETED','REJECTED','SUPERSEDED'].includes(item.state)||
+    typeof item.reason!=='string'||typeof item.createdAt!=='string'||!Number.isFinite(Date.parse(item.createdAt))||
+    !(item.errorCode===null||typeof item.errorCode==='string'))invalid()
+}
+
+export async function submitLifecycleAction(stock:string,version:string,command:LifecycleCommand) {
+  const result=await requestWithoutRetry<LifecycleOperation>(path(stock,version)+'/actions','POST',command,{'X-Aistock-Admin-Action':'1'})
+  validateOperation(result,stock,version)
+  if(result.operationId!==command.operationId||result.action!==command.action||
+    result.expectedRevision!==command.expectedRevision||result.reason!==command.reason)invalid()
+  return result
+}
+
+export async function getLifecycleOperation(stock:string,version:string,operation:string) {
+  if(!uuid.test(operation))invalid()
+  const result=await requestWithoutRetry<LifecycleOperation>(path(stock,version)+'/actions/'+operation,'GET')
+  validateOperation(result,stock,version)
+  if(result.operationId!==operation)invalid()
+  return result
 }

@@ -15,6 +15,8 @@ public class AdminMarketDataCorsConfiguration {
   var source=new UrlBasedCorsConfigurationSource();
   for(String path:List.of("/api/v1/admin/market-data","/api/v1/admin/market-data/*/versions","/api/v1/admin/market-data/*/versions/*","/api/v1/admin/market-data/*/versions/*/references","/api/v1/admin/market-data/*/versions/*/lifecycle","/api/v1/admin/market-data/*/versions/*/lifecycle/history"))source.registerCorsConfiguration(path,config);
   var review=new CorsConfiguration(config);review.setAllowedMethods(List.of("GET","POST","OPTIONS"));review.setAllowedHeaders(List.of("Content-Type","X-Trace-Id","X-Aistock-Admin-Action"));source.registerCorsConfiguration("/api/v1/admin/market-data/*/versions/*/reviews",review);source.registerCorsConfiguration("/api/v1/admin/market-data/*/versions/*/reviews/*",config);
+  source.registerCorsConfiguration("/api/v1/admin/market-data/*/versions/*/lifecycle/actions",review);
+  source.registerCorsConfiguration("/api/v1/admin/market-data/*/versions/*/lifecycle/actions/*",config);
   var filter=new CorsFilter(source){@Override protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest r,jakarta.servlet.http.HttpServletResponse s,jakarta.servlet.FilterChain chain)throws java.io.IOException,jakarta.servlet.ServletException{s.setHeader("Cache-Control","no-store");super.doFilterInternal(r,s,chain);}};
   var bean=new FilterRegistrationBean<CorsFilter>(filter);bean.setOrder(-100);bean.addUrlPatterns("/api/v1/admin/market-data","/api/v1/admin/market-data/*");return bean;
  }

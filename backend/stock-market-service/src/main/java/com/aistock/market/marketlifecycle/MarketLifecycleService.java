@@ -77,6 +77,7 @@ public final class MarketLifecycleService {
     }
     public Bundle acquire(UseIdentity identity,Selector selector){return uses.acquire(identity,selector);}
     public Bundle binding(String bundleId,UseIdentity identity){return uses.binding(bundleId,identity);}
+    public boolean actionsReady(){return commandsReady.getAsBoolean();}
     public Snapshot snapshot(String stock,String version){return lifecycle.snapshot(stock,version);}
     public Receipt action(String stock,String version,String actor,Command command){return lifecycle.action(stock,version,actor,command,commandsReady);}
     public Receipt operation(String stock,String version,String actor,String operation){return lifecycle.operation(stock,version,actor,operation);}

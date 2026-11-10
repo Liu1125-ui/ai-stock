@@ -8,7 +8,9 @@ public final class AdminMarketDataAccessFilter extends OncePerRequestFilter {
  public AdminMarketDataAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper,String origins){this.client=client;this.token=token;this.mapper=mapper;this.origins=java.util.Set.copyOf(java.util.Arrays.stream(origins.split(",")).map(String::strip).toList());}
  @Override protected void doFilterInternal(HttpServletRequest r,HttpServletResponse s,FilterChain chain)throws IOException,ServletException{
   s.setHeader("Cache-Control","no-store");boolean review=com.aistock.common.marketreview.MarketReviewContract.readPath(r.getRequestURI());boolean reviewPost="POST".equals(r.getMethod())&&com.aistock.common.marketreview.MarketReviewContract.writePath(r.getRequestURI());
-  if(!(reviewPost||"GET".equals(r.getMethod())&&(review||com.aistock.common.adminmarket.AdminMarketQuery.readPath(r.getRequestURI())||com.aistock.common.marketrefs.MarketReferenceInput.publicPath(r.getRequestURI())||com.aistock.common.marketlifecycle.MarketLifecycleAdminQuery.readPath(r.getRequestURI())))){error(r,s,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+  boolean lifecyclePost="POST".equals(r.getMethod())&&com.aistock.common.marketlifecycle.MarketLifecycleAdminQuery.actionPath(r.getRequestURI(),true);
+  boolean lifecycleReceipt=com.aistock.common.marketlifecycle.MarketLifecycleAdminQuery.actionPath(r.getRequestURI(),false);
+  if(!(reviewPost||lifecyclePost||"GET".equals(r.getMethod())&&(review||lifecycleReceipt||com.aistock.common.adminmarket.AdminMarketQuery.readPath(r.getRequestURI())||com.aistock.common.marketrefs.MarketReferenceInput.publicPath(r.getRequestURI())||com.aistock.common.marketlifecycle.MarketLifecycleAdminQuery.readPath(r.getRequestURI())))){error(r,s,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
   int count=0;String session=null;if(r.getCookies()!=null)for(var c:r.getCookies())if("AISTOCK_SESSION".equals(c.getName())){count++;session=c.getValue();}
   if(count!=1||session==null||session.isBlank()||session.length()>4096||Collections.list(r.getHeaders("Cookie")).size()>1){error(r,s,401,"AUTH_REQUIRED","请先登录");return;}
   if(token==null||token.isBlank()){unavailable(r,s);return;}
@@ -17,7 +19,7 @@ public final class AdminMarketDataAccessFilter extends OncePerRequestFilter {
    if(!"ADMIN".equals(reply.data().role())){error(r,s,403,"ACCESS_DENIED","仅管理员可以查看行情管理");return;}
    r.setAttribute(ACTOR,reply.data().userId());
   }catch(feign.FeignException e){if(e.status()==401)error(r,s,401,"AUTH_REQUIRED","请重新登录");else unavailable(r,s);return;}catch(RuntimeException e){unavailable(r,s);return;}
-  if(reviewPost&&(!origins.contains(single(r,"Origin"))||!"1".equals(single(r,"X-Aistock-Admin-Action")))){error(r,s,403,"TASK_ACTION_ORIGIN_DENIED","当前来源不允许提交操作");return;}
+  if((reviewPost||lifecyclePost)&&(!origins.contains(single(r,"Origin"))||!"1".equals(single(r,"X-Aistock-Admin-Action")))){error(r,s,403,"TASK_ACTION_ORIGIN_DENIED","当前来源不允许提交操作");return;}
   r.setAttribute(ADMIN,Boolean.TRUE);chain.doFilter(r,s);
  }
  private String single(HttpServletRequest r,String name){var values=Collections.list(r.getHeaders(name));return values.size()==1?values.get(0):"";}

@@ -7,6 +7,8 @@ import org.springframework.util.MultiValueMap;
 public final class MarketLifecycleAdminQuery {
     public static final String STATE="/api/v1/admin/market-data/{instrumentId}/versions/{versionId}/lifecycle";
     public static final String HISTORY=STATE+"/history";
+    public static final String ACTIONS=STATE+"/actions";
+    public static final String OPERATION=ACTIONS+"/{operationId}";
     private static final Pattern READ_PATH=Pattern.compile(
         "/api/v1/admin/market-data/(SH|SZ)[0-9]{6}/versions/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/lifecycle(?:/history)?");
 
@@ -14,6 +16,17 @@ public final class MarketLifecycleAdminQuery {
 
     public static boolean readPath(String path) {
         return path!=null&&READ_PATH.matcher(path).matches();
+    }
+
+    public static boolean actionPath(String path,boolean write) {
+        if(path==null)return false;
+        int index=path.lastIndexOf("/actions");
+        if(index<0)return false;
+        String base=path.substring(0,index);
+        if(!base.endsWith("/lifecycle")||!readPath(base))return false;
+        String suffix=path.substring(index);
+        return write?suffix.equals("/actions"):
+            suffix.matches("/actions/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
     }
 
     public record Page(String cursor,int limit) {}

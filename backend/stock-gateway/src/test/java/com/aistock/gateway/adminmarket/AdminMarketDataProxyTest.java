@@ -115,4 +115,35 @@ class AdminMarketDataProxyTest {
   when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,history.replace("\"errorCode\":null","\"errorCode\":{}")));
   mvc.perform(get(path+"/history").cookie(cookie)).andExpect(status().isServiceUnavailable());
  }
+
+ @Test void lifecycleActionRequiresOriginAndBindsResponseToTheOriginalCommand() throws Exception {
+  var actionClient=mock(MarketReviewPublicClient.class);
+  String origin="http://127.0.0.1:15173";
+  var actionMvc=MockMvcBuilders.standaloneSetup(new MarketLifecycleActionProxyController(
+      actionClient,new AdminReadAccess(identity,"server-test"),new ObjectMapper(),origin))
+      .setControllerAdvice(new ApiExceptionHandler()).build();
+  String path=DETAIL+"/lifecycle/actions";
+  String operation="00000000-0000-0000-0000-000000000003";
+  String body="""
+      {"operationId":"00000000-0000-0000-0000-000000000003","action":"DISABLE","expectedRevision":"1","reason":"fixture"}
+      """;
+  actionMvc.perform(post(path).cookie(cookie).contentType("application/json").content(body))
+      .andExpect(status().isForbidden());
+  actionMvc.perform(post(path).cookie(cookie).header("Origin",origin).header("X-Aistock-Admin-Action","1")
+      .contentType("application/json").content(body.replace("fixture","fixture\\nline"))).andExpect(status().isBadRequest());
+  verifyNoInteractions(actionClient);
+  String response="""
+      {"code":"OK","data":{"operationId":"00000000-0000-0000-0000-000000000003",
+      "instrumentId":"SH600030","versionId":"00000000-0000-0000-0000-000000000001",
+      "action":"DISABLE","expectedRevision":"1","reason":"fixture","state":"WAITING",
+      "errorCode":null,"revision":"2","beforeState":"ENABLED","afterState":"DRAINING",
+      "cycleId":null,"createdAt":"2026-11-10T00:00:00Z","finishedAt":null}}
+      """;
+  when(actionClient.post(anyString(),any(),anyMap())).thenReturn(reply(200,response));
+  actionMvc.perform(post(path).cookie(cookie).header("Origin",origin).header("X-Aistock-Admin-Action","1")
+      .contentType("application/json").content(body)).andExpect(status().isOk())
+      .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.data.state").value("WAITING"));
+  when(actionClient.get(anyString(),anyMap())).thenReturn(reply(200,response.replace(operation,"00000000-0000-0000-0000-000000000004")));
+  actionMvc.perform(get(path+"/"+operation).cookie(cookie)).andExpect(status().isServiceUnavailable());
+ }
 }
