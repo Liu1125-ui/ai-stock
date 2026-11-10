@@ -14,7 +14,11 @@ public final class PredictionSessionFilter extends OncePerRequestFilter {
     public PredictionSessionFilter(SessionIdentityClient client,String serviceToken,SecurityErrorWriter errors){this.client=client;this.serviceToken=serviceToken;this.errors=errors;}
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws IOException,ServletException{
         boolean statistics=request.getRequestURI().equals("/api/v1/admin/statistics")||request.getRequestURI().startsWith("/api/v1/admin/statistics/");
+        String path=new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(request);
+        boolean training=path.equals("/api/v1/training-submissions")||path.startsWith("/api/v1/training-submissions/");
         if(statistics){response.setHeader("Cache-Control","no-store");if(!"GET".equals(request.getMethod())||!request.getRequestURI().equals("/api/v1/admin/statistics/predictions")){errors.write(request,response,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+        }
+        if(statistics||training){response.setHeader("Cache-Control","no-store");
             int count=0;if(request.getCookies()!=null)for(var c:request.getCookies())if("AISTOCK_SESSION".equals(c.getName()))count++;
             if(count!=1||Collections.list(request.getHeaders("Cookie")).size()>1){errors.write(request,response,401,"AUTH_REQUIRED","请先登录");return;}}
         String cookie=null;if(request.getCookies()!=null)for(var c:request.getCookies())if("AISTOCK_SESSION".equals(c.getName()))cookie=c.getValue();

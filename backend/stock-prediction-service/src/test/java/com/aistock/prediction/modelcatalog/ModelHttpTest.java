@@ -89,6 +89,8 @@ class ModelHttpTest {
         mvc.perform(trainingPost(path,"experiment-session",body).header("X-Role","ADMIN"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EXPERIMENT_ACCESS_DENIED"));
         experimentGranted.set(true);
+        mvc.perform(trainingPost(path,"experiment-session",body).cookie(cookie("admin-session")))
+            .andExpect(status().isUnauthorized());
         var first=mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.items[0].configurationId").value("five-day")).andReturn();
         var task=mapper.readTree(first.getResponse().getContentAsByteArray()).path("data").path("items").get(0).path("taskId").asText();
@@ -102,6 +104,14 @@ class ModelHttpTest {
         mvc.perform(get(path+"/"+request).cookie(cookie("admin-session"))).andExpect(status().isNotFound());
         mvc.perform(trainingPost(path,"admin-session",body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.items[0].taskId").value(org.hamcrest.Matchers.not(task)));
+    }
+
+    @Test void experimentGrantCannotBeCoercedFromStringOrNumber() throws Exception {
+        String base="{\"userId\":\"00000000-0000-0000-0000-000000000001\",\"role\":\"USER\",\"credentialVersion\":0,\"experimentAllowed\":";
+        for(String value:java.util.List.of("\"true\"","1")) {
+            org.junit.jupiter.api.Assertions.assertThrows(com.fasterxml.jackson.databind.JsonMappingException.class,
+                ()->mapper.readValue(base+value+"}",SessionIdentityClient.Identity.class));
+        }
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder trainingPost(String path,String session,String body) {
