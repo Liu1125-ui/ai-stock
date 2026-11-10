@@ -9,3 +9,4 @@ Task3B有真实HTTP认证/用途/路由与scope清理测试、固定RAW跨预测
 Task4B能力测试分别检查证据门禁false/true，均不得声称全局enforcement或管理员动作已启用。
 
 Task5D2本地比较proof仍内部鉴权/严格bodyless GET；新增配置组合测试，不满足protocol/evidence gates启动失败。
+MarketLifecycleAdminReadHttpTest：通过真实访问过滤器核对匿名、普通用户、管理员、禁止写入、no-store 及分页边界，不连接业务数据库。

@@ -15,3 +15,5 @@ Task4B能力接口新增evidenceGatesEnabled，报告真实配置值；protocolE
 Task5D2 MarketComparisonUseOwner以原比较operation/generation=1持久原RAW/登记编号；先准入后窗口/采集。原号恢复不重新登记，proof锁实际操作后物理超时；本地可信仓储终态直接用于整组release。默认false，启用需protocol+evidence gates。
 
 Task5D3新增市场预警派生owner及proof目的ALERT_EVIDENCE_PUBLISH；其余入口仍待审计，能力仍PARTIAL。只有本地开关及协议/证据门禁同时启用时，prepare POST准入转到真实服务。
+
+Task6A市场直连只读接口：`GET /api/v1/admin/market-data/{instrumentId}/versions/{versionId}/lifecycle` 返回许可状态、修订号、排空周期、在途数和是否当前头；`GET .../lifecycle/history` 按同一版本读取操作历史，接受可选 cursor 和 1–20 条 limit。只允许管理员会话，拒绝请求体和多值/未知参数，所有结果不缓存。此阶段 actionsReady 固定为 false，网关代理、页面和写入口随后实现。
