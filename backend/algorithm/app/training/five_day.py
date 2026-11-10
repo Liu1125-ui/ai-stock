@@ -1,0 +1,185 @@
+"""Run a bounded five-day Transformer training experiment on frozen local features."""
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader, TensorDataset
+
+from app.inference.artifacts import CONFIG, FEATURE, TARGET, digest_file
+from app.inference.vendor.model import Model
+
+WINDOW = CONFIG["seq_len"]
+HORIZON = CONFIG["pred_len"]
+SPLITS = {
+    "train": ("2023-01-01", "2023-12-31", "training_stock"),
+    "validation": ("2024-01-01", "2024-12-31", "training_stock"),
+    "heldout": ("2025-01-01", "2025-12-31", "heldout_stock"),
+}
+
+
+def load_samples(root, manifest_path, expected_hash):
+    with manifest_path.open("rb") as stream:
+        manifest = stream.read(65537)
+    if len(manifest) > 65536 or hashlib.sha256(manifest).hexdigest() != expected_hash:
+        raise ValueError("Training dataset manifest does not match the frozen hash")
+    info = json.loads(manifest)
+    if (
+        info.get("schemaVersion") != 1 or info.get("featureDefinition") != FEATURE
+        or info.get("targetDefinition") != TARGET or info.get("trainingTargetYears") != [2023]
+        or info.get("validationTargetYears") != [2024] or len(info.get("stocks", [])) != 40
+    ):
+        raise ValueError("Unsupported dataset")
+    root = root.resolve(strict=True)
+    rows = {name: ([], []) for name in SPLITS}
+    seen = set()
+    counts = {"training_stock": 0, "heldout_stock": 0}
+    for entry in info["stocks"]:
+        stock, role = entry["stock"], entry["role"]
+        if not re.fullmatch(r"(SH|SZ)[0-9]{6}", stock) or stock in seen or role not in counts:
+            raise ValueError("Invalid stock binding")
+        seen.add(stock)
+        counts[role] += 1
+        relative = f"特征数据/{stock}.npz"
+        path = root / relative
+        if (
+            entry["path"] != relative or path.is_symlink() or not path.resolve().is_relative_to(root)
+            or not 0 < path.stat().st_size == entry["bytes"] <= 64 * 1024 * 1024
+            or digest_file(path) != entry["sha256"]
+        ):
+            raise ValueError(f"Frozen features changed for {stock}")
+        with np.load(path, allow_pickle=False) as features:
+            dates = features["dates"].astype(str)
+            valid = features["valid"]
+            base = features["base"]
+            targets = features["targets"]
+        n = len(dates)
+        if (
+            dates.shape != (n,) or valid.shape != (n,) or valid.dtype != np.bool_
+            or base.shape != (n, 6) or targets.shape != (n, HORIZON)
+            or n > 10000 or np.any(dates[1:] <= dates[:-1])
+        ):
+            raise ValueError(f"Invalid frozen feature dimensions for {stock}")
+        for name, (start, end, required_role) in SPLITS.items():
+            if role != required_role:
+                continue
+            windows, labels = rows[name]
+            for index in range(119, n-HORIZON, 5):
+                if not start <= dates[index] <= dates[index+HORIZON] <= end:
+                    continue
+                if not valid[index-119:index+HORIZON+1].all():
+                    continue
+                window, target = base[index-WINDOW+1:index+1], targets[index]
+                if np.isfinite(window).all() and np.isfinite(target).all() and (window > 0).all() and (target > 0).all():
+                    windows.append(window)
+                    labels.append(target)
+    if counts != {"training_stock": 30, "heldout_stock": 10} or any(not values[0] for values in rows.values()):
+        raise ValueError("Unexpected dataset membership or empty split")
+    return {name: (np.asarray(windows, dtype=np.float32), np.asarray(labels, dtype=np.float32))
+            for name, (windows, labels) in rows.items()}
+
+
+def forecast(model, inputs):
+    decoder = torch.cat((inputs[:, -CONFIG["label_len"]:, :], inputs.new_zeros((len(inputs), HORIZON, 6))), dim=1)
+    return model(inputs, None, decoder, None)[:, :, 0]
+
+
+def evaluate(model, inputs, labels):
+    model.eval()
+    with torch.inference_mode():
+        predictions = torch.cat([forecast(model, block) for block in inputs.split(64)])
+    error = predictions-labels
+    if not torch.isfinite(error).all() or not (predictions > 0).all():
+        raise ValueError("Invalid evaluation predictions")
+    return {
+        "mae": float(error.abs().mean()),
+        "rmse": float(error.square().mean().sqrt()),
+        "baselineMae": float((labels-1).abs().mean()),
+        "samples": len(inputs),
+    }
+
+
+def train(rows, seed, epochs):
+    torch.set_num_threads(2)
+    torch.manual_seed(seed)
+    raw = rows["train"][0]
+    mean = raw.mean(axis=(0, 1), dtype=np.float64).astype(np.float32)
+    std = np.maximum(raw.std(axis=(0, 1), dtype=np.float64), 1e-6).astype(np.float32)
+    tensors = {name: (torch.from_numpy(np.clip((x-mean)/std, -10, 10)), torch.from_numpy(y))
+               for name, (x, y) in rows.items()}
+    model = Model(SimpleNamespace(**CONFIG))
+    torch.nn.init.normal_(model.decoder.projection.weight, mean=0, std=.001)
+    torch.nn.init.constant_(model.decoder.projection.bias, 1)
+    optimizer = torch.optim.Adam(model.parameters(), lr=.0003)
+    batches = DataLoader(TensorDataset(*tensors["train"]), batch_size=64, shuffle=True, num_workers=0)
+    history, best, checkpoint = [], float("inf"), None
+    for epoch in range(1, epochs+1):
+        model.train()
+        total = 0.0
+        for x, y in batches:
+            optimizer.zero_grad()
+            loss = torch.nn.functional.mse_loss(forecast(model, x), y)
+            if not math.isfinite(float(loss.detach())):
+                raise ValueError("Nonfinite training loss")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
+            optimizer.step()
+            total += float(loss.detach())*len(x)
+        validation = evaluate(model, *tensors["validation"])
+        history.append({"epoch": epoch, "trainingMse": total/len(raw), "validation": validation})
+        if validation["rmse"] < best:
+            best = validation["rmse"]
+            checkpoint = {"state_dict": {k: v.detach().clone() for k, v in model.state_dict().items()},
+                          "config": CONFIG, "mean": mean.tolist(), "std": std.tolist(),
+                          "mode": "absolute", "cutoff": "2023-12-31", "epoch": epoch}
+    model.load_state_dict(checkpoint["state_dict"])
+    return checkpoint, history, evaluate(model, *tensors["heldout"])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--dataset-sha256", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--seed", type=int, choices=(42, 43, 44), default=42)
+    parser.add_argument("--epochs", type=int, choices=range(1, 7), default=6)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.is_relative_to(args.source.resolve()) or output.exists():
+        raise SystemExit("Output must be a new directory outside the frozen data")
+    start = time.monotonic()
+    rows = load_samples(args.source, args.manifest, args.dataset_sha256)
+    checkpoint, history, heldout = train(rows, args.seed, args.epochs)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".training-", dir=output.parent) as staging:
+        prepared = Path(staging) / "candidate"
+        prepared.mkdir()
+        weights = prepared / "checkpoint.pt"
+        torch.save(checkpoint, weights)
+        result = {
+            "status": "EXPERIMENT_COMPLETED",
+            "datasetHash": args.dataset_sha256,
+            "checkpointHash": digest_file(weights),
+            "seed": args.seed,
+            "selectedEpoch": checkpoint["epoch"],
+            "elapsedSeconds": time.monotonic()-start,
+            "trainingSamples": len(rows["train"][0]),
+            "epochHistory": history,
+            "heldout2025": heldout,
+        }
+        (prepared / "evaluation.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n", encoding="utf8")
+        prepared.rename(output)
+    print(json.dumps(result, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
