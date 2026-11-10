@@ -20,9 +20,13 @@ public record TrainingSubmission(String requestId,List<String> configurationIds)
             ||configurationIds==null||configurationIds.isEmpty()||configurationIds.size()>3)throw invalid();
         var sorted=new TreeSet<String>();
         for(String id:configurationIds) {
-            if(id==null||!id.matches("[a-z0-9][a-z0-9-]{0,63}")||!sorted.add(id))throw invalid();
+            if(!isConfigurationId(id)||!sorted.add(id))throw invalid();
         }
         configurationIds=List.copyOf(sorted);
+    }
+
+    public static boolean isConfigurationId(String id) {
+        return id!=null&&id.matches("[a-z0-9][a-z0-9-]{0,63}");
     }
 
     public static TrainingSubmission parse(byte[] body) {

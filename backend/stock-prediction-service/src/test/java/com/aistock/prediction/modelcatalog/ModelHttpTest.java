@@ -1,6 +1,7 @@
 package com.aistock.prediction.modelcatalog;
 import com.aistock.common.*;
 import com.aistock.prediction.security.*;
+import com.aistock.prediction.training.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
@@ -17,21 +18,27 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 @Tag("mysql") @WebAppConfiguration @SpringJUnitConfig(ModelHttpTest.Config.class)
+@org.springframework.test.context.TestPropertySource(properties="aistock.training.admission-enabled=true")
 class ModelHttpTest {
     static final String SERVICE="private-model-test";
     @Configuration @EnableWebSecurity @org.springframework.web.servlet.config.annotation.EnableWebMvc
-    @Import({PredictionSecurityConfiguration.class,ModelControllers.class,ApiExceptionHandler.class})
+    @Import({PredictionSecurityConfiguration.class,ModelControllers.class,ApiExceptionHandler.class,TrainingAdmissionController.class,TrainingAdmissionConfiguration.class})
     static class Config {
         @Bean ModelDatabaseFixture db(){return new ModelDatabaseFixture();}
         @Bean ModelRepository repo(ModelDatabaseFixture db,ObjectMapper mapper){return new ModelRepository(db.jdbc,mapper);}
         @Bean ArtifactInspector inspector(){return ModelCatalogMysqlTest::inspect;}
         @Bean ModelCatalogService catalog(ModelRepository r,ArtifactInspector i,ObjectMapper m){return new ModelCatalogService(r,i,ModelCatalogMysqlTest.NOW,m);}
         @Bean ModelReleaseService release(ModelRepository r,ArtifactInspector i,ObjectMapper m){return new ModelReleaseService(r,i,ModelCatalogMysqlTest.NOW,m);}
-        @Bean SessionIdentityClient identity(){return (input,token)->ApiResponse.success(new SessionIdentityClient.Identity(UUID.nameUUIDFromBytes(input.token().getBytes()),input.token().equals("admin-session")?"ADMIN":"USER",false,0),"test");}
-        @Bean static org.springframework.context.support.PropertySourcesPlaceholderConfigurer properties(){var p=new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();var props=new java.util.Properties();props.setProperty("aistock.internal.token",SERVICE);p.setProperties(props);return p;}
+        @Bean java.time.Clock trainingClock(){return ModelCatalogMysqlTest.NOW;}
+        @Bean org.springframework.jdbc.core.JdbcTemplate trainingJdbc(ModelDatabaseFixture db){return db.jdbc;}
+        @Bean java.util.concurrent.atomic.AtomicBoolean experimentGranted(){return new java.util.concurrent.atomic.AtomicBoolean();}
+        @Bean SessionIdentityClient identity(java.util.concurrent.atomic.AtomicBoolean experimentGranted){return (input,token)->ApiResponse.success(new SessionIdentityClient.Identity(UUID.nameUUIDFromBytes(input.token().getBytes()),input.token().equals("admin-session")?"ADMIN":"USER",input.token().equals("experiment-session")&&experimentGranted.get(),0),"test");}
+        @Bean static org.springframework.context.support.PropertySourcesPlaceholderConfigurer properties(){var p=new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();var props=new java.util.Properties();props.setProperty("aistock.internal.token",SERVICE);
+            props.setProperty("aistock.training.admission-enabled","true");
+            props.setProperty("aistock.training.catalog","{\"five-day\":{\"configurationHash\":\""+ "a".repeat(64)+"\",\"datasetHash\":\""+ "b".repeat(64)+"\"}}");p.setProperties(props);return p;}
     }
-    @Autowired WebApplicationContext context;@Autowired ModelCatalogService catalog;@Autowired ObjectMapper mapper;
-    @BeforeEach void cleanIsolatedModels(){new ModelDatabaseFixture();}
+    @Autowired WebApplicationContext context;@Autowired ModelCatalogService catalog;@Autowired ObjectMapper mapper;@Autowired java.util.concurrent.atomic.AtomicBoolean experimentGranted;
+    @BeforeEach void cleanIsolatedModels(){new ModelDatabaseFixture();experimentGranted.set(false);}
     private MockMvc mvc(){return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
     private MockCookie cookie(String token){return new MockCookie("AISTOCK_SESSION",token);}
     @Test void publicRequiresSessionAndForgedRoleCannotReadAdmin()throws Exception{
@@ -72,5 +79,34 @@ class ModelHttpTest {
         mvc().perform(post("/internal/v1/models/candidates").contentType("application/json").content("{")).andExpect(status().isUnauthorized());
         mvc().perform(post("/internal/v1/models/candidates;x").contentType("application/json").content("{")).andExpect(status().is4xxClientError());
         mvc().perform(post("/internal/v1/models/candidates").header("X-Service-Token",SERVICE).contentType("application/json").content("x".repeat(65537))).andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test void trainingUsesCurrentGrantAndReceiptsStayOwnerScoped() throws Exception {
+        var mvc=mvc();
+        String path="/api/v1/training-submissions", request=UUID.randomUUID().toString();
+        var body=mapper.writeValueAsString(new com.aistock.common.training.TrainingSubmission(request,java.util.List.of("five-day")));
+        mvc.perform(get(path+"/"+request)).andExpect(status().isUnauthorized());
+        mvc.perform(trainingPost(path,"experiment-session",body).header("X-Role","ADMIN"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EXPERIMENT_ACCESS_DENIED"));
+        experimentGranted.set(true);
+        var first=mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].configurationId").value("five-day")).andReturn();
+        var task=mapper.readTree(first.getResponse().getContentAsByteArray()).path("data").path("items").get(0).path("taskId").asText();
+        mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].taskId").value(task));
+        experimentGranted.set(false);
+        mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isForbidden());
+        mvc.perform(get(path+"/"+request).cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].taskId").value(task));
+        mvc.perform(get(path+"/"+request).cookie(cookie("user-session"))).andExpect(status().isNotFound());
+        mvc.perform(get(path+"/"+request).cookie(cookie("admin-session"))).andExpect(status().isNotFound());
+        mvc.perform(trainingPost(path,"admin-session",body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].taskId").value(org.hamcrest.Matchers.not(task)));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder trainingPost(String path,String session,String body) {
+        return post(path).cookie(cookie(session),new MockCookie("XSRF-TOKEN","training-csrf"))
+            .header("Origin","http://127.0.0.1:15173").header("X-XSRF-TOKEN","training-csrf")
+            .contentType("application/json").content(body);
     }
 }

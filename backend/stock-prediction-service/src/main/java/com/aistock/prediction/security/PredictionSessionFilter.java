@@ -24,7 +24,12 @@ public final class PredictionSessionFilter extends OncePerRequestFilter {
                 var reply=client.resolve(new SessionIdentityClient.ResolveInput(cookie),serviceToken);
                 if(reply==null||!"OK".equals(reply.code())||reply.data()==null||reply.data().userId()==null||!Set.of("USER","ADMIN").contains(reply.data().role())){unavailable(request,response);return;}
                 if(statistics&&reply.data().credentialVersion()<0){unavailable(request,response);return;}
-                var identity=reply.data();var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new Actor(identity.userId(),identity.role()),null,List.of(new SimpleGrantedAuthority("ROLE_"+identity.role()))));SecurityContextHolder.setContext(context);
+                var identity=reply.data();
+                var authorities=new ArrayList<SimpleGrantedAuthority>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_"+identity.role()));
+                if("ADMIN".equals(identity.role())||identity.experimentAllowed())
+                    authorities.add(new SimpleGrantedAuthority(com.aistock.prediction.training.TrainingAdmissionController.EXPERIMENT_AUTHORITY));
+                var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new Actor(identity.userId(),identity.role()),null,authorities));SecurityContextHolder.setContext(context);
             }catch(feign.FeignException e){if(e.status()!=401){unavailable(request,response);return;}}
             catch(BusinessException e){if(e.status().value()!=401){unavailable(request,response);return;}}
             catch(RuntimeException e){unavailable(request,response);return;}

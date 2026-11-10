@@ -52,7 +52,7 @@ public final class TrainingAdmissionRepository {
                 """,String.class,ownerId,request.requestId());
             if(!mapper.valueToTree(request.configurationIds()).equals(read(original)))throw new BusinessException(
                 "TRAINING_REQUEST_CONFLICT","该请求编号已绑定其他训练配置",HttpStatus.CONFLICT);
-            var existing=items(ownerId,request.requestId());
+            var existing=items(ownerId,request.requestId(),true);
             if(!existing.isEmpty())return existing;
             for(String id:request.configurationIds()) {
                 var configuration=catalog.apply(id);
@@ -64,15 +64,23 @@ public final class TrainingAdmissionRepository {
                     """,UUID.randomUUID().toString(),ownerId,request.requestId(),id,
                     configuration.configurationHash(),configuration.datasetHash());
             }
-            return items(ownerId,request.requestId());
+            return items(ownerId,request.requestId(),true);
         });
     }
 
-    private List<Item> items(String owner,String request) {
+    public List<Item> receipt(UUID owner,String request) {
+        if(request==null||!request.matches("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"))
+            throw new BusinessException("TRAINING_REQUEST_INVALID","训练请求格式不正确",HttpStatus.BAD_REQUEST);
+        var result=items(owner.toString(),request,false);
+        if(result.isEmpty())throw new BusinessException("TRAINING_REQUEST_NOT_FOUND","未找到训练接单记录",HttpStatus.NOT_FOUND);
+        return result;
+    }
+
+    private List<Item> items(String owner,String request,boolean lock) {
         return jdbc.query("""
             SELECT task_id,configuration_id,configuration_sha256,dataset_sha256
-            FROM training_submission_item WHERE owner_id=? AND request_id=? ORDER BY configuration_id FOR UPDATE
-            """,(row,index)->new Item(row.getString(1),row.getString(2),row.getString(3),row.getString(4)),owner,request);
+            FROM training_submission_item WHERE owner_id=? AND request_id=? ORDER BY configuration_id
+            """+(lock?" FOR UPDATE":""),(row,index)->new Item(row.getString(1),row.getString(2),row.getString(3),row.getString(4)),owner,request);
     }
 
     private com.fasterxml.jackson.databind.JsonNode read(String value) {
