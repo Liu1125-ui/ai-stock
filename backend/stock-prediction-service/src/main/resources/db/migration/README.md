@@ -19,3 +19,4 @@ V15：比较父操作增加单调fencing_revision；comparison_market_use每轮�
 V16 portfolio_market_use：仅股票选择和市场回执；父持仓操作增加fencing_revision。迁移不修改历史估值、持仓和预测。
 
 V17 增加本人训练请求和原子任务身份。批次内配置指纹与数据指纹随首次接单固定。
+V18 为已保存训练任务增加交接尝试、领取租约和确认状态。恢复时只查询原编号。
