@@ -74,4 +74,45 @@ class AdminMarketDataProxyTest {
   mvc.perform(options(BASE).header("Origin","https://outside.invalid").header("Access-Control-Request-Method","GET")).andExpect(status().isForbidden());
   mvc.perform(options(BASE).header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());verifyNoInteractions(identity,market,user);
  }
+
+ @Test void lifecycleReadsRequireAdminAndPreserveValidatedHistoryPagination() throws Exception {
+  String path=DETAIL+"/lifecycle";
+  mvc.perform(get(path)).andExpect(status().isUnauthorized());
+  when(identity.resolve(any(),anyString())).thenReturn(ApiResponse.success(new StatisticsIdentityClient.Identity(UUID.randomUUID(),"USER",0),"test"));
+  mvc.perform(get(path).cookie(cookie)).andExpect(status().isForbidden());
+  when(identity.resolve(any(),anyString())).thenReturn(ApiResponse.success(new StatisticsIdentityClient.Identity(UUID.randomUUID(),"ADMIN",0),"test"));
+  mvc.perform(post(path).cookie(cookie)).andExpect(status().isNotFound());
+  mvc.perform(get(path+"/history").cookie(cookie).param("limit","21")).andExpect(status().isBadRequest());
+  mvc.perform(get(path+"/history").cookie(cookie).param("limit","1","2")).andExpect(status().isBadRequest());
+  verifyNoInteractions(market);
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,"{\"code\":\"OK\",\"data\":{\"items\":[],\"nextCursor\":null}}"));
+  mvc.perform(get(path+"/history").cookie(cookie).param("limit","3")).andExpect(status().isOk())
+      .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.data.items").isEmpty());
+  verify(market).get(eq(path.substring("/api/v1/".length())+"/history"),eq(Map.of("limit","3")),anyMap());
+  mvc.perform(get(path).cookie(cookie)).andExpect(status().isServiceUnavailable());
+  String state="""
+      {"code":"OK","data":{"instrumentId":"SH600030","versionId":"00000000-0000-0000-0000-000000000001",
+      "useState":"DRAINING","revision":"2","cycleId":"00000000-0000-0000-0000-000000000002",
+      "activeUses":1,"currentHead":false,"actionsReady":false}}
+      """;
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,state));
+  mvc.perform(get(path).cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.data.useState").value("DRAINING"));
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,state.replace("SH600030","SZ000001")));
+  mvc.perform(get(path).cookie(cookie)).andExpect(status().isServiceUnavailable());
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,state.replace("\"activeUses\":1","\"activeUses\":1,\"unexpected\":\"private-data\"")));
+  mvc.perform(get(path).cookie(cookie)).andExpect(status().isServiceUnavailable())
+      .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-data"))));
+  String history="""
+      {"code":"OK","data":{"items":[{"operationId":"00000000-0000-0000-0000-000000000003",
+      "instrumentId":"SH600030","versionId":"00000000-0000-0000-0000-000000000001",
+      "action":"DISABLE","expectedRevision":"1","reason":"fixture","state":"SUCCEEDED",
+      "errorCode":null,"revision":"2","beforeState":"ENABLED","afterState":"DISABLED",
+      "cycleId":null,"createdAt":"2026-11-10T00:00:00Z","finishedAt":"2026-11-10T00:00:01Z"}],"nextCursor":null}}
+      """;
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,history));
+  mvc.perform(get(path+"/history").cookie(cookie)).andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.items[0].action").value("DISABLE"));
+  when(market.get(anyString(),anyMap(),anyMap())).thenReturn(reply(200,history.replace("\"errorCode\":null","\"errorCode\":{}")));
+  mvc.perform(get(path+"/history").cookie(cookie)).andExpect(status().isServiceUnavailable());
+ }
 }
