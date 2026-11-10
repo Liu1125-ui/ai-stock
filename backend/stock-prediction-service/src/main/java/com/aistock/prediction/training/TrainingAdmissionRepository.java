@@ -1,0 +1,82 @@
+package com.aistock.prediction.training;
+
+import com.aistock.common.BusinessException;
+import com.aistock.common.training.TrainingSubmission;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Persists admission and original task identities before dispatch to the scheduler. */
+public final class TrainingAdmissionRepository {
+    public record Configuration(String configurationHash,String datasetHash) {
+        public Configuration {
+            if(!hash(configurationHash)||!hash(datasetHash))throw new IllegalArgumentException("Invalid training configuration");
+        }
+        private static boolean hash(String value) {
+            return value!=null&&value.matches("[a-f0-9]{64}");
+        }
+    }
+    public record Item(String taskId,String configurationId,String configurationHash,String datasetHash) {}
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+    private final TransactionTemplate transaction;
+
+    public TrainingAdmissionRepository(JdbcTemplate jdbc,ObjectMapper mapper,Clock clock) {
+        this.jdbc=jdbc;
+        this.mapper=mapper;
+        this.clock=clock;
+        this.transaction=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
+    }
+
+    /** Configuration lookup must be local and side-effect-free. */
+    public List<Item> admit(UUID owner,TrainingSubmission request,Function<String,Configuration> catalog) {
+        String ownerId=owner.toString();
+        String requested=mapper.valueToTree(request.configurationIds()).toString();
+        return transaction.execute(status->{
+            jdbc.update("""
+                INSERT INTO training_submission(owner_id,request_id,configuration_ids,created_at)
+                VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE request_id=request_id
+                """,ownerId,request.requestId(),requested,Timestamp.from(clock.instant()));
+            String original=jdbc.queryForObject("""
+                SELECT configuration_ids FROM training_submission WHERE owner_id=? AND request_id=? FOR UPDATE
+                """,String.class,ownerId,request.requestId());
+            if(!mapper.valueToTree(request.configurationIds()).equals(read(original)))throw new BusinessException(
+                "TRAINING_REQUEST_CONFLICT","该请求编号已绑定其他训练配置",HttpStatus.CONFLICT);
+            var existing=items(ownerId,request.requestId());
+            if(!existing.isEmpty())return existing;
+            for(String id:request.configurationIds()) {
+                var configuration=catalog.apply(id);
+                if(configuration==null)throw new BusinessException(
+                    "TRAINING_CONFIGURATION_UNAVAILABLE","训练配置暂不可用",HttpStatus.BAD_REQUEST);
+                jdbc.update("""
+                    INSERT INTO training_submission_item(task_id,owner_id,request_id,configuration_id,configuration_sha256,dataset_sha256)
+                    VALUES (?,?,?,?,?,?)
+                    """,UUID.randomUUID().toString(),ownerId,request.requestId(),id,
+                    configuration.configurationHash(),configuration.datasetHash());
+            }
+            return items(ownerId,request.requestId());
+        });
+    }
+
+    private List<Item> items(String owner,String request) {
+        return jdbc.query("""
+            SELECT task_id,configuration_id,configuration_sha256,dataset_sha256
+            FROM training_submission_item WHERE owner_id=? AND request_id=? ORDER BY configuration_id FOR UPDATE
+            """,(row,index)->new Item(row.getString(1),row.getString(2),row.getString(3),row.getString(4)),owner,request);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode read(String value) {
+        try {return mapper.readTree(value);}
+        catch(java.io.IOException error) {throw new IllegalStateException("Stored training request is invalid",error);}
+    }
+}

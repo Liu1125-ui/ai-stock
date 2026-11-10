@@ -10,6 +10,8 @@ final class ModelDatabaseFixture {
         var ds=new DriverManagerDataSource(url,"root",password);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");jdbc=new JdbcTemplate(ds);
         if(!"stock_prediction_test".equals(jdbc.queryForObject("select database()",String.class)))throw new IllegalStateException("Wrong test DB");
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        jdbc.update("delete from training_submission_item");
+        jdbc.update("delete from training_submission");
         jdbc.update("delete from comparison_ai_operation");jdbc.update("delete from comparison_ai_result");
         jdbc.update("delete from comparison_market_use");jdbc.update("delete from stock_comparison_operation");jdbc.update("delete from stock_comparison_result");
         jdbc.update("delete from prediction_market_use");jdbc.update("update prediction_explanation_slot set operation_id=null,lease_until=null,operation_kind=null where slot_id=1");jdbc.update("delete from stock_question_operation");jdbc.update("delete from stock_question_result");jdbc.update("delete from stock_analysis_market_use");jdbc.update("delete from stock_analysis_operation");jdbc.update("delete from stock_analysis_result");jdbc.update("delete from prediction_explanation_operation");jdbc.update("delete from prediction_explanation");jdbc.update("delete from forecast_verification_operation");jdbc.update("delete from forecast_verification_head");jdbc.update("delete from forecast_verification_version");jdbc.update("delete from forecast_request");jdbc.update("delete from forecast_user_guard");

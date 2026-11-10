@@ -17,3 +17,5 @@ V14：预测/实际验证补执行代次和fencing；预测新增finished_at，�
 V15：比较父操作增加单调fencing_revision；comparison_market_use每轮保留原请求、选择与不可逆终态，FK仅连本库父操作。复合状态约束显式处理SQL NULL，禁止半终态。开发期间仅重建带专用标签容器里的stock_prediction_test以应用未提交约束修正，不接触业务库。
 
 V16 portfolio_market_use：仅股票选择和市场回执；父持仓操作增加fencing_revision。迁移不修改历史估值、持仓和预测。
+
+V17 增加本人训练请求和原子任务身份。批次内配置指纹与数据指纹随首次接单固定。
