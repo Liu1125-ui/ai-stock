@@ -21,4 +21,6 @@ class MarketUseConfigurationTest {
     }
     @Test void localComparisonCannotBypassGateReadiness(){runner.withPropertyValues("aistock.market.lifecycle.local-comparison-enabled=true").run(c->{assertNotNull(c.getStartupFailure());});runner.withPropertyValues("aistock.market.lifecycle.local-comparison-enabled=true","aistock.market.lifecycle.protocol-enabled=true","aistock.market.lifecycle.evidence-gates-enabled=true").run(c->{assertNull(c.getStartupFailure());assertTrue(c.getBean(MarketComparisonUseOwner.class).enabled());});}
 
+    @Test void localAlertCannotBypassGateReadiness(){runner.withPropertyValues("aistock.market.lifecycle.local-alert-enabled=true").run(c->{assertNotNull(c.getStartupFailure());});runner.withPropertyValues("aistock.market.lifecycle.local-alert-enabled=true","aistock.market.lifecycle.protocol-enabled=true","aistock.market.lifecycle.evidence-gates-enabled=true").run(c->{assertNull(c.getStartupFailure());assertTrue(c.getBean(com.aistock.market.alert.AlertLocalUseOwner.class).enabled());});}
+
 }

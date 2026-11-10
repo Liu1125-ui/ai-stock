@@ -13,3 +13,5 @@ Task3B：MarketEvidenceFilter在候选服务认证之后读取五个X-Market-Use
 Task4B能力接口新增evidenceGatesEnabled，报告真实配置值；protocolEnabled不能代替证据门禁已开启。enforcement仍OFF、全局consumerIntegration仍PENDING、管理员actions仍false；只接入分析owner不改变全局就绪结论。
 
 Task5D2 MarketComparisonUseOwner以原比较operation/generation=1持久原RAW/登记编号；先准入后窗口/采集。原号恢复不重新登记，proof锁实际操作后物理超时；本地可信仓储终态直接用于整组release。默认false，启用需protocol+evidence gates。
+
+Task5D3新增市场预警派生owner及proof目的ALERT_EVIDENCE_PUBLISH；其余入口仍待审计，能力仍PARTIAL。只有本地开关及协议/证据门禁同时启用时，prepare POST准入转到真实服务。

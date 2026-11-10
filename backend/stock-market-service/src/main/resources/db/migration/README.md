@@ -14,3 +14,5 @@ V16：内部USE/ACTION命令身份锁，解决首次登记没有bundle行可锁�
 V17：bundle追加可空selector_json保留原选择，新增use_request传输幂等回执表；旧selector为空只能在相同selectorHash的原登记重放时补齐。新回执引用bundle，测试清理先删request再删bundle。未在业务库执行。
 
 V18给比较刷新receipt增加fencing及本地使用记录；只新增列/表，不更改旧内容、头或证据。
+
+V19新增市场预警使用记录/原请求JSON与父fencing。旧行不回填伪请求或时间；迁移不改历史证据/行情头。

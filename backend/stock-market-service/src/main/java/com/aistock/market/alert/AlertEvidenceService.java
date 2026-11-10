@@ -6,13 +6,14 @@ import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.no
 import java.time.*;import java.util.*;import java.security.MessageDigest;
 import org.springframework.stereotype.Service;import org.springframework.beans.factory.annotation.Value;import org.springframework.http.HttpStatus;
 @Service public class AlertEvidenceService {
- private final MarketVersionRepository market;private final CalendarService calendars;private final AlertEvidenceCollector collector;private final Clock clock;private final int hour;
+ private final AlertLocalUseOwner uses;private final MarketVersionRepository market;private final CalendarService calendars;private final AlertEvidenceCollector collector;private final Clock clock;private final int hour;
  private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
  private final AlertEvidenceStore store;private final AlertEvidenceValidator validator;
- public AlertEvidenceService(MarketVersionRepository market,CalendarService calendars,AlertEvidenceCollector collector,Clock clock,@Value("${aistock.market.update-hour:20}")int hour){if(hour<0||hour>23)throw new IllegalArgumentException("Invalid cutoff");this.market=market;this.calendars=calendars;this.collector=collector;this.clock=clock;this.hour=hour;this.store=new AlertEvidenceStore(market.jdbc(),clock,mapper);this.validator=new AlertEvidenceValidator(clock);}
+ public AlertEvidenceService(MarketVersionRepository market,CalendarService calendars,AlertEvidenceCollector collector,Clock clock,@Value("${aistock.market.update-hour:20}")int hour){this(market,calendars,collector,clock,hour,null);}
+ @org.springframework.beans.factory.annotation.Autowired public AlertEvidenceService(MarketVersionRepository market,CalendarService calendars,AlertEvidenceCollector collector,Clock clock,@Value("${aistock.market.update-hour:20}")int hour,AlertLocalUseOwner uses){this.uses=uses;if(hour<0||hour>23)throw new IllegalArgumentException("Invalid cutoff");this.market=market;this.calendars=calendars;this.collector=collector;this.clock=clock;this.hour=hour;this.store=new AlertEvidenceStore(market.jdbc(),clock,mapper);this.validator=new AlertEvidenceValidator(clock);}
  public Receipt prepare(Request request){
   validateRequest(request);var replay=com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->store.begin(request,hash(request)));if(replay!=null)return replay;
-  try{
+  try(var scope=uses==null?com.aistock.market.marketlifecycle.MarketEvidenceGate.passthrough():uses.acquire(request)){
    if(!clock.instant().isBefore(request.leaseUntil()))return store.operation(request.operationId());
    var prepared=com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->prepareLocal(request));
    if(prepared.receipt()!=null)return prepared.receipt();
@@ -28,7 +29,10 @@ import org.springframework.stereotype.Service;import org.springframework.beans.f
     if(prior==null)changeState="MISSING_PREVIOUS_RAW";
     else if(prior.tradeStatus()!=1)changeState="SUSPENDED";
     else{
-     com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();Source source;try{source=collector.collect(request,previous);}catch(Exception error){source=null;}
+     com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();
+     var live=store.operation(request.operationId());
+     if(!"RUNNING".equals(live.state()))return live;
+     Source source;try{source=collector.collect(request,previous);}catch(Exception error){source=null;}
      if(source==null||!"AVAILABLE".equals(source.state()))changeState=source!=null&&"SOURCE_INVALID".equals(source.state())?"SOURCE_INVALID":"SOURCE_UNAVAILABLE";
      else try{var pair=validator.pair(request.operationId().toString(),request.instrumentId(),request.rawVersionId(),previous,expected,bars,days,source.candidate());previousValue=pair.previousBackwardClose();currentValue=pair.currentBackwardClose();sourceHash=source.candidate().sourcePayloadHash();changeState="VERIFIED";}catch(BusinessException invalid){changeState="SOURCE_INVALID";}
     }
@@ -39,6 +43,7 @@ import org.springframework.stereotype.Service;import org.springframework.beans.f
    ObjectNode tree=mapper.valueToTree(e);tree.remove(List.of("id","contentHash"));var contentHash=hash(tree);
    return store.publish(request,new Evidence(id,e.instrumentId(),e.provider(),e.definition(),e.tradeDate(),e.previousTradeDate(),e.rawVersionId(),e.rawContentHash(),e.calendarVersionId(),e.calendarHash(),e.calendarDays(),e.priceState(),e.rawClose(),e.changeState(),e.previousBackwardClose(),e.currentBackwardClose(),e.sourcePayloadHash(),e.capturedAt(),contentHash));
   }catch(BusinessException error){return store.finish(request.operationId(),"FAILED",error.code());}catch(Exception error){return store.finish(request.operationId(),"FAILED","ALERT_EVIDENCE_UNAVAILABLE");}
+  finally{if(uses!=null)uses.notifyCompleted(request.operationId());}
  }
  private record Prepared(Receipt receipt,String rawHash,List<RawBar> bars,List<TradingDay> days,UUID calendarId,LocalDate expected,LocalDate previous,RawBar current) {}
  private Prepared failed(Receipt receipt){return new Prepared(receipt,null,null,null,null,null,null,null);}

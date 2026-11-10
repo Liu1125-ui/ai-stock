@@ -202,3 +202,7 @@ V15为每个执行身份建立独立comparison_market_use，保存原owner/reque
 ## 22. Task5D2市场比较本地owner细化
 
 内部token认证后，由比较服务先保存原刷新操作，再登记原RAW，不由调度器冒充市场owner。作用域覆盖fixedWindow/采集/最终事务，原指纹/期限不变；父真实操作与结果同事务fencing，证明锁后物理过期再返回。登记未知只查原request，恢复不采集或登记。仅local comparison开关与protocol/evidence gates同时就绪时，comparison-refresh POST准入责任转到服务，其他门禁不变；组合错误拒绝启动。原比较receipt RAW外键与生命周期use表保留本地关系，不改变跨服务固定引用报告owner枚举。可信同库owner仓储证明可直接整组释放，HTTP对外仍只返回九字段内部终态。其余生产者与Task6—8未完成，全局PARTIAL/default false。
+
+## 23. Task5D3市场预警派生owner细化
+
+原alert_evidence_operation只有request_hash，新使用表保存canonical原请求JSON供实际父行hash和RAW双重核对，不伪造旧请求。prepare先持久准入再绑定RAW，读取/采集/发布在scope内；终态fencing与发布同事务，proof锁实际父行后物理过期，原号恢复不重新登记/采集。仅该默认false开关与protocol/evidence gates就绪时，认证后prepare准入转服务；正文等其他门禁不变。通知侧原当前边界核验不变，历史提醒不补发。其余入口和Task6—8仍待完成，全局PARTIAL。
