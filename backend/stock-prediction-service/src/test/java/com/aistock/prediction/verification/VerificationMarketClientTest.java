@@ -19,4 +19,17 @@ class VerificationMarketClientTest {
   }
  }
  @Test void permanentRawMismatchIsNotCollapsedIntoRetryableNetworkFailure()throws Exception{for(boolean top:List.of(false,true)){var r=request();var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/internal/v1/market/realizations/prepare",ex->{ex.getRequestBody().readAllBytes();var n=mapper.createObjectNode().put("code",top?"REALIZATION_RAW_MISMATCH":"OK");if(top)n.putNull("data");else n.putObject("data").put("operationId",r.operationId().toString()).put("state","FAILED").putNull("versionId").put("errorCode","REALIZATION_RAW_MISMATCH");var bytes=mapper.writeValueAsBytes(n);ex.sendResponseHeaders(top?409:200,bytes.length);ex.getResponseBody().write(bytes);ex.close();});server.start();try{var client=new HttpVerificationMarketClient("http://127.0.0.1:"+server.getAddress().getPort(),"private-test",mapper,2,2);assertEquals("REALIZATION_RAW_MISMATCH",assertThrows(BusinessException.class,()->client.prepare(r,snapshot())).code());}finally{server.stop(0);}}}
+ @Test void expiredLeasePreventsRequestEvenWithTotalBudgetRemaining() throws Exception {
+  var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+  var calls=new java.util.concurrent.atomic.AtomicInteger();
+  server.createContext("/",ex->{calls.incrementAndGet();ex.sendResponseHeaders(503,-1);ex.close();});
+  server.start();
+  try{
+   var client=new HttpVerificationMarketClient("http://127.0.0.1:"+server.getAddress().getPort(),"private-test",mapper,2,2);
+   var r=new VerificationRequest(UUID.randomUUID(),LocalDate.parse("2026-09-23"),Instant.now().minusSeconds(1));
+   assertEquals("VERIFICATION_BUDGET_EXCEEDED",assertThrows(BusinessException.class,()->client.prepare(r,snapshot(),Instant.now().plusSeconds(10))).code());
+   assertEquals(0,calls.get());
+  }finally{server.stop(0);}
+ }
+
 }

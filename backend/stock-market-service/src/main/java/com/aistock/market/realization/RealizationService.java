@@ -7,7 +7,10 @@ public final class RealizationService {
  public Receipt prepare(Request r){validator.request(r);var replay=repo.begin(r,hash(r));if(replay!=null)return replay;try{
   if(!clock.instant().isBefore(r.leaseUntil()))throw RealizationValidator.error("ATTEMPT_EXPIRED");
   if(r.targetDates().get(0).isAfter(r.dueThrough()))return repo.finish(r.operationId(),"SKIPPED_NOT_DUE",null);
-  var head=repo.head(r.instrumentId());com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();var source=collector.collect(r,head);
+  var head=repo.head(r.instrumentId());com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();
+  var live=repo.operation(r.operationId());
+  if(!"RUNNING".equals(live.state()))return live;
+  var source=collector.collect(r,head);
   if(source==null||!"AVAILABLE".equals(source.state()))throw RealizationValidator.error(source!=null&&Set.of("SOURCE_TIMEOUT","SOURCE_BUSY","SOURCE_UNAVAILABLE","SOURCE_INVALID").contains(source.state())?source.state():"REALIZATION_SOURCE_INVALID");
   var e=validator.evidence(r,head,source.candidate());String calendarHash=hash(source.candidate().calendar());
   String contentHash=hash(List.of(e.instrumentId(),e.definition(),e.originDate(),e.targetDates(),e.dueThrough(),e.rawVersionId(),e.rawContentHash(),e.sourcePayloadHash(),calendarHash,e.originRawClose(),e.originBackwardClose(),e.observations()));

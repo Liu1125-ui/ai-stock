@@ -14,7 +14,10 @@ public final class ComparisonRefreshService {
   boolean local=uses!=null&&uses.enabled();if(!local)query.fixedWindow(r);var claim=records.begin(r);if(!claim.execute())return claim.receipt();
   try(var scope=local?uses.acquire(r):com.aistock.market.marketlifecycle.MarketEvidenceGate.passthrough()){
   if(local)query.fixedWindow(r);ComparisonCollector.Collected source;
-  com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();try{source=collector.collect(r);}catch(Exception e){return records.complete(r,null,"SOURCE_UNAVAILABLE");}
+  com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();
+  if(local)records.marketUseInput(r);
+  else if(!clock.instant().isBefore(r.leaseUntil()))return records.complete(r,null,"ATTEMPT_EXPIRED");
+  try{source=collector.collect(r);}catch(Exception e){return records.complete(r,null,"SOURCE_UNAVAILABLE");}
   if(source==null)return records.complete(r,null,"SOURCE_INVALID");
   if(!"AVAILABLE".equals(source.state())){
    var code=java.util.Set.of("SOURCE_BUSY","SOURCE_TIMEOUT","SOURCE_UNAVAILABLE","SOURCE_INVALID").contains(source.state())?source.state():"SOURCE_INVALID";

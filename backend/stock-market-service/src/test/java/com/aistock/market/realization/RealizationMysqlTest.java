@@ -29,4 +29,19 @@ import static com.aistock.market.realization.RealizationRecords.*;
  @Test void noDueTargetSkipsSourceAndNoVersion(){var s=service((r,h)->{throw new AssertionError("must not collect");});var r=new Request(UUID.randomUUID(),"SH600030",ORIGIN,TARGETS,ORIGIN,NOW.instant().plusSeconds(90));assertEquals("SKIPPED_NOT_DUE",s.prepare(r).state());assertEquals(0,f.jdbc().queryForObject("select count(*) from realization_version",Integer.class));}
  @Test void invalidPairedRawCalendarFactorAndIdentityAreRejected(){raw();for(int kind=0;kind<4;kind++){final int k=kind;var s=service((r,h)->{var c=candidate(r,h);var pairs=new ArrayList<>(c.bars());var days=new ArrayList<>(c.calendar());if(k==0)pairs.set(1,new ForecastCandidate.PairedBar(new RawBar(TARGETS.get(0),BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ONE,new BigDecimal("100"),new BigDecimal("1000"),1,null),new BigDecimal("20")));if(k==1)days.remove(1);if(k==2)pairs.set(0,new ForecastCandidate.PairedBar(pairs.get(0).raw(),BigDecimal.ZERO));return new Source("AVAILABLE",new ForecastCandidate(c.operationId(),k==3?"SZ000002":c.instrumentId(),c.rawVersionId(),c.provider(),c.definition(),c.fetchedAt(),c.sourcePayloadHash(),pairs,days),null);});assertEquals("FAILED",s.prepare(request()).state());}assertEquals(0,f.jdbc().queryForObject("select count(*) from realization_version",Integer.class));}
  @Test void historicalMissingAndSuspensionAreSeparateFromFuture(){var h=new Head(UUID.randomUUID().toString(),"a".repeat(64),bars());var r=request();var c=candidate(r,h);var pairs=List.of(c.bars().get(0));var missing=new ForecastCandidate(c.operationId(),c.instrumentId(),c.rawVersionId(),c.provider(),c.definition(),c.fetchedAt(),c.sourcePayloadHash(),pairs,c.calendar());assertThrows(BusinessException.class,()->new RealizationValidator(NOW,20).evidence(r,h,missing));}
+ @Test void expiredDuringRawReadDoesNotStartCollector(){
+  raw();var r=request();
+  var instant=new java.util.concurrent.atomic.AtomicReference<>(NOW.instant());
+  var clock=new Clock(){public ZoneId getZone(){return ZoneId.of("Asia/Shanghai");}public Clock withZone(ZoneId z){return this;}public Instant instant(){return instant.get();}};
+  var delayed=org.mockito.Mockito.spy(market);
+  org.mockito.Mockito.doAnswer(call->{var bars=call.callRealMethod();instant.set(r.leaseUntil().plusSeconds(1));return bars;}).when(delayed).bars(org.mockito.ArgumentMatchers.anyString());
+  var collector=org.mockito.Mockito.mock(RealizationCollector.class);
+  var s=new RealizationService(new RealizationRepository(delayed,MAPPER,clock),collector,new RealizationValidator(clock,20),MAPPER,clock);
+  var done=s.prepare(r);
+  org.mockito.Mockito.verifyNoInteractions(collector);
+  assertEquals("FAILED",done.state());
+  assertEquals("ATTEMPT_EXPIRED",done.errorCode());
+  assertEquals(0,f.jdbc().queryForObject("select count(*) from realization_version",Integer.class));
+ }
+
 }
