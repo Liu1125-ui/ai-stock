@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE+10)
 public class TaskSecurityFilter extends OncePerRequestFilter {
+    public static final String AUTHENTICATED=TaskSecurityFilter.class.getName()+".authenticated";
     private final String token;private final int limit;private final ObjectMapper mapper=new ObjectMapper();
     public TaskSecurityFilter(@Value("${aistock.internal.token:}")String token,
             @Value("${aistock.scheduler.body-max-bytes:8192}")int limit) {
@@ -49,6 +50,7 @@ public class TaskSecurityFilter extends OncePerRequestFilter {
             }
             @Override public BufferedReader getReader(){return new BufferedReader(new InputStreamReader(getInputStream(),StandardCharsets.UTF_8));}
         };
+        wrapped.setAttribute(AUTHENTICATED,Boolean.TRUE);
         chain.doFilter(wrapped,response);
     }
     private void deny(HttpServletRequest request,HttpServletResponse response,int status,String code)throws IOException {
