@@ -34,3 +34,14 @@ it('offers one refresh entry for the selected stock without issuing a command',a
 it('offers a single explicit reference inspection for the selected fixed version',async()=>{const w=await openDetail();expect(w.findAll('[data-test="inspect-version-references"]')).toHaveLength(1);expect(w.text()).toContain('行情版本引用检查');expect(w.text()).not.toContain('候选记录行数');expect(w.get('[data-test="inspect-version-references"]').attributes('disabled')).toBeUndefined()})
 
 it('removes all review recovery immediately on parent authority denial even if identity refresh fails',async()=>{sessionStorage.clear();const w=await openDetail();const key='aistock:market-review:'+auth.profile.userId+':SH600276:11111111-1111-1111-1111-111111111111';sessionStorage.setItem(key,'private review note');vi.mocked(api.getHeads).mockRejectedValueOnce(new ApiError('ACCESS_DENIED','已撤销',403));await w.get('[data-test="head-refresh"]').trigger('click');await flushPromises();expect(sessionStorage.getItem(key)).toBeNull()})
+
+it('shows lifecycle controls only for an eligible fixed version',async()=>{
+  const w=await openDetail()
+  expect(w.find('[aria-label="行情版本使用状态"]').exists()).toBe(true)
+  const other=detail(instrumentId,secondVersion)
+  other.version.provider='tushare'
+  vi.mocked(api.getVersionDetail).mockResolvedValueOnce(other)
+  await w.findAll('[data-test="open-version"]')[1]!.trigger('click')
+  await flushPromises()
+  expect(w.find('[aria-label="行情版本使用状态"]').exists()).toBe(false)
+})
