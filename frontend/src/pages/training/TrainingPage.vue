@@ -9,14 +9,15 @@ const LossChart=defineAsyncComponent(()=>import('./TrainingLossChart.vue'))
 const auth=useAuthStore()
 const canSubmit=computed(()=>Boolean(auth.profile&&(auth.isAdmin||auth.profile.experimentAllowed)))
 const options=ref<string[]>([])
-const selectedOption=ref('')
+const selectedOptions=ref<string[]>([])
 const records=ref<TrainingSummary[]>([])
 const cursor=ref<string|null>(null)
 const selected=ref('')
 const tasks=ref<TrainingStatus[]>([])
 const report=ref<TrainingMetrics|null>(null)
 const reportTask=ref('')
-const pending=ref<{requestId:string;configurationId:string}|null>(null)
+type PendingSubmission={requestId:string;configurationIds:string[]}
+const pending=ref<PendingSubmission|null>(null)
 const loading=ref(false)
 const submitting=ref(false)
 const statusBusy=ref(false)
@@ -38,11 +39,15 @@ function message(value:unknown){
   return value instanceof Error?value.message:'操作暂未完成。'
 }
 function storageKey(){return 'aistock:training-submission:'+auth.profile?.userId}
-function loadPending(){
+function loadPending():PendingSubmission|null{
   try {
     const value=JSON.parse(sessionStorage.getItem(storageKey())||'null')
-    if(value&&typeof value.requestId==='string'&&typeof value.configurationId==='string')pending.value=value
+    if(!value||typeof value.requestId!=='string')return null
+    const ids:unknown[]=Array.isArray(value.configurationIds)?value.configurationIds:[value.configurationId]
+    if(ids.length>=1&&ids.length<=3&&ids.every((id):id is string=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(id))
+      &&new Set(ids).size===ids.length)return {requestId:value.requestId,configurationIds:ids}
   } catch { /* A fresh submission can still use an in-memory identifier. */ }
+  return null
 }
 function savePending(){
   try {
@@ -90,15 +95,15 @@ function select(id:string){
 }
 
 async function submit(){
-  if(submitting.value||loading.value||!canSubmit.value||(!pending.value&&!selectedOption.value))return
+  if(submitting.value||loading.value||!canSubmit.value||(!pending.value&&!selectedOptions.value.length))return
   const current=generation
-  if(!pending.value)pending.value={requestId:crypto.randomUUID(),configurationId:selectedOption.value}
+  if(!pending.value)pending.value={requestId:crypto.randomUUID(),configurationIds:[...selectedOptions.value].sort()}
   const original=pending.value
   savePending()
   submitting.value=true
   error.value=''
   try {
-    const receipt=await submitTraining(original.requestId,original.configurationId)
+    const receipt=await submitTraining(original.requestId,original.configurationIds)
     if(current!==generation)return
     if(receipt.requestId!==original.requestId)throw new Error('接单回执与原请求不一致。')
     pending.value=null
@@ -134,7 +139,7 @@ watch(()=>auth.profile?.userId,async user=>{
   records.value=[]
   cursor.value=null
   options.value=[]
-  selectedOption.value=''
+  selectedOptions.value=[]
   pending.value=null
   loading.value=false
   submitting.value=false
@@ -142,11 +147,12 @@ watch(()=>auth.profile?.userId,async user=>{
   statusError.value=''
   select('')
   if(!user)return
-  loadPending()
+  const recovered=loadPending()
+  pending.value=recovered
   void loadHistory()
   try {
     const data=await trainingOptions()
-    if(current===generation){options.value=data;selectedOption.value=data[0]??''}
+    if(current===generation){options.value=data;selectedOptions.value=recovered?.configurationIds??data.slice(0,1)}
   } catch(reason){if(current===generation&&!error.value)error.value=message(reason)}
 },{immediate:true})
 
@@ -156,6 +162,11 @@ onMounted(()=>{timer=window.setInterval(()=>{
     ||task.state==='SUCCEEDED'&&!task.modelId)))void refreshStatus()
 },5000)})
 onUnmounted(()=>{generation++;if(timer!==undefined)window.clearInterval(timer)})
+const configurationLabel=(id:string)=>{
+  if(id==='five-day')return '五日 Transformer · 种子 42'
+  if(id==='five-day-seed-43')return '五日 Transformer · 种子 43'
+  return id
+}
 const date=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})
 const loss=(value:number)=>value.toPrecision(5)
 const percent=(value:number)=>(value*100).toFixed(2)+'%'
@@ -166,16 +177,21 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
     <h1>训练工作台</h1>
     <section class="training-card" aria-labelledby="training-submit">
       <h2 id="training-submit">提交训练</h2>
-      <form v-if="canSubmit&&options.length" class="training-form" @submit.prevent="submit">
-        <label>训练配置
-          <select v-model="selectedOption" :disabled="submitting||Boolean(pending)">
-            <option v-for="item in options" :key="item" :value="item">{{item==='five-day'?'五日 Transformer':item}}</option>
-          </select>
-        </label>
-        <button type="submit" :disabled="submitting||loading">{{submitting?'正在提交…':pending?'用原编号重试':'提交训练'}}</button>
+      <form v-if="canSubmit&&(options.length||pending)" class="training-form" @submit.prevent="submit">
+        <fieldset :disabled="submitting||Boolean(pending)">
+          <legend>训练配置，最多选 3 项</legend>
+          <label v-for="item in options" :key="item">
+            <input v-model="selectedOptions" type="checkbox" :value="item"
+              :disabled="selectedOptions.length>=3&&!selectedOptions.includes(item)">
+            {{configurationLabel(item)}}
+          </label>
+        </fieldset>
+        <button type="submit" :disabled="submitting||loading||(!pending&&!selectedOptions.length)">
+          {{submitting?'正在提交…':pending?'用原编号重试':'提交训练'}}
+        </button>
       </form>
       <p v-else>{{canSubmit?'当前没有可提交的训练配置。':'当前账号可查看本人历史，提交训练需要实验权限。'}}</p>
-      <p v-if="pending">待确认请求 {{pending.requestId}}</p>
+      <p v-if="pending">待确认请求 {{pending.requestId}}，共 {{pending.configurationIds.length}} 项配置。</p>
       <p v-if="error" role="alert">{{error}}</p>
     </section>
 
@@ -204,7 +220,7 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
           <p v-if="statusError" role="alert">{{statusError}}</p>
           <p v-if="metricsError" role="alert">{{metricsError}}</p>
           <article v-for="task in tasks" :key="task.taskId" class="training-task">
-            <h3>{{task.configurationId}}</h3>
+            <h3>{{configurationLabel(task.configurationId)}}</h3>
             <p><strong>{{labels[task.state]}}</strong><span v-if="task.modelId"> · 已登记模型版本</span></p>
             <p v-if="task.startedAt">开始于 {{date(task.startedAt)}}</p>
             <p v-if="task.finishedAt">结束于 {{date(task.finishedAt)}}</p>
@@ -237,8 +253,9 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
 .training-layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2fr);gap:16px}
 .training-card{min-width:0;margin-block:12px;padding:16px;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
 .training-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-.training-form label{display:grid;gap:6px}
-button,select{min-height:44px;padding:6px 12px;font:inherit}
+.training-form fieldset{min-width:0;margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:6px}
+.training-form label{display:flex;align-items:center;gap:8px;min-height:36px}
+button{min-height:44px;padding:6px 12px;font:inherit}
 .request-list{list-style:none;padding:0;display:grid;gap:8px}
 .request-list button{width:100%;text-align:left}
 .request-list button[aria-pressed=true]{font-weight:700}

@@ -47,7 +47,10 @@ class TrainingExecution:
         self.root = root.resolve(strict=True)
         self.source = source.resolve(strict=True)
         self.manifest = manifest.resolve(strict=True)
-        self.preset_file = preset_file.resolve(strict=True)
+        self.preset_path = preset_file.resolve(strict=True)
+        self.preset_directory = self.preset_path.is_dir()
+        if not self.preset_directory and not self.preset_path.is_file():
+            raise ValueError("Invalid training preset path")
         if not self.root.is_dir() or self.root.is_relative_to(self.source):
             raise ValueError("Invalid training output directory")
 
@@ -88,8 +91,16 @@ class TrainingExecution:
                 yield stream
 
     def _preset(self, claim):
-        with self.preset_file.open("rb") as stream:
-            raw = stream.read(4097)
+        try:
+            path = self.preset_path
+            if self.preset_directory:
+                path = (path / (claim.configurationHash + ".json")).resolve(strict=True)
+                if path.parent != self.preset_path or not path.is_file():
+                    raise ValueError("Invalid training preset file")
+            with path.open("rb") as stream:
+                raw = stream.read(4097)
+        except (OSError, ValueError, RuntimeError):
+            raise TrainingError("TRAINING_PRESET_UNAVAILABLE", 409) from None
         if len(raw) > 4096 or hashlib.sha256(raw).hexdigest() != claim.configurationHash:
             raise TrainingError("TRAINING_PRESET_UNAVAILABLE", 409)
         try:

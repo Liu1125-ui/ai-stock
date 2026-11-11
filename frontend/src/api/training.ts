@@ -25,8 +25,8 @@ export interface TrainingMetrics {
 
 export const trainingOptions=()=>request<string[]>(base+'/options')
 export const trainingHistory=(before?:string)=>request<TrainingHistory>(base+(before?'?before='+id(before):''))
-export const submitTraining=(requestId:string,configurationId:string)=>
-  request<{requestId:string}>(base,'POST',{requestId,configurationIds:[configurationId]})
+export const submitTraining=(requestId:string,configurationIds:string[])=>
+  request<{requestId:string}>(base,'POST',{requestId,configurationIds})
 export const trainingStatus=(requestId:string)=>request<TrainingStatus[]>(base+'/'+id(requestId)+'/status')
 export const trainingMetrics=(requestId:string,taskId:string)=>
   request<TrainingMetrics>(base+'/'+id(requestId)+'/tasks/'+id(taskId)+'/metrics')

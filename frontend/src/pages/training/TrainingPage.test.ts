@@ -58,17 +58,20 @@ it('keeps history available without a submission grant and displays the saved me
 })
 
 it('reuses the original request number after an interrupted response',async()=>{
+  vi.mocked(api.trainingOptions).mockResolvedValue(['five-day','five-day-seed-43'])
   const submit=vi.mocked(api.submitTraining)
   submit.mockRejectedValueOnce(new Error('连接中断')).mockImplementationOnce(async id=>({requestId:id}))
   const wrapper=page(true)
   try {
     await flushPromises()
+    await wrapper.get('input[value="five-day-seed-43"]').setValue(true)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('用原编号重试')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(submit).toHaveBeenCalledTimes(2)
+    expect(submit.mock.calls[0]?.[1]).toEqual(['five-day','five-day-seed-43'])
     expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0])
     expect(wrapper.text()).toContain('排队中')
   } finally {wrapper.unmount()}

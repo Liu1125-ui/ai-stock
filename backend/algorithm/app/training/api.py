@@ -20,9 +20,17 @@ def worker(request):
     if os.environ.get("TRAINING_EXECUTION_ENABLED", "false") != "true":
         raise TrainingError("TRAINING_EXECUTION_UNAVAILABLE", 503)
     try:
-        return TrainingExecution(*(Path(os.environ[name]) for name in (
-            "TRAINING_EXECUTION_ROOT", "TRAINING_DATA_ROOT", "TRAINING_DATA_MANIFEST", "TRAINING_PRESET_FILE",
-        )))
+        preset_file = os.environ.get("TRAINING_PRESET_FILE")
+        preset_directory = os.environ.get("TRAINING_PRESET_DIRECTORY")
+        if bool(preset_file) == bool(preset_directory):
+            raise ValueError("Configure exactly one training preset location")
+        preset_path = Path(preset_directory or preset_file).resolve(strict=True)
+        if (preset_directory and not preset_path.is_dir()) or (preset_file and not preset_path.is_file()):
+            raise ValueError("Invalid training preset location")
+        root, source, manifest = (Path(os.environ[name]) for name in (
+            "TRAINING_EXECUTION_ROOT", "TRAINING_DATA_ROOT", "TRAINING_DATA_MANIFEST",
+        ))
+        return TrainingExecution(root, source, manifest, preset_path)
     except (KeyError, ValueError, OSError):
         raise TrainingError("TRAINING_EXECUTION_UNAVAILABLE", 503) from None
 
