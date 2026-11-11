@@ -15,6 +15,14 @@ public final class ForecastRepository {
  public Claim claim(UUID user,Input input,String hash,Supplier<Version> model){return tx.execute(status->{guard(user);var rows=jdbc.query("select * from forecast_request where user_id=? and operation_id=?",(r,n)->record(r),user.toString(),input.operationId());if(!rows.isEmpty()){String old=jdbc.queryForObject("select request_hash from forecast_request where user_id=? and operation_id=?",String.class,user.toString(),input.operationId());if(!hash.equals(old))throw error("PREDICTION_REQUEST_CONFLICT",HttpStatus.CONFLICT);return new Claim(rows.get(0),false);}if(jdbc.queryForObject("select count(*) from forecast_request where user_id=? and state='RUNNING'",Integer.class,user.toString())>0)throw error("PREDICTION_BUSY",HttpStatus.CONFLICT);var v=model.get();var id=UUID.randomUUID();var now=clock.instant();jdbc.update("insert into forecast_request(prediction_id,user_id,operation_id,request_hash,model_id,instrument_id,horizon,state,model_json,created_at,expires_at) values(?,?,?,?,?,?,?,'RUNNING',?,?,?)",id.toString(),user.toString(),input.operationId(),hash,v.modelId().toString(),input.instrumentId(),input.horizon(),json(v),Timestamp.from(now),Timestamp.from(now.plusSeconds(180)));return new Claim(find(user,id),true);});}
  public Record get(UUID user,UUID id){return tx.execute(s->{guard(user);return find(user,id);});}
  private Record find(UUID user,UUID id){var rows=jdbc.query("select * from forecast_request where user_id=? and prediction_id=?",(r,n)->record(r),user.toString(),id.toString());if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);return rows.get(0);}
+ List<Record> fusionSources(UUID user,List<UUID> ids) {
+  var placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+  var parameters=new ArrayList<String>();
+  parameters.add(user.toString());
+  ids.forEach(id->parameters.add(id.toString()));
+  return jdbc.query("select * from forecast_request where user_id=? and hidden=false and prediction_id in ("+placeholders+")",
+      (row,index)->record(row),parameters.toArray());
+ }
  public Page list(UUID user,int page){if(page<1||page>10000)throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);return tx.execute(s->{guard(user);long total=jdbc.queryForObject("select count(*) from forecast_request where user_id=? and hidden=false",Long.class,user.toString());return new Page(jdbc.query("select * from forecast_request where user_id=? and hidden=false order by created_at desc,prediction_id desc limit 20 offset ?",(r,n)->record(r),user.toString(),(page-1)*20),total,page,20);});}
  public Record hide(UUID user,UUID id){return tx.execute(s->{guard(user);find(user,id);jdbc.update("update forecast_request set hidden=true where user_id=? and prediction_id=?",user.toString(),id.toString());return find(user,id);});}
  public boolean succeed(UUID user,UUID id,JsonNode snapshot){return succeed(user,id,1,snapshot);}

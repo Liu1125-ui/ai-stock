@@ -20,4 +20,16 @@ class ForecastProxyTest {
   verify(client).get(eq("training-submissions/"+id+"/tasks/"+id+"/metrics"),eq(Map.of()),anyMap());
   verifyNoMoreInteractions(client);
  }
+
+ @Test void fusionPreviewForwardsBrowserCredentialsAndKeepsResponsesPrivate()throws Exception {
+  var client=mock(ForecastPublicClient.class);
+  when(client.post(anyString(),anyMap(),any(byte[].class))).thenReturn(ResponseEntity.ok("{}".getBytes()));
+  var mvc=MockMvcBuilders.standaloneSetup(new ForecastApiProxyController(client,new ObjectMapper()))
+      .setControllerAdvice(new ApiExceptionHandler()).build();
+  mvc.perform(post("/api/v1/predictions/fusion-preview").contentType("application/json")
+      .header("Cookie","AISTOCK_SESSION=fixture").header("X-XSRF-TOKEN","csrf").content("{}"))
+      .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+  verify(client).post(eq("predictions/fusion-preview"),argThat(h->
+      "AISTOCK_SESSION=fixture".equals(h.get("Cookie"))&&"csrf".equals(h.get("X-XSRF-TOKEN"))),any(byte[].class));
+ }
 }

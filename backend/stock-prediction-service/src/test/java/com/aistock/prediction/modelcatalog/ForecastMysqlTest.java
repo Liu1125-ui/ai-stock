@@ -31,4 +31,40 @@ import static com.aistock.prediction.forecast.ForecastRecords.*;
  @Test void activeRequestAndUnsupportedPeriodsRejected(){var s=new Setup();var i=s.input();s.records.claim(USER,i,"hash",()->s.model);code("PREDICTION_BUSY",()->s.service.create(USER,s.input()));code("PREDICTION_REQUEST_INVALID",()->s.service.create(USER,new Input(i.operationId(),i.modelId(),"SH600030",20)));}
  @Test void wrongInferenceIdentityNeverSavesSuccess(){var s=new Setup();var dep=new ForecastDependencies(){public JsonNode prepare(String stock,UUID op){return window();}public JsonNode infer(ModelRecords.Version v,JsonNode w){var n=(com.fasterxml.jackson.databind.node.ObjectNode)result(v,w);n.put("inputHash","0".repeat(64));return n;}};var service=new ForecastService(s.records,s.models,dep,M,Clock.fixed(NOW,ZoneOffset.UTC));var record=service.create(USER,s.input());assertEquals("FAILED",record.state());assertEquals("PREDICTION_RESULT_INVALID",record.errorCode());assertNull(record.snapshot());}
  @Test void anotherSupportedStockCannotReplaceRequestedInput(){var s=new Setup();var dep=new ForecastDependencies(){public JsonNode prepare(String stock,UUID op){var n=(com.fasterxml.jackson.databind.node.ObjectNode)window();n.put("instrumentId","SH600276");return n;}public JsonNode infer(ModelRecords.Version v,JsonNode w){return result(v,w);}};var service=new ForecastService(s.records,s.models,dep,M,Clock.fixed(NOW,ZoneOffset.UTC));var record=service.create(USER,s.input());assertEquals("FAILED",record.state());assertNull(record.snapshot());}
+
+ @Test void fusionUsesOnlyOwnedMatchingSnapshotsAndRechecksPublication(){
+  var setup=new Setup();
+  var second=ModelCatalogMysqlTest.service(setup.f).register(ModelCatalogMysqlTest.candidate(43));
+  setup.f.jdbc.update("update model_version set status='PUBLISHED',revision=1,ever_published=true where model_id=?",second.modelId().toString());
+  var firstRecord=setup.service.create(USER,setup.input());
+  var alternate=new ForecastService(setup.records,setup.models,new ForecastDependencies(){
+   public JsonNode prepare(String stock,UUID op){return window();}
+   public JsonNode infer(ModelRecords.Version model,JsonNode w){
+    var out=result(model,w);
+    for(var point:out.path("points"))((com.fasterxml.jackson.databind.node.ObjectNode)point).put("ratio","0.98").put("referencePrice","25.342800");
+    return out;
+   }
+  },M,Clock.fixed(NOW,ZoneOffset.UTC));
+  var secondRecord=alternate.create(USER,new Input(UUID.randomUUID().toString(),second.modelId().toString(),"SH600030",5));
+  var a=new ForecastFusion.Selection(firstRecord.predictionId(),7500);
+  var b=new ForecastFusion.Selection(secondRecord.predictionId(),2500);
+  var fusion=new ForecastFusion(setup.records,setup.models);
+  var preview=fusion.preview(USER,List.of(a,b));
+  assertEquals("1.010000000000",preview.points().get(0).ratio());
+  assertEquals("26.118600",preview.points().get(0).referencePrice());
+  assertEquals("25.86",preview.baselinePrice());
+  assertEquals(5,preview.points().size());
+  code("FUSION_REQUEST_INVALID",()->fusion.preview(USER,List.of(a,new ForecastFusion.Selection(secondRecord.predictionId(),3000))));
+  code("FUSION_REQUEST_INVALID",()->fusion.preview(USER,List.of(a,a)));
+  code("RESOURCE_NOT_FOUND",()->fusion.preview(UUID.randomUUID(),List.of(a,b)));
+  var changed=secondRecord.snapshot().deepCopy();
+  var alteredHash="e".repeat(64);
+  ((com.fasterxml.jackson.databind.node.ObjectNode)changed.path("input")).put("inputHash",alteredHash);
+  ((com.fasterxml.jackson.databind.node.ObjectNode)changed.path("prediction")).put("inputHash",alteredHash);
+  setup.f.jdbc.update("update forecast_request set snapshot_json=? where prediction_id=?",changed.toString(),secondRecord.predictionId().toString());
+  code("FUSION_EVIDENCE_MISMATCH",()->fusion.preview(USER,List.of(a,b)));
+  setup.f.jdbc.update("update forecast_request set snapshot_json=? where prediction_id=?",secondRecord.snapshot().toString(),secondRecord.predictionId().toString());
+  setup.f.jdbc.update("update model_version set status='OFFLINE' where model_id=?",second.modelId().toString());
+  code("MODEL_NOT_PUBLISHED",()->fusion.preview(USER,List.of(a,b)));
+ }
 }
