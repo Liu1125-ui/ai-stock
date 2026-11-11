@@ -76,6 +76,42 @@ public final class TrainingAdmissionRepository {
         return result;
     }
 
+    public record Summary(String requestId,java.time.Instant createdAt) {}
+    public record History(List<Summary> items,String nextCursor) {}
+    public record OwnedItem(String taskId,String configurationId,String datasetHash,String dispatchState) {}
+
+    public History history(UUID owner,String before) {
+        String ownerId=owner.toString();
+        String filter="";
+        Object[] params={ownerId};
+        if(before!=null) {
+            var cursor=jdbc.query("SELECT created_at FROM training_submission WHERE owner_id=? AND request_id=?",
+                (row,index)->row.getTimestamp(1),ownerId,before);
+            if(cursor.isEmpty())throw notFound();
+            filter=" AND (created_at<? OR (created_at=? AND request_id<?))";
+            params=new Object[]{ownerId,cursor.get(0),cursor.get(0),before};
+        }
+        var rows=jdbc.query("SELECT request_id,created_at FROM training_submission WHERE owner_id=?"
+            +filter+" ORDER BY created_at DESC,request_id DESC LIMIT 21",
+            (row,index)->new Summary(row.getString(1),row.getTimestamp(2).toInstant()),params);
+        var page=rows.stream().limit(20).toList();
+        return new History(page,rows.size()>20?page.get(19).requestId():null);
+    }
+
+    public List<OwnedItem> ownedItems(UUID owner,String request) {
+        var rows=jdbc.query("""
+            SELECT task_id,configuration_id,dataset_sha256,dispatch_state
+            FROM training_submission_item WHERE owner_id=? AND request_id=? ORDER BY configuration_id
+            """,(row,index)->new OwnedItem(row.getString(1),row.getString(2),row.getString(3),row.getString(4)),
+            owner.toString(),request);
+        if(rows.isEmpty())throw notFound();
+        return rows;
+    }
+
+    static BusinessException notFound() {
+        return new BusinessException("TRAINING_REQUEST_NOT_FOUND","未找到训练接单记录",HttpStatus.NOT_FOUND);
+    }
+
     private List<Item> items(String owner,String request,boolean lock) {
         return jdbc.query("""
             SELECT task_id,configuration_id,configuration_sha256,dataset_sha256

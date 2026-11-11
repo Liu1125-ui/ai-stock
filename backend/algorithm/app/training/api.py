@@ -86,3 +86,25 @@ def candidate(task_id: Id, request: Request):
                                   "registration": registration})
     except TrainingError as error:
         return reply(error.code, error.status)
+
+@router.get("/{task_id}/metrics")
+def metrics(task_id: Id, request: Request):
+    try:
+        execution = worker(request)
+        receipt = execution.lookup(task_id)
+        if receipt["state"] != "SUCCEEDED":
+            return reply("TRAINING_EXECUTION_NOT_SUCCEEDED", 409)
+        try:
+            with (execution.root / task_id / "evaluation.json").open("rb") as stream:
+                raw = stream.read(8193)
+            if len(raw) > 8192:
+                raise ValueError("Training report exceeds limit")
+            report = json.loads(raw)
+            if (report["checkpointHash"] != receipt["checkpointHash"]
+                    or report["datasetHash"] != receipt["datasetHash"]):
+                raise ValueError("Training report does not match receipt")
+        except (OSError, ValueError, TypeError, KeyError):
+            return reply("TRAINING_METRICS_UNAVAILABLE", 503)
+        return reply("OK", 200, report)
+    except TrainingError as error:
+        return reply(error.code, error.status)

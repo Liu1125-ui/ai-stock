@@ -112,6 +112,7 @@ services:
       ALGORITHM_URL: http://algorithm:8090
       FORECAST_MARKET_URL: http://stock-market-service:8080
       PORTFOLIO_USER_URL: http://stock-user-service:8080
+      TRAINING_SCHEDULER_URL: http://stock-scheduler-service:8080
       PORTFOLIO_MARKET_URL: http://stock-market-service:8080
       PORTFOLIO_MAX_CONCURRENT: ${PORTFOLIO_MAX_CONCURRENT:-2}
       PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT: ${PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT:-50}

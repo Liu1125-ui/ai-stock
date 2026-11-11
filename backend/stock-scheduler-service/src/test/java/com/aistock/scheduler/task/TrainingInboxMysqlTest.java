@@ -30,6 +30,13 @@ class TrainingInboxMysqlTest {
         for(int attempt=0;attempt<2;attempt++)
             mvc.perform(post(path).header("X-Service-Token","training-fixture").contentType("application/json").content(payload))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.taskId").value(item.taskId()));
+        String statusPath=path+"/"+item.taskId()+"/status";
+        mvc.perform(get(statusPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get(statusPath).header("X-Service-Token","training-fixture"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.data.state").value("QUEUED"))
+            .andExpect(jsonPath("$.data.taskId").value(item.taskId()))
+            .andExpect(jsonPath("$.data.datasetHash").doesNotExist());
         var altered=new TrainingInbox.Envelope(item.taskId(),item.configurationId(),item.configurationHash(),"c".repeat(64));
         mvc.perform(post(path).header("X-Service-Token","training-fixture").contentType("application/json")
                 .content(mapper.writeValueAsBytes(altered)))

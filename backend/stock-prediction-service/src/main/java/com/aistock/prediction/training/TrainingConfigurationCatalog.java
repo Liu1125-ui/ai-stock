@@ -35,6 +35,8 @@ public final class TrainingConfigurationCatalog {
         configurations=Map.copyOf(entries);
     }
 
+    public java.util.List<String> ids() {return configurations.keySet().stream().sorted().toList();}
+
     public TrainingAdmissionRepository.Configuration find(String id) {
         return configurations.get(id);
     }

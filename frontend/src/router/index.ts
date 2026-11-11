@@ -7,6 +7,7 @@ export const router = createRouter({
     { path:'/market/:id',component:()=>import('../pages/market/MarketAnalysisPage.vue'),meta:{requiresAuth:true} },
     { path:'/market/:id/predict',component:()=>import('../pages/prediction/PredictionPage.vue'),meta:{requiresAuth:true} },
     { path:'/comparisons',component:()=>import('../pages/comparison/ComparisonPage.vue'),meta:{requiresAuth:true} },
+    { path:'/training',component:()=>import('../pages/training/TrainingPage.vue'),meta:{requiresAuth:true} },
     { path:'/predictions',component:()=>import('../pages/prediction-history/HistoryPage.vue'),meta:{requiresAuth:true} },
     { path:'/messages',component:()=>import('../pages/messages/MessagesPage.vue'),meta:{requiresAuth:true} },
     { path:'/alerts',component:()=>import('../pages/alerts/AlertsPage.vue'),meta:{requiresAuth:true} },

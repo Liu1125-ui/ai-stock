@@ -15,7 +15,15 @@ spring:
           stock-market-service:
             connectTimeout: 2000
             readTimeout: 3000
+          trainingProgressScheduler:
+            connectTimeout: 1000
+            readTimeout: 2000
+          trainingProgressAlgorithm:
+            connectTimeout: 1000
+            readTimeout: 2000
 aistock:
+  training:
+    scheduler-url: ${TRAINING_SCHEDULER_URL:http://127.0.0.1:18084}
   market-use:
     comparison-enabled: ${PREDICTION_MARKET_USE_COMPARISON_ENABLED:false}
     portfolio-enabled: ${PREDICTION_MARKET_USE_PORTFOLIO_ENABLED:false}

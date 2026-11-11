@@ -56,6 +56,14 @@ public final class TrainingInboxController {
         return ApiResponse.success(inbox.get(taskId),TraceIds.normalize(request.getHeader("X-Trace-Id")));
     }
 
+    @GetMapping("/{taskId}/status")
+    public ApiResponse<com.aistock.common.training.TrainingProgress> status(@PathVariable String taskId,
+        HttpServletRequest request,HttpServletResponse response) throws IOException {
+        authorize(request,response,PATH+"/"+taskId+"/status");
+        if(request.getInputStream().read()!=-1)throw TrainingInbox.invalid();
+        return ApiResponse.success(inbox.status(taskId),TraceIds.normalize(request.getHeader("X-Trace-Id")));
+    }
+
     private void authorize(HttpServletRequest request,HttpServletResponse response,String path) {
         response.setHeader("Cache-Control","no-store");
         if(!path.equals(request.getRequestURI())||!Boolean.TRUE.equals(request.getAttribute(TaskSecurityFilter.AUTHENTICATED))

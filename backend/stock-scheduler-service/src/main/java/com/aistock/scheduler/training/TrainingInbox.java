@@ -52,6 +52,23 @@ public final class TrainingInbox {
         return read(taskId,false);
     }
 
+    public com.aistock.common.training.TrainingProgress status(String taskId) {
+        validateId(taskId);
+        var rows=jdbc.query("""
+            SELECT execution_state,started_at,finished_at,checkpoint_hash,registered_model_id
+            FROM training_dispatch_inbox WHERE task_id=?
+            """,(row,index)->{
+                var start=row.getTimestamp(2);
+                var end=row.getTimestamp(3);
+                String model=row.getString(5);
+                return new com.aistock.common.training.TrainingProgress(taskId,row.getString(1),
+                    start==null?null:start.toInstant(),end==null?null:end.toInstant(),row.getString(4),
+                    model==null?null:java.util.UUID.fromString(model));
+            },taskId);
+        if(rows.isEmpty())throw new BusinessException("TRAINING_DISPATCH_NOT_FOUND","未找到训练交接记录",HttpStatus.NOT_FOUND);
+        return rows.get(0);
+    }
+
     private Envelope read(String taskId,boolean lock) {
         var rows=jdbc.query("""
             SELECT task_id,configuration_id,configuration_hash,dataset_hash

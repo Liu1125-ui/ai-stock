@@ -19,4 +19,8 @@ public class TrainingAdmissionConfiguration {
         @Value("${aistock.training.catalog:{}}") String entries) {
         return new TrainingConfigurationCatalog(mapper,entries);
     }
+    @Bean TrainingProgressService trainingProgressService(TrainingProgressClients.Scheduler scheduler,
+        TrainingProgressClients.Algorithm algorithm,@Value("${aistock.internal.token:}") String token) {
+        return new TrainingProgressService(scheduler,algorithm,token);
+    }
 }

@@ -29,6 +29,8 @@ class ModelHttpTest {
         @Bean ArtifactInspector inspector(){return ModelCatalogMysqlTest::inspect;}
         @Bean ModelCatalogService catalog(ModelRepository r,ArtifactInspector i,ObjectMapper m){return new ModelCatalogService(r,i,ModelCatalogMysqlTest.NOW,m);}
         @Bean ModelReleaseService release(ModelRepository r,ArtifactInspector i,ObjectMapper m){return new ModelReleaseService(r,i,ModelCatalogMysqlTest.NOW,m);}
+        @Bean TrainingProgressClients.Scheduler trainingScheduler(){return org.mockito.Mockito.mock(TrainingProgressClients.Scheduler.class);}
+        @Bean TrainingProgressClients.Algorithm trainingAlgorithm(){return org.mockito.Mockito.mock(TrainingProgressClients.Algorithm.class);}
         @Bean java.time.Clock trainingClock(){return ModelCatalogMysqlTest.NOW;}
         @Bean org.springframework.jdbc.core.JdbcTemplate trainingJdbc(ModelDatabaseFixture db){return db.jdbc;}
         @Bean java.util.concurrent.atomic.AtomicBoolean experimentGranted(){return new java.util.concurrent.atomic.AtomicBoolean();}
@@ -96,7 +98,39 @@ class ModelHttpTest {
         var task=mapper.readTree(first.getResponse().getContentAsByteArray()).path("data").path("items").get(0).path("taskId").asText();
         mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.items[0].taskId").value(task));
+        mvc.perform(get(path+"/options").cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0]").value("five-day"));
+        mvc.perform(get(path+"/"+request+"/status").cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].state").value("AWAITING_DISPATCH"));
+        mvc.perform(get(path+"/"+request+"/status").cookie(cookie("admin-session"))).andExpect(status().isNotFound());
+        String metricsPath=path+"/"+request+"/tasks/"+task+"/metrics";
+        mvc.perform(get(metricsPath).cookie(cookie("user-session"))).andExpect(status().isNotFound());
+        mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isServiceUnavailable());
+        var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        jdbc.update("UPDATE training_submission_item SET dispatch_state='CONFIRMED' WHERE task_id=?",task);
+        var scheduler=context.getBean(TrainingProgressClients.Scheduler.class);
+        var algorithm=context.getBean(TrainingProgressClients.Algorithm.class);
+        var model=UUID.randomUUID();
+        var progress=new com.aistock.common.training.TrainingProgress(task,"SUCCEEDED",null,null,"c".repeat(64),model);
+        org.mockito.Mockito.when(scheduler.status(task,SERVICE)).thenReturn(ApiResponse.success(progress,"test"));
+        var report=mapper.createObjectNode();
+        report.put("checkpointHash","c".repeat(64)).put("datasetHash","b".repeat(64))
+            .put("seed",42).put("selectedEpoch",1).put("elapsedSeconds",2.5).put("trainingSamples",15);
+        var evaluation=mapper.readTree("{\"mae\":0.0249,\"rmse\":0.035,\"baselineMae\":0.0242,\"direction\":0.5,\"samples\":5}");
+        report.set("heldout2025",evaluation);
+        report.set("heldout2026",evaluation);
+        report.putArray("epochHistory").addObject().put("epoch",1).put("trainingMse",0.003).set("validation",evaluation);
+        org.mockito.Mockito.when(algorithm.metrics(task,SERVICE)).thenReturn(ApiResponse.success(report,"test"));
+        mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.heldout2026.mae").value(0.0249))
+            .andExpect(jsonPath("$.data.checkpointHash").doesNotExist());
+        report.put("checkpointHash","d".repeat(64));
+        mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isServiceUnavailable());
         experimentGranted.set(false);
+        mvc.perform(get(path).cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].requestId").value(request));
+        mvc.perform(get(path).cookie(cookie("user-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items").isEmpty());
         mvc.perform(trainingPost(path,"experiment-session",body)).andExpect(status().isForbidden());
         mvc.perform(get(path+"/"+request).cookie(cookie("experiment-session"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.items[0].taskId").value(task));
