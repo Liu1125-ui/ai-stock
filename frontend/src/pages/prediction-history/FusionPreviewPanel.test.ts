@@ -23,6 +23,8 @@ it('submits a matching pair with exact weights and displays individual, blended 
       {predictionId:'second',modelId:'m2',artifactId:'m2',publicationRevision:1,weightBps:5000,referencePrices:['24.00']},
     ],
     points:[{step:1,targetDate:'2026-11-11',ratio:'1.000000000000',referencePrice:'25.000000'}],
+    assessment:{state:'PARTIAL',fusion:{verifiedCount:1,evidenceVersionId:'common-realization',originRawRevised:false,
+      metrics:{ratioMae:'0.020',ratioRmse:'0.020',directionAccuracy:'1',baselineRatioMae:'0.030'}},members:[]},
   })
   const wrapper=mount(FusionPreviewPanel,{props:{records:[record('first','m1'),record('second','m2'),record('third','m3','different')]}})
   try {
@@ -38,7 +40,10 @@ it('submits a matching pair with exact weights and displays individual, blended 
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(previewPredictionFusion).toHaveBeenCalledWith([{predictionId:'first',weightBps:5000},{predictionId:'second',weightBps:5000}])
-    expect(wrapper.findAll('tbody td').map(cell=>cell.text())).toEqual(['26.00','24.00','25.000000','25.00'])
+    expect(wrapper.findAll('table')[0]?.findAll('tbody td').map(cell=>cell.text())).toEqual(['26.00','24.00','25.000000','25.00'])
+    expect(wrapper.text()).toContain('共同核验 1 / 5')
+    expect(wrapper.text()).toContain('2.000%')
+    expect(wrapper.text()).toContain('3.000%')
     await wrapper.setProps({records:[record('other','m3')]})
     expect(wrapper.find('table').exists()).toBe(false)
   } finally {wrapper.unmount()}

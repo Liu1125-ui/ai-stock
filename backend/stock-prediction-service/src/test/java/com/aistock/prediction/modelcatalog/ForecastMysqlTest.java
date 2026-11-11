@@ -13,7 +13,7 @@ import static com.aistock.prediction.forecast.ForecastRecords.*;
  static JsonNode window(){try{return M.readTree("""
  {"instrumentId":"SH600030","inputVersionId":"11111111-1111-1111-1111-111111111111","rawVersionId":"22222222-2222-2222-2222-222222222222","rawContentHash":"%s","inputHash":"%s","calendarHash":"%s","originDate":"2026-09-30","originRawClose":"25.86","freshness":"FRESH","targetDates":["2026-10-08","2026-10-09","2026-10-12","2026-10-13","2026-10-14"]}
  """.formatted("a".repeat(64),"b".repeat(64),"d".repeat(64)));}catch(Exception e){throw new AssertionError(e);}}
- static JsonNode result(ModelRecords.Version v,JsonNode w){var n=M.createObjectNode();for(var k:List.of("instrumentId","inputVersionId","rawVersionId","rawContentHash","inputHash","calendarHash","originDate","originRawClose","freshness"))n.set(k,w.get(k));n.put("modelId",v.modelId().toString());n.put("artifactId",v.artifactId());n.put("manifestHash",v.manifestHash());n.put("checkpointHash",v.checkpointHash());n.put("publicationRevision",v.revision());n.put("formalInference",true);n.put("validationOnly",false);var points=n.putArray("points");for(int i=0;i<5;i++)points.addObject().put("step",i+1).put("targetDate",w.path("targetDates").get(i).asText()).put("ratio","1.02").put("referencePrice","26.377200");return n;}
+ static JsonNode result(ModelRecords.Version v,JsonNode w){var n=M.createObjectNode();for(var k:List.of("instrumentId","inputVersionId","rawVersionId","rawContentHash","inputHash","calendarHash","originDate","originRawClose","freshness"))n.set(k,w.get(k));n.put("modelId",v.modelId().toString());n.put("artifactId",v.artifactId());n.put("manifestHash",v.manifestHash());n.put("checkpointHash",v.checkpointHash());n.put("publicationRevision",v.revision());n.put("referenceBasis","ORIGIN_SHARE_BASIS");n.put("formalInference",true);n.put("validationOnly",false);var points=n.putArray("points");for(int i=0;i<5;i++)points.addObject().put("step",i+1).put("targetDate",w.path("targetDates").get(i).asText()).put("ratio","1.02").put("referencePrice","26.377200");return n;}
  static class Setup {
   final ModelDatabaseFixture f=new ModelDatabaseFixture();final AtomicInteger calls=new AtomicInteger();final AtomicReference<Instant> time=new AtomicReference<>(NOW);
   final ModelRepository models=new ModelRepository(f.jdbc,M);final ForecastRepository records;final ModelRecords.Version model;final ForecastService service;
@@ -48,12 +48,29 @@ import static com.aistock.prediction.forecast.ForecastRecords.*;
   var secondRecord=alternate.create(USER,new Input(UUID.randomUUID().toString(),second.modelId().toString(),"SH600030",5));
   var a=new ForecastFusion.Selection(firstRecord.predictionId(),7500);
   var b=new ForecastFusion.Selection(secondRecord.predictionId(),2500);
-  var fusion=new ForecastFusion(setup.records,setup.models);
+  var queries=org.mockito.Mockito.mock(com.aistock.prediction.verification.VerificationQueryRepository.class);
+  var fusion=new ForecastFusion(setup.records,setup.models,queries);
   var preview=fusion.preview(USER,List.of(a,b));
   assertEquals("1.010000000000",preview.points().get(0).ratio());
   assertEquals("26.118600",preview.points().get(0).referencePrice());
   assertEquals("25.86",preview.baselinePrice());
   assertEquals(5,preview.points().size());
+  assertEquals("NO_SHARED_EVIDENCE",preview.assessment().state());
+  var dates=preview.points().stream().map(point->LocalDate.parse(point.targetDate())).toList();
+  var actual=new com.aistock.prediction.verification.VerificationRecords.ObservedDay(dates.get(0),
+      com.aistock.prediction.verification.VerificationRecords.PointState.VERIFIED,
+      new java.math.BigDecimal("26.118600"),new java.math.BigDecimal("26.118600"));
+  var evidence=new com.aistock.prediction.verification.VerificationRecords.Evidence(UUID.randomUUID().toString(),
+      "SH600030","baostock","baostock-backward-close-over-raw-v1",LocalDate.parse(preview.originDate()),
+      dates,dates.get(0),new java.math.BigDecimal("25.86"),new java.math.BigDecimal("25.86"),List.of(actual));
+  org.mockito.Mockito.when(queries.sharedFusionEvidence(USER,List.of(a.predictionId(),b.predictionId())))
+      .thenReturn(Optional.of(evidence));
+  var assessed=fusion.preview(USER,List.of(a,b)).assessment();
+  assertEquals("PARTIAL",assessed.state());
+  assertEquals(1,assessed.fusion().verifiedCount());
+  assertEquals(0,assessed.fusion().metrics().ratioMae().signum());
+  assertEquals(new java.math.BigDecimal("0.010000000000000000"),assessed.fusion().metrics().baselineRatioMae());
+  assertEquals(new java.math.BigDecimal("0.030000000000000000"),assessed.members().get(1).metrics().ratioMae());
   code("FUSION_REQUEST_INVALID",()->fusion.preview(USER,List.of(a,new ForecastFusion.Selection(secondRecord.predictionId(),3000))));
   code("FUSION_REQUEST_INVALID",()->fusion.preview(USER,List.of(a,a)));
   code("RESOURCE_NOT_FOUND",()->fusion.preview(UUID.randomUUID(),List.of(a,b)));

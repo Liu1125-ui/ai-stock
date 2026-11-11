@@ -3,6 +3,8 @@ package com.aistock.prediction.forecast;
 import com.aistock.common.ApiResponse;
 import com.aistock.common.TraceIds;
 import com.aistock.prediction.modelcatalog.ModelRecords.Actor;
+import com.aistock.prediction.modelcatalog.ModelRepository;
+import com.aistock.prediction.verification.VerificationQueryRepository;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,9 +26,9 @@ public class ForecastFusionController {
     private final ForecastFusion fusion;
     private final ObjectReader reader;
 
-    public ForecastFusionController(ForecastRepository forecasts,
-                                    com.aistock.prediction.modelcatalog.ModelRepository models,ObjectMapper mapper) {
-        this.fusion=new ForecastFusion(forecasts,models);
+    public ForecastFusionController(ForecastRepository forecasts,ModelRepository models,
+                                    VerificationQueryRepository verification,ObjectMapper mapper) {
+        this.fusion=new ForecastFusion(forecasts,models,verification);
         this.reader=mapper.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }

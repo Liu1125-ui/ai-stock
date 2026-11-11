@@ -74,6 +74,16 @@ watch(()=>props.records,()=>{
   busy.value=false
   error.value=''
 })
+const score=(ratio:string|null|undefined)=>ratio==null?'—':(Number(ratio)*100).toFixed(3)+'%'
+const assessmentNotes={
+  NO_SHARED_EVIDENCE:'所选记录暂无共同的验证行情版本。',
+  EVIDENCE_UNAVAILABLE:'共同验证证据暂不可用。',
+  PENDING:'共同验证行情尚无可核验的目标日。',
+} as const
+const assessmentNote=computed(()=>{
+  const state=preview.value?.assessment?.state
+  return state&&state in assessmentNotes?assessmentNotes[state as keyof typeof assessmentNotes]:''
+})
 onUnmounted(()=>{requestVersion++})
 </script>
 
@@ -121,6 +131,24 @@ onUnmounted(()=>{requestVersion++})
             <td>{{point.referencePrice}}</td><td>{{preview.baselinePrice}}</td>
           </tr></tbody>
         </table>
+      </div>
+      <p v-if="assessmentNote" role="status">{{assessmentNote}}</p>
+      <div v-if="preview.assessment?.fusion?.verifiedCount" class="fusion-table">
+        <p>共同核验 {{preview.assessment.fusion.verifiedCount}} / 5 个交易日。</p>
+        <p v-if="preview.assessment.fusion.originRawRevised">验证行情修订过起点原始收盘价，误差仍按预测时的起点计算。</p>
+        <table>
+          <caption>共同验证行情上的相对 MAE</caption>
+          <thead><tr><th scope="col">预测方式</th><th scope="col">相对 MAE</th></tr></thead>
+          <tbody>
+            <tr v-for="source in preview.sources" :key="source.predictionId">
+              <th scope="row">{{source.artifactId}}</th>
+              <td>{{score(preview.assessment.members.find(row=>row.predictionId===source.predictionId)?.metrics.ratioMae)}}</td>
+            </tr>
+            <tr><th scope="row">融合</th><td>{{score(preview.assessment.fusion.metrics.ratioMae)}}</td></tr>
+            <tr><th scope="row">朴素基线</th><td>{{score(preview.assessment.fusion.metrics.baselineRatioMae)}}</td></tr>
+          </tbody>
+        </table>
+        <details><summary>查看验证行情版本</summary>{{preview.assessment.fusion.evidenceVersionId}}</details>
       </div>
     </div>
   </section>

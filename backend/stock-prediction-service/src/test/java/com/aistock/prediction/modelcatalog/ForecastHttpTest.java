@@ -4,6 +4,9 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 @Tag("mysql") @WebAppConfiguration @SpringJUnitConfig(ForecastHttpTest.Config.class)
 class ForecastHttpTest {
  @Configuration @Import({ModelHttpTest.Config.class,ForecastController.class,ForecastFusionController.class})static class Config {
+  @Bean com.aistock.prediction.verification.VerificationQueryRepository verificationQuery(ModelDatabaseFixture db,ObjectMapper mapper){
+   return new com.aistock.prediction.verification.VerificationQueryRepository(db.jdbc,mapper,Clock.fixed(ForecastMysqlTest.NOW,ZoneOffset.UTC),20);
+  }
   @Bean ForecastRepository records(ModelDatabaseFixture db,ObjectMapper mapper){return new ForecastRepository(db.jdbc,mapper,Clock.fixed(ForecastMysqlTest.NOW,ZoneOffset.UTC));}
   @Bean ForecastService forecasts(ForecastRepository records,ModelRepository models,ObjectMapper mapper){return new ForecastService(records,models,new ForecastDependencies(){public JsonNode prepare(String stock,UUID op){return ForecastMysqlTest.window();}public JsonNode infer(ModelRecords.Version v,JsonNode w){return ForecastMysqlTest.result(v,w);}},mapper,Clock.fixed(ForecastMysqlTest.NOW,ZoneOffset.UTC));}
  }
