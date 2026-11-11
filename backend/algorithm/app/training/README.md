@@ -3,3 +3,7 @@
 训练执行接口默认关闭。启用时，算法进程需要持久可写的 TRAINING_EXECUTION_ROOT，及只读的 TRAINING_DATA_ROOT、TRAINING_DATA_MANIFEST。预设配置二选一：TRAINING_PRESET_FILE 指向原单文件，或 TRAINING_PRESET_DIRECTORY 指向多预设目录。目录内的文件以内容 SHA-256 加 .json 命名；训练请求必须同时匹配内容指纹、预设编号与数据指纹。调度进程按原任务编号查询并核对执行令牌及两个指纹。算法子进程继承独占锁，进程退出后才能为中断任务确定终态。无法确认结果时，调度继续保留执行槽。
 
 候选登记需要配置 TRAINING_CANDIDATE_ROOT。训练结果经过已有 ArtifactStore 严格加载，候选目录供算法服务的 MODEL_ARTIFACT_ROOT 读取。隔离配置中两者指向同一个专用目录。调度将候选交给预测服务现有内部登记入口，模型状态为 PENDING，发布仍走管理员审核。
+
+## 同批留出样本融合对照
+
+运行 python -m app.training.fusion_replay，提供只读制品根目录 --artifacts、冻结特征目录 --source、数据清单 --manifest 及其 --dataset-sha256。重复提供二至三个 --member artifact-id:manifest-sha256:weight-bps，权重基点合计 10000。程序严格加载各制品，在同一批留出窗口上计算单模型、加权模型与相对价格恒等于 1 的朴素基线 MAE。输出记录数据与模型指纹，可用于复现实验。权重需在查看留出结果前确定。
