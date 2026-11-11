@@ -3,6 +3,7 @@ package com.aistock.scheduler.training;
 import com.aistock.common.ApiResponse;
 import com.aistock.common.BusinessException;
 import com.aistock.common.TraceIds;
+import com.aistock.common.training.TrainingProgress;
 import com.aistock.scheduler.task.TaskSecurityFilter;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -62,6 +63,14 @@ public final class TrainingInboxController {
         authorize(request,response,PATH+"/"+taskId+"/status");
         if(request.getInputStream().read()!=-1)throw TrainingInbox.invalid();
         return ApiResponse.success(inbox.status(taskId),TraceIds.normalize(request.getHeader("X-Trace-Id")));
+    }
+
+    @PostMapping("/{taskId}/cancel")
+    public ApiResponse<TrainingProgress> cancel(@PathVariable String taskId,HttpServletRequest request,
+        HttpServletResponse response) throws IOException {
+        authorize(request,response,PATH+"/"+taskId+"/cancel");
+        if(request.getInputStream().read()!=-1)throw TrainingInbox.invalid();
+        return ApiResponse.success(inbox.cancel(taskId),TraceIds.normalize(request.getHeader("X-Trace-Id")));
     }
 
     private void authorize(HttpServletRequest request,HttpServletResponse response,String path) {

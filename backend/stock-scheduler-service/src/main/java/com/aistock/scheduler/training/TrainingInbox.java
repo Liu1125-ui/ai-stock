@@ -1,6 +1,7 @@
 package com.aistock.scheduler.training;
 
 import com.aistock.common.BusinessException;
+import com.aistock.common.training.TrainingProgress;
 import com.aistock.common.training.TrainingSubmission;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -25,10 +26,12 @@ public final class TrainingInbox {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final TransactionTemplate transaction;
+    private final TrainingExecutionQueue execution;
 
     public TrainingInbox(JdbcTemplate jdbc,Clock clock) {
         this.jdbc=jdbc;
         this.clock=clock;
+        this.execution=new TrainingExecutionQueue(jdbc,clock);
         this.transaction=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
         this.transaction.setTimeout(5);
     }
@@ -52,7 +55,16 @@ public final class TrainingInbox {
         return read(taskId,false);
     }
 
-    public com.aistock.common.training.TrainingProgress status(String taskId) {
+    public TrainingProgress cancel(String taskId) {
+        validateId(taskId);
+        execution.cancelQueued(taskId);
+        var progress=status(taskId);
+        if(!"CANCELLED".equals(progress.state()))throw new BusinessException(
+            "TRAINING_TASK_NOT_CANCELLABLE","只有排队中的训练任务可以取消",HttpStatus.CONFLICT);
+        return progress;
+    }
+
+    public TrainingProgress status(String taskId) {
         validateId(taskId);
         var rows=jdbc.query("""
             SELECT execution_state,started_at,finished_at,checkpoint_hash,registered_model_id
@@ -61,7 +73,7 @@ public final class TrainingInbox {
                 var start=row.getTimestamp(2);
                 var end=row.getTimestamp(3);
                 String model=row.getString(5);
-                return new com.aistock.common.training.TrainingProgress(taskId,row.getString(1),
+                return new TrainingProgress(taskId,row.getString(1),
                     start==null?null:start.toInstant(),end==null?null:end.toInstant(),row.getString(4),
                     model==null?null:java.util.UUID.fromString(model));
             },taskId);
