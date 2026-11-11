@@ -46,6 +46,16 @@ public final class TrainingExecutionQueue {
         });
     }
 
+    public Claim running() {
+        var rows=jdbc.query("""
+            SELECT q.task_id,q.configuration_id,q.configuration_hash,q.dataset_hash,q.execution_token
+            FROM training_execution_slot s JOIN training_dispatch_inbox q ON s.task_id=q.task_id
+            WHERE s.slot_id=1 AND q.execution_state='RUNNING'
+            """,(row,index)->new Claim(new TrainingInbox.Envelope(row.getString(1),row.getString(2),
+                row.getString(3),row.getString(4)),row.getString(5)));
+        return rows.isEmpty()?null:rows.get(0);
+    }
+
     public boolean cancelQueued(String taskId) {
         return transaction.execute(status->jdbc.update("""
             UPDATE training_dispatch_inbox SET execution_state='CANCELLED',finished_at=?
@@ -53,13 +63,15 @@ public final class TrainingExecutionQueue {
             """,Timestamp.from(clock.instant()),taskId)==1);
     }
 
-    public boolean finish(Claim claim,Terminal terminal) {
+    public boolean finish(Claim claim,Terminal terminal,String checkpointHash) {
+        if(terminal==Terminal.SUCCEEDED?(checkpointHash==null||!checkpointHash.matches("[a-f0-9]{64}")):checkpointHash!=null)
+            throw new IllegalArgumentException("Invalid terminal training checkpoint");
         return transaction.execute(status->{
             if(!claim.item().taskId().equals(lockedTask()))return false;
             int changed=jdbc.update("""
-                UPDATE training_dispatch_inbox SET execution_state=?,execution_token=NULL,finished_at=?
+                UPDATE training_dispatch_inbox SET execution_state=?,execution_token=NULL,finished_at=?,checkpoint_hash=?
                 WHERE task_id=? AND execution_state='RUNNING' AND execution_token=?
-                """,terminal.name(),Timestamp.from(clock.instant()),claim.item().taskId(),claim.token());
+                """,terminal.name(),Timestamp.from(clock.instant()),checkpointHash,claim.item().taskId(),claim.token());
             if(changed!=1)return false;
             jdbc.update("UPDATE training_execution_slot SET task_id=NULL WHERE slot_id=1");
             return true;

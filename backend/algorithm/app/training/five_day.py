@@ -22,7 +22,8 @@ HORIZON = CONFIG["pred_len"]
 SPLITS = {
     "train": ("2023-01-01", "2023-12-31", "training_stock"),
     "validation": ("2024-01-01", "2024-12-31", "training_stock"),
-    "heldout": ("2025-01-01", "2025-12-31", "heldout_stock"),
+    "heldout2025": ("2025-01-01", "2025-12-31", "heldout_stock"),
+    "heldout2026": ("2026-01-01", "2026-09-24", "heldout_stock"),
 }
 
 
@@ -103,6 +104,7 @@ def evaluate(model, inputs, labels):
         "mae": float(error.abs().mean()),
         "rmse": float(error.square().mean().sqrt()),
         "baselineMae": float((labels-1).abs().mean()),
+        "direction": float((torch.round(predictions-1, decimals=6).sign() == torch.round(labels-1, decimals=6).sign()).float().mean()),
         "samples": len(inputs),
     }
 
@@ -141,7 +143,7 @@ def train(rows, seed, epochs):
                           "config": CONFIG, "mean": mean.tolist(), "std": std.tolist(),
                           "mode": "absolute", "cutoff": "2023-12-31", "epoch": epoch}
     model.load_state_dict(checkpoint["state_dict"])
-    return checkpoint, history, evaluate(model, *tensors["heldout"])
+    return checkpoint, history, {key: evaluate(model, *tensors[key]) for key in ("heldout2025", "heldout2026")}
 
 
 def main():
@@ -174,7 +176,7 @@ def main():
             "elapsedSeconds": time.monotonic()-start,
             "trainingSamples": len(rows["train"][0]),
             "epochHistory": history,
-            "heldout2025": heldout,
+            **heldout,
         }
         (prepared / "evaluation.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n", encoding="utf8")
         prepared.rename(output)

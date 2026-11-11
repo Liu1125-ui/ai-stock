@@ -8,6 +8,9 @@ from app.market.contracts import CollectRequest
 
 app = FastAPI(title="AI Stock Algorithm", version="0.1.0")
 
+from app.training.api import router as training_router
+app.include_router(training_router)
+
 
 @app.get("/health")
 def health():

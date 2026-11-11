@@ -1,0 +1,88 @@
+import json
+import os
+from pathlib import Path
+import secrets
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+from .execution import Id, TrainingClaim, TrainingError, TrainingExecution
+
+router = APIRouter(prefix="/internal/v1/training-executions")
+
+
+def worker(request):
+    configured = os.environ.get("SERVICE_TOKEN", "")
+    tokens = request.headers.getlist("x-service-token")
+    if not configured or len(tokens) != 1 or not secrets.compare_digest(tokens[0].encode(), configured.encode()):
+        raise TrainingError("INTERNAL_AUTH_REQUIRED", 401)
+    if os.environ.get("TRAINING_EXECUTION_ENABLED", "false") != "true":
+        raise TrainingError("TRAINING_EXECUTION_UNAVAILABLE", 503)
+    try:
+        return TrainingExecution(*(Path(os.environ[name]) for name in (
+            "TRAINING_EXECUTION_ROOT", "TRAINING_DATA_ROOT", "TRAINING_DATA_MANIFEST", "TRAINING_PRESET_FILE",
+        )))
+    except (KeyError, ValueError, OSError):
+        raise TrainingError("TRAINING_EXECUTION_UNAVAILABLE", 503) from None
+
+
+def reply(code, status, data=None):
+    return JSONResponse({"code": code, "message": code, "data": data, "traceId": None},
+                        status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return data
+
+
+@router.post("")
+async def submit(request: Request):
+    try:
+        execution = worker(request)
+        body = bytearray()
+        async for block in request.stream():
+            if len(body) + len(block) > 2048:
+                return reply("TRAINING_EXECUTION_INVALID", 400)
+            body.extend(block)
+        claim = TrainingClaim.model_validate(json.loads(body, object_pairs_hook=unique_fields))
+        from starlette.concurrency import run_in_threadpool
+        return reply("OK", 200, await run_in_threadpool(execution.submit, claim))
+    except (ValidationError, ValueError, UnicodeError):
+        return reply("TRAINING_EXECUTION_INVALID", 400)
+    except TrainingError as error:
+        return reply(error.code, error.status)
+
+
+@router.get("/{task_id}")
+def lookup(task_id: Id, request: Request):
+    try:
+        return reply("OK", 200, worker(request).lookup(task_id))
+    except TrainingError as error:
+        return reply(error.code, error.status)
+
+@router.post("/{task_id}/candidate")
+def candidate(task_id: Id, request: Request):
+    try:
+        execution = worker(request)
+        receipt = execution.lookup(task_id)
+        if receipt["state"] != "SUCCEEDED":
+            return reply("TRAINING_EXECUTION_NOT_SUCCEEDED", 409)
+        candidate_root = os.environ.get("TRAINING_CANDIDATE_ROOT")
+        if not candidate_root:
+            return reply("TRAINING_CANDIDATE_UNAVAILABLE", 503)
+        try:
+            root = Path(candidate_root).resolve(strict=True)
+            if not root.is_dir() or root.is_relative_to(execution.source):
+                raise ValueError("Invalid candidate directory")
+            from .seal import seal
+            registration = seal(execution.root / task_id, root, receipt["checkpointHash"])
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+            return reply("TRAINING_CANDIDATE_UNAVAILABLE", 503)
+        return reply("OK", 200, {"taskId": task_id, "checkpointHash": receipt["checkpointHash"],
+                                  "registration": registration})
+    except TrainingError as error:
+        return reply(error.code, error.status)

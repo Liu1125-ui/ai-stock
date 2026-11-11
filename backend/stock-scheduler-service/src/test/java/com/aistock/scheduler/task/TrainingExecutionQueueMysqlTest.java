@@ -37,13 +37,13 @@ class TrainingExecutionQueueMysqlTest {
             var next=inbox.receive(item());
             assertNull(queue.claim());
             assertFalse(queue.finish(new TrainingExecutionQueue.Claim(winner.item(),UUID.randomUUID().toString()),
-                TrainingExecutionQueue.Terminal.SUCCEEDED));
+                TrainingExecutionQueue.Terminal.SUCCEEDED,"c".repeat(64)));
             assertNull(otherProcess.claim());
-            assertTrue(queue.finish(winner,TrainingExecutionQueue.Terminal.SUCCEEDED));
+            assertTrue(queue.finish(winner,TrainingExecutionQueue.Terminal.SUCCEEDED,"c".repeat(64)));
             var following=otherProcess.claim();
             assertEquals(next,following.item());
-            assertFalse(queue.finish(winner,TrainingExecutionQueue.Terminal.FAILED));
-            assertTrue(otherProcess.finish(following,TrainingExecutionQueue.Terminal.FAILED));
+            assertFalse(queue.finish(winner,TrainingExecutionQueue.Terminal.FAILED,null));
+            assertTrue(otherProcess.finish(following,TrainingExecutionQueue.Terminal.FAILED,null));
             assertNull(queue.claim());
         } finally {
             pool.shutdownNow();
