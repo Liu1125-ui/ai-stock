@@ -49,4 +49,37 @@ class WeeklyTrainingPlannerMysqlTest {
             fixture.jdbc.update("DELETE FROM weekly_training_plan");
         }
     }
+
+    @Test void admissionReusesFrozenRequestAndRejectsChangedSnapshotOrRecommendation() {
+        var fixture=new ModelDatabaseFixture();
+        fixture.jdbc.update("DELETE FROM weekly_training_plan");
+        var models=new ModelRepository(fixture.jdbc,ModelCatalogMysqlTest.MAPPER);
+        var original=ModelCatalogMysqlTest.service(fixture).register(ModelCatalogMysqlTest.candidate(42));
+        models.state(original.modelId(),"PUBLISHED",true,2);
+        models.head(new ModelRecords.Head(ModelRecords.SCOPE,original.modelId(),3));
+        var clock=Clock.fixed(Instant.parse("2026-11-09T04:00:00Z"),ZoneOffset.UTC);
+        var planner=new WeeklyTrainingPlanner(fixture.jdbc,models,clock);
+        var repo=new com.aistock.prediction.training.TrainingAdmissionRepository(fixture.jdbc,ModelCatalogMysqlTest.MAPPER,clock);
+        var owner=java.util.UUID.randomUUID();
+        var snapshot=new WeeklyTrainingPlanner.Snapshot(READY,LocalDate.parse("2026-11-09"),"b".repeat(64),
+            "five-day-rolling","c".repeat(64));
+        try {
+            assertTrue(planner.admit(snapshot,owner,repo).isEmpty());
+            var plan=planner.check(snapshot);
+            var changed=new WeeklyTrainingPlanner.Snapshot(READY,snapshot.session(),"d".repeat(64),
+                snapshot.configurationId(),snapshot.configurationHash());
+            assertTrue(planner.admit(changed,owner,repo).isEmpty());
+            models.head(new ModelRecords.Head(ModelRecords.SCOPE,original.modelId(),4));
+            assertTrue(planner.admit(snapshot,owner,repo).isEmpty());
+            assertEquals(0,fixture.jdbc.queryForObject("SELECT COUNT(*) FROM training_submission",Integer.class));
+            models.head(new ModelRecords.Head(ModelRecords.SCOPE,original.modelId(),3));
+            var admission=planner.admit(snapshot,owner,repo).orElseThrow();
+            assertEquals(plan.requestId(),admission.requestId());
+            assertEquals(admission,planner.admit(snapshot,owner,repo).orElseThrow());
+            assertEquals(admission.taskId().toString(),repo.receipt(owner,plan.requestId().toString()).get(0).taskId());
+            assertEquals(1,fixture.jdbc.queryForObject("SELECT COUNT(*) FROM training_submission_item",Integer.class));
+        } finally {
+            fixture.jdbc.update("DELETE FROM weekly_training_plan");
+        }
+    }
 }

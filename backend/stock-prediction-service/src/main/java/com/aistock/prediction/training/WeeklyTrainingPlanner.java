@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -43,6 +45,8 @@ public final class WeeklyTrainingPlanner {
     public record Plan(LocalDate weekStart,String state,String reason,Instant checkedAt,LocalDate snapshotSession,
                        String datasetHash,String configurationId,String configurationHash,UUID requestId,
                        UUID modelId,Long modelRevision,Long headRevision) {}
+
+    public record Admission(UUID owner,UUID requestId,UUID taskId,Instant admittedAt) {}
 
     public WeeklyTrainingPlanner(JdbcTemplate jdbc,ModelRepository models,Clock clock) {
         this.jdbc=jdbc;
@@ -74,6 +78,48 @@ public final class WeeklyTrainingPlanner {
                 model.modelId().toString(),model.revision(),head.revision(),head.scope(),Date.valueOf(week));
             return read(head.scope(),week);
         });
+    }
+
+    /** Attaches one locally accepted request to its already frozen plan. */
+    public Optional<Admission> admit(Snapshot snapshot,UUID owner,TrainingAdmissionRepository admissions) {
+        Objects.requireNonNull(owner,"Missing weekly service account");
+        if(snapshot==null||snapshot.readiness()!=Readiness.READY)return Optional.empty();
+        return models.locked(head->{
+            var now=clock.instant();
+            var today=now.atZone(SHANGHAI).toLocalDate();
+            if(snapshot.session().isAfter(today))throw new IllegalArgumentException("Snapshot session is in the future");
+            var week=today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            var plan=read(head.scope(),week);
+            if(plan==null||!"PLANNED".equals(plan.state())||!snapshot.session().equals(plan.snapshotSession())
+                ||!snapshot.datasetHash().equals(plan.datasetHash())||!snapshot.configurationId().equals(plan.configurationId())
+                ||!snapshot.configurationHash().equals(plan.configurationHash()))return Optional.empty();
+            var accepted=readAdmission(head.scope(),week);
+            if(accepted.isPresent())return accepted.filter(value->owner.equals(value.owner()));
+            if(!plan.modelId().equals(head.currentModelId())||plan.headRevision()!=head.revision())return Optional.empty();
+            var model=models.find(plan.modelId(),false);
+            if(!"PUBLISHED".equals(model.state())||plan.modelRevision()!=model.revision())return Optional.empty();
+            var submission=new TrainingSubmission(plan.requestId().toString(),List.of(plan.configurationId()));
+            var configuration=new TrainingAdmissionRepository.Configuration(plan.configurationHash(),plan.datasetHash());
+            var items=admissions.admit(owner,submission,id->configuration);
+            if(items.size()!=1||!plan.configurationId().equals(items.get(0).configurationId())
+                ||!configuration.configurationHash().equals(items.get(0).configurationHash())
+                ||!configuration.datasetHash().equals(items.get(0).datasetHash()))
+                throw new IllegalStateException("Weekly training admission does not match frozen plan");
+            jdbc.update("""
+                UPDATE weekly_training_plan SET admitted_owner=?,admitted_task_id=?,admitted_at=?
+                WHERE scope_key=? AND week_start=? AND admitted_task_id IS NULL
+                """,owner.toString(),items.get(0).taskId(),Timestamp.from(now),head.scope(),Date.valueOf(week));
+            return readAdmission(head.scope(),week);
+        });
+    }
+
+    private Optional<Admission> readAdmission(String scope,LocalDate week) {
+        return jdbc.query("""
+            SELECT request_id,admitted_owner,admitted_task_id,admitted_at
+            FROM weekly_training_plan WHERE scope_key=? AND week_start=? AND admitted_task_id IS NOT NULL
+            """,(row,index)->new Admission(uuid(row,"admitted_owner"),uuid(row,"request_id"),
+                uuid(row,"admitted_task_id"),row.getTimestamp("admitted_at").toInstant()),scope,Date.valueOf(week))
+            .stream().findFirst();
     }
 
     private boolean alreadyPlanned(String scope,Snapshot snapshot) {
