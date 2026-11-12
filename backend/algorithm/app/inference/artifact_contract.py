@@ -13,12 +13,12 @@ def valid_artifact_id(value):
     return isinstance(value,str) and re.fullmatch(f"(?:{LEGACY_ID}|{ROLLING_ID})",value) is not None
 
 
-def rolling_artifact_id(training,checkpoint_hash):
+def training_spans(training):
     if (not isinstance(training,dict) or set(training)!={"datasetHash","seed","train","validation","holdout"}
             or not isinstance(training["datasetHash"],str) or not re.fullmatch(DIGEST,training["datasetHash"])
-            or type(training["seed"]) is not int or training["seed"] not in (42,43,44)
-            or not isinstance(checkpoint_hash,str) or not re.fullmatch(DIGEST,checkpoint_hash)):
+            or type(training["seed"]) is not int or training["seed"] not in (42,43,44)):
         raise ValueError("Invalid rolling training metadata")
+    spans={}
     previous_end=None
     for name in ("train","validation","holdout"):
         span=training[name]
@@ -32,7 +32,14 @@ def rolling_artifact_id(training,checkpoint_hash):
         if start>end or previous_end is not None and start<=previous_end:
             raise ValueError("Overlapping rolling training intervals")
         previous_end=end
+        spans[name]=(raw_start,raw_end)
+    return spans
+
+
+def rolling_artifact_id(training,checkpoint_hash):
+    cutoff=training_spans(training)["train"][1].replace("-","")
+    if not isinstance(checkpoint_hash,str) or not re.fullmatch(DIGEST,checkpoint_hash):
+        raise ValueError("Invalid checkpoint hash")
     content=json.dumps([training,checkpoint_hash],sort_keys=True,separators=(",",":")).encode()
     suffix=hashlib.sha256(content).hexdigest()[:16]
-    cutoff=training["train"]["through"].replace("-","")
     return f"transformer-s3-rolling-{cutoff}-seed{training['seed']}-{suffix}"

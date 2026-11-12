@@ -27,7 +27,7 @@ SPLITS = {
 }
 
 
-def load_samples(root, manifest_path, expected_hash):
+def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS):
     with manifest_path.open("rb") as stream:
         manifest = stream.read(65537)
     if len(manifest) > 65536 or hashlib.sha256(manifest).hexdigest() != expected_hash:
@@ -40,7 +40,7 @@ def load_samples(root, manifest_path, expected_hash):
     ):
         raise ValueError("Unsupported dataset")
     root = root.resolve(strict=True)
-    rows = {name: ([], []) for name in SPLITS}
+    rows = {name: ([], []) for name in splits}
     seen = set()
     counts = {"training_stock": 0, "heldout_stock": 0}
     for entry in info["stocks"]:
@@ -69,7 +69,7 @@ def load_samples(root, manifest_path, expected_hash):
             or n > 10000 or np.any(dates[1:] <= dates[:-1])
         ):
             raise ValueError(f"Invalid frozen feature dimensions for {stock}")
-        for name, (start, end, required_role) in SPLITS.items():
+        for name, (start, end, required_role) in splits.items():
             if role != required_role:
                 continue
             windows, labels = rows[name]
@@ -109,7 +109,7 @@ def evaluate(model, inputs, labels):
     }
 
 
-def train(rows, seed, epochs):
+def train(rows, seed, epochs, *, cutoff="2023-12-31"):
     torch.set_num_threads(2)
     torch.manual_seed(seed)
     raw = rows["train"][0]
@@ -141,9 +141,9 @@ def train(rows, seed, epochs):
             best = validation["rmse"]
             checkpoint = {"state_dict": {k: v.detach().clone() for k, v in model.state_dict().items()},
                           "config": CONFIG, "mean": mean.tolist(), "std": std.tolist(),
-                          "mode": "absolute", "cutoff": "2023-12-31", "epoch": epoch}
+                          "mode": "absolute", "cutoff": cutoff, "epoch": epoch}
     model.load_state_dict(checkpoint["state_dict"])
-    return checkpoint, history, {key: evaluate(model, *tensors[key]) for key in ("heldout2025", "heldout2026")}
+    return checkpoint, history, {key: evaluate(model, *tensors[key]) for key in tensors if key not in ("train", "validation")}
 
 
 def main():

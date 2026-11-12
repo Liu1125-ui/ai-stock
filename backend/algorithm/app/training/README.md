@@ -7,3 +7,7 @@
 ## 同批留出样本融合对照
 
 运行 python -m app.training.fusion_replay，提供只读制品根目录 --artifacts、冻结特征目录 --source、数据清单 --manifest 及其 --dataset-sha256。重复提供二至三个 --member artifact-id:manifest-sha256:weight-bps，权重基点合计 10000。程序严格加载各制品，在同一批留出窗口上计算单模型、加权模型与相对价格恒等于 1 的朴素基线 MAE。输出记录数据与模型指纹，可用于复现实验。权重需在查看留出结果前确定。
+
+## 滚动训练离线制品
+
+python -m app.training.rolling_train 读取冻结特征、清单及有明确训练、验证和留出日期的元数据。元数据提供 datasetHash、seed、train、validation、holdout，各日期区间使用 from 和 through。输出包含 v2 权重、清单与独立评价。训练完成后先通过同一推理加载器检查，再原子写出目录。当前产物用于隔离复现，正式登记仍需接入周期模型的评价契约。
