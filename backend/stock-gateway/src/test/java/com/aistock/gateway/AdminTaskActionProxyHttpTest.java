@@ -42,4 +42,11 @@ class AdminTaskActionProxyHttpTest {
   f.mvc.perform(get("/api/v1/admin/tasks/"+f.id+"/operations/"+op)).andExpect(status().isOk());
   f.uri.set(null);f.mvc.perform(options(path).header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","content-type,x-aistock-admin-action")).andExpect(status().isOk());assertNull(f.uri.get());
  }
+
+ @Test void trainingCancellationReceiptUsesActualTaskSegment()throws Exception {
+  path="/api/v1/admin/tasks/training/"+f.id+"/cancel";
+  f.body.set(reply(true));
+  f.mvc.perform(submit()).andExpect(status().isOk()).andExpect(jsonPath("$.data.taskId").value(f.id));
+  assertEquals(path,f.uri.get());
+ }
 }

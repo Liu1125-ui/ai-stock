@@ -47,7 +47,7 @@ public class AdminTaskApiProxyController {
   }catch(RuntimeException|IOException e){throw unavailable();}
  }
  private ResponseEntity<byte[]> receiptReply(HttpServletRequest r,int status,JsonNode data,byte[] input,String code)throws IOException {
-  var request=mapper.readTree(input);String task=r.getRequestURI().split("/")[5];String action=r.getRequestURI().endsWith("/retry")?"RETRY":"CANCEL";
+  var request=mapper.readTree(input);var segments=r.getRequestURI().split("/");String task=segments[segments.length-2];String action=r.getRequestURI().endsWith("/retry")?"RETRY":"CANCEL";
   if(!data.isObject()||!task.equals(data.path("taskId").asText())||!request.path("operationId").asText().equals(data.path("operationId").asText())||!action.equals(data.path("action").asText())||!(status==200?"APPLIED":"REJECTED").equals(data.path("outcome").asText()))throw unavailable();
   String result=data.path("resultCode").asText();if(!SAFE.containsKey(result)||status==409&&!code.equals(result)||status==200&&!(action.equals("RETRY")?"TASK_RETRY_APPLIED":"TASK_CANCEL_APPLIED").equals(result))throw unavailable();
   var safe=mapper.createObjectNode();

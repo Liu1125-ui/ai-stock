@@ -4,7 +4,7 @@ public final class AdminTaskAccessFilter extends OncePerRequestFilter {
  private final SessionIdentityClient client;private final String token;private final ObjectMapper mapper;private final Set<String> origins;
  public AdminTaskAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper){this(client,token,mapper,Set.of("http://127.0.0.1:15173","http://localhost:15173"));}
  public AdminTaskAccessFilter(SessionIdentityClient client,String token,ObjectMapper mapper,Set<String> origins){this.client=client;this.token=token;this.mapper=mapper;this.origins=Set.copyOf(origins);}
- public static boolean writePath(String path){return com.aistock.common.adminrefresh.AdminMarketRefreshInput.writePath(path)||path.matches("/api/v1/admin/tasks/[^/]{1,64}/(retry|cancel)");}
+ public static boolean writePath(String path){return com.aistock.common.adminrefresh.AdminMarketRefreshInput.writePath(path)||path.matches("/api/v1/admin/tasks/[^/]{1,64}/(retry|cancel)")||path.matches("/api/v1/admin/tasks/training/[a-f0-9-]{36}/cancel");}
  public static boolean readPath(String path){return com.aistock.common.adminrefresh.AdminMarketRefreshInput.readPath(path)||path.equals("/api/v1/admin/statistics/tasks")||path.equals("/api/v1/admin/tasks")||path.matches("/api/v1/admin/tasks/[^/]{1,64}(/(attempts|action-options|operations))?")||path.matches("/api/v1/admin/tasks/[^/]{1,64}/operations/[^/]{1,64}");}
  public static boolean allowed(String method,String path){return "GET".equals(method)&&readPath(path)||"POST".equals(method)&&writePath(path);}
  private String single(HttpServletRequest r,String name){var values=Collections.list(r.getHeaders(name));return values.size()==1?values.get(0):null;}

@@ -27,7 +27,7 @@ public final class ProxyHeaderPolicy {
         return path.equals(base)||path.equals(base+"/options")||path.matches(base+"/"+id+"(?:/status|/tasks/"+id+"/metrics)?");
     }
     public static boolean statisticsPath(String p){return Set.of("/api/v1/admin/statistics/users","/api/v1/admin/statistics/predictions","/api/v1/admin/statistics/tasks","/api/v1/admin/statistics/market","/api/v1/admin/statistics/http").contains(p);}
-    public static boolean adminTaskWritePath(String path){return path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}/(retry|cancel)");}
+    public static boolean adminTaskWritePath(String path){return path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}/(retry|cancel)")||path.matches("/api/v1/admin/tasks/training/"+UUID+"/cancel");}
     private static boolean adminTaskReadPath(String path){return path.equals("/api/v1/admin/tasks") || path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}(/(attempts|action-options|operations))?") || path.matches("/api/v1/admin/tasks/[-A-Za-z0-9]{1,64}/operations/[-A-Za-z0-9]{1,64}");}
     public static Map<String,String> request(HttpServletRequest request){
         var result=new LinkedHashMap<String,String>();

@@ -36,4 +36,22 @@ class AdminTaskActionAccessTest {
   local.perform(options(path).header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","content-type,x-aistock-admin-action")).andExpect(status().isOk());
   local.perform(options("/api/v1/admin/tasks").header("Origin","http://127.0.0.1:15173").header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());verifyNoInteractions(service,identity);
  }
+
+ @Test void trainingListAndCancelUseSameAdminBoundary()throws Exception {
+  var training=mock(AdminTrainingTasks.class);
+  var local=MockMvcBuilders.standaloneSetup(new AdminTrainingTaskController(training))
+      .setControllerAdvice(new ApiExceptionHandler()).addFilters(new AdminTaskAccessFilter(identity,"server-token",new ObjectMapper())).build();
+  String list="/api/v1/admin/tasks/training";
+  String cancel=list+"/00000000-0000-0000-0000-000000000002/cancel";
+  var session=new Cookie("AISTOCK_SESSION","session");
+  local.perform(get(list)).andExpect(status().isUnauthorized());
+  role("USER");
+  local.perform(get(list).cookie(session)).andExpect(status().isForbidden());
+  local.perform(post(cancel).cookie(session).header("Origin","http://127.0.0.1:15173")
+      .header("X-Aistock-Admin-Action","1").contentType("application/json").content("{}")).andExpect(status().isForbidden());
+  verifyNoInteractions(training);
+  role("ADMIN");
+  when(training.list(1)).thenReturn(new AdminTrainingTasks.Page(List.of(),false,false));
+  local.perform(get(list).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.actionsEnabled").value(false));
+ }
 }
