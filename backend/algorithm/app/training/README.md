@@ -15,3 +15,7 @@ python -m app.training.rolling_train 读取冻结特征、清单及有明确训�
 ## 周期训练快照就绪检查
 
 python -m app.training.readiness 复用滚动训练输入并额外接收 --expected-session 和可选的 --previous-dataset-hash、--previous-session。目标日期由交易日历提供。默认训练组和留出组各需 80% 的股票在目标日有有效特征，可按数据策略配置。输出 READY、STALE、INSUFFICIENT_COVERAGE 或 ALREADY_PROCESSED，以及各组覆盖、异常股票和有效窗口数。校验失败时命令报错。就绪检查只读，不入队。
+
+## 从 Baostock 归档冻结训练快照
+
+运行 python -m app.training.snapshot，提供 canonical CSV 目录 --source、既有股票分组清单 --cohort 及 --cohort-sha256、归档核验索引 --source-index 及 --source-index-sha256、截止日期 --as-of 和新目录 --output。输出包含 manifest.json、六维量价特征、原始 CSV、股票分组与核验索引副本。归档版本采用原始文件 SHA-256；读取训练样本时会再校验原始行情与特征指纹。用输出的 datasetHash 设置滚动训练参数，并以输出目录作为训练 source。归档指纹与正式行情库的版本 ID 分别记录。

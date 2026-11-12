@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from app.inference.artifacts import CONFIG, FEATURE, TARGET, digest_file
 from app.inference.vendor.model import Model
+from .snapshot import checked_read, parse_date, verify_archived_source
 
 WINDOW = CONFIG["seq_len"]
 HORIZON = CONFIG["pred_len"]
@@ -34,12 +35,24 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
         raise ValueError("Training dataset manifest does not match the frozen hash")
     info = json.loads(manifest)
     if (
-        info.get("schemaVersion") != 1 or info.get("featureDefinition") != FEATURE
-        or info.get("targetDefinition") != TARGET or info.get("trainingTargetYears") != [2023]
-        or info.get("validationTargetYears") != [2024] or len(info.get("stocks", [])) != 40
+        info.get("schemaVersion") not in (1,2) or info.get("featureDefinition") != FEATURE
+        or info.get("targetDefinition") != TARGET or len(info.get("stocks", [])) != 40
     ):
         raise ValueError("Unsupported dataset")
     root = root.resolve(strict=True)
+    snapshot_day=None
+    if info["schemaVersion"]==1:
+        if info.get("trainingTargetYears")!=[2023] or info.get("validationTargetYears")!=[2024]:
+            raise ValueError("Unsupported legacy dataset")
+    else:
+        snapshot_day=parse_date(info["asOf"]).isoformat()
+        if any(end>snapshot_day for _,end,_ in splits.values()):
+            raise ValueError("Training intervals extend beyond the snapshot")
+        for name,field in (("cohort","cohortHash"),("index","sourceIndexHash")):
+            digest=info.get(field)
+            if not isinstance(digest,str) or not re.fullmatch(r"[a-f0-9]{64}",digest):
+                raise ValueError("Invalid snapshot provenance digest")
+            checked_read(root/"source"/(name+".json"),65536,digest)
     rows = {name: ([], []) for name in splits}
     seen = set()
     counts = {"training_stock": 0, "heldout_stock": 0}
@@ -57,6 +70,8 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
             or digest_file(path) != entry["sha256"]
         ):
             raise ValueError(f"Frozen features changed for {stock}")
+        if snapshot_day is not None:
+            verify_archived_source(root,stock,entry.get("source"))
         with np.load(path, allow_pickle=False) as features:
             dates = features["dates"].astype(str)
             valid = features["valid"]
@@ -67,6 +82,7 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
             dates.shape != (n,) or valid.shape != (n,) or valid.dtype != np.bool_
             or base.shape != (n, 6) or targets.shape != (n, HORIZON)
             or n > 10000 or np.any(dates[1:] <= dates[:-1])
+            or snapshot_day is not None and n>0 and dates[-1]>snapshot_day
         ):
             raise ValueError(f"Invalid frozen feature dimensions for {stock}")
         if coverage is not None:
