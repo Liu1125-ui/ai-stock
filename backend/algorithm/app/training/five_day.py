@@ -27,7 +27,7 @@ SPLITS = {
 }
 
 
-def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS):
+def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=None):
     with manifest_path.open("rb") as stream:
         manifest = stream.read(65537)
     if len(manifest) > 65536 or hashlib.sha256(manifest).hexdigest() != expected_hash:
@@ -69,6 +69,9 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS):
             or n > 10000 or np.any(dates[1:] <= dates[:-1])
         ):
             raise ValueError(f"Invalid frozen feature dimensions for {stock}")
+        if coverage is not None:
+            eligible=np.flatnonzero(valid & np.isfinite(base).all(axis=1) & (base>0).all(axis=1))
+            coverage.setdefault(role,{})[stock]=str(dates[eligible[-1]]) if eligible.size else None
         for name, (start, end, required_role) in splits.items():
             if role != required_role:
                 continue

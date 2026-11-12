@@ -11,3 +11,7 @@
 ## 滚动训练离线制品
 
 python -m app.training.rolling_train 读取冻结特征、清单及有明确训练、验证和留出日期的元数据。元数据提供 datasetHash、seed、train、validation、holdout，各日期区间使用 from 和 through。输出包含 v2 权重、清单与独立评价。训练完成后先通过同一推理加载器检查，再原子写出目录。当前产物用于隔离复现，正式登记仍需接入周期模型的评价契约。
+
+## 周期训练快照就绪检查
+
+python -m app.training.readiness 复用滚动训练输入并额外接收 --expected-session 和可选的 --previous-dataset-hash、--previous-session。目标日期由交易日历提供。默认训练组和留出组各需 80% 的股票在目标日有有效特征，可按数据策略配置。输出 READY、STALE、INSUFFICIENT_COVERAGE 或 ALREADY_PROCESSED，以及各组覆盖、异常股票和有效窗口数。校验失败时命令报错。就绪检查只读，不入队。
