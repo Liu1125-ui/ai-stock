@@ -9,7 +9,7 @@ const historyOpen=ref(false),events=ref<ModelEvent[]>([]),historyTitle=ref('')
 const stateLabels={PENDING:'待审核',PUBLISHED:'已发布',REJECTED:'未采用',OFFLINE:'已下线'}
 const allowed=computed(()=>!busy.value&&canSubmitReview(action.value,reason.value,acknowledged.value))
 const recommended=computed(()=>items.value.find(v=>v.modelId===head.value.currentModelId)?.artifactId)
-function percent(value:string,digits=4){const n=Number(value);return Number.isFinite(n)?(100*n).toFixed(digits)+'%':'暂无'}
+function percent(value:string|undefined,digits=4){const n=value==null?NaN:Number(value);return Number.isFinite(n)?(100*n).toFixed(digits)+'%':'暂无'}
 async function load(){busy.value=true;error.value='';try{const result=await listModels();items.value=result.items;head.value=result.head}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 function open(version:ModelVersion,next:ModelAction){selected.value=version;action.value=next;reason.value='';acknowledged.value=false;submitted.value=undefined;operationId.value=crypto.randomUUID();dialog.value=true;success.value='';error.value=''}
 async function confirm(){
@@ -34,8 +34,22 @@ onMounted(()=>void load())
     <div class="card-title"><h2>{{version.artifactId}}</h2><el-tag>{{stateLabels[version.state]}}</el-tag></div>
     <p class="model-meta">训练截止 {{version.manifest.trainingCutoff}} · {{version.manifest.config.seq_len}}日窗口 · {{version.manifest.config.enc_in}}列量价 · 未来{{version.manifest.config.pred_len}}交易日</p>
     <p class="model-meta">支持股票：{{version.manifest.instruments.join('、')}}</p>
-    <dl class="metric-grid"><div><dt>{{version.evaluation.validationYear}}验证MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div><div><dt>同验证期基线MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div><div><dt>2026回顾MAE</dt><dd>{{percent(version.evaluation.mae2026)}}</dd></div><div><dt>2026方向命中率</dt><dd>{{percent(version.evaluation.direction2026,2)}}</dd></div></dl>
-    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest.featureDefinition}}；2025回顾MAE：{{percent(version.evaluation.mae2025)}}；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
+    <template v-if="version.evaluation.rolling">
+      <p v-if="version.manifest.trainingData" class="model-meta">
+        验证期 {{version.manifest.trainingData.validation.from}} 至 {{version.manifest.trainingData.validation.through}}
+        · 留出期 {{version.manifest.trainingData.holdout.from}} 至 {{version.manifest.trainingData.holdout.through}}
+      </p>
+      <dl class="metric-grid">
+        <div><dt>验证 MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div>
+        <div><dt>验证期基线 MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div>
+        <div><dt>留出 MAE</dt><dd>{{percent(version.evaluation.rolling.holdoutMae)}}</dd></div>
+        <div><dt>留出期基线 MAE</dt><dd>{{percent(version.evaluation.rolling.holdoutBaselineMae)}}</dd></div>
+        <div><dt>留出方向命中率</dt><dd>{{percent(version.evaluation.rolling.holdoutDirection,2)}}</dd></div>
+        <div><dt>留出窗口数</dt><dd>{{version.evaluation.rolling.holdoutWindows}}</dd></div>
+      </dl>
+    </template>
+    <dl v-else class="metric-grid"><div><dt>{{version.evaluation.validationYear}}验证MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div><div><dt>同验证期基线MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div><div><dt>2026回顾MAE</dt><dd>{{percent(version.evaluation.mae2026)}}</dd></div><div><dt>2026方向命中率</dt><dd>{{percent(version.evaluation.direction2026,2)}}</dd></div></dl>
+    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest.featureDefinition}}<span v-if="!version.evaluation.rolling">；2025回顾MAE：{{percent(version.evaluation.mae2025)}}</span>；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
     <div class="model-actions"><el-button v-for="next in modelActions(auth.profile?.role||'',version,head.currentModelId)" :key="next" :data-test="next+'-model'" :type="next==='publish'?'primary':'default'" :disabled="busy" @click="open(version,next)">{{actionLabels[next]}}</el-button><el-button :disabled="busy" @click="history(version)">审核记录</el-button></div>
    </article>
    <p v-if="!busy&&items.length===0" class="hint">暂无已登记候选。完成制品与评价核验后，再导入候选。</p>

@@ -7,7 +7,7 @@ public final class ModelCatalogService {
     private final ModelRepository repo;private final ArtifactInspector inspector;private final Clock clock;private final ObjectMapper mapper;
     public ModelCatalogService(ModelRepository repo,ArtifactInspector inspector,Clock clock,ObjectMapper mapper){this.repo=repo;this.inspector=inspector;this.clock=clock;this.mapper=mapper;}
     public Version register(Registration input){
-        validate(input);var manifest=inspector.inspect(input.artifactId(),input.manifestHash());checkManifest(input.artifactId(),manifest);
+        validate(input);var manifest=inspector.inspect(input.artifactId(),input.manifestHash());checkManifest(input.artifactId(),manifest);checkEvaluationBinding(input,manifest);
         var registrationHash=digest(mapper,new TreeMap<>(Map.of("input",input,"manifest",manifest)));
         return repo.locked(head->{
             var existing=repo.byArtifact(input.artifactId());if(existing!=null){if(!existing.registrationHash().equals(registrationHash))throw conflict("MODEL_REGISTRATION_CONFLICT");return existing;}

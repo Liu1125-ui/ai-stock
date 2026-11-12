@@ -1,5 +1,6 @@
 """Train and seal an isolated five-day rolling Transformer experiment."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +11,7 @@ from app.inference.artifact_contract import rolling_artifact_id, training_spans
 from app.inference.artifacts import COMMIT, CONFIG, FEATURE, FEATURES, INSTRUMENTS, SOURCE, TARGET, digest_file
 from app.inference.rolling_artifacts import VersionedArtifactStore, rolling_runtime_hashes, unique_fields
 from .five_day import load_samples, train
-from .seal import canonical
+from .seal import canonical, metric
 
 
 def run(source, manifest, training, output, epochs):
@@ -54,9 +55,28 @@ def run(source, manifest, training, output, epochs):
             "trainingSamples":len(rows["train"][0]),"selectedEpoch":checkpoint["epoch"],
             "epochHistory":history,"holdout":heldout["holdout"],
         }
-        (prepared/"evaluation.json").write_bytes(canonical(report)+b"\n")
+        report_bytes=canonical(report)+b"\n"
+        (prepared/"evaluation.json").write_bytes(report_bytes)
+        (prepared/"registration.json").write_bytes(canonical(registration_payload(report,report_bytes))+b"\n")
         prepared.rename(output)
     return report
+
+
+def registration_payload(report,report_bytes):
+    selected=next(item["validation"] for item in report["epochHistory"] if item["epoch"]==report["selectedEpoch"])
+    holdout=report["holdout"]
+    training=report["trainingData"]
+    return {
+        "artifactId":report["artifactId"],"manifestHash":report["manifestHash"],
+        "evaluation":{
+            "sourceHash":hashlib.sha256(report_bytes).hexdigest(),"scope":"ROLLING_OUT_OF_SAMPLE",
+            "seed":training["seed"],"validationMae":metric(selected["mae"],10),
+            "validationBaselineMae":metric(selected["baselineMae"],10),
+            "rolling":{"datasetHash":training["datasetHash"],"holdoutMae":metric(holdout["mae"],10),
+                       "holdoutBaselineMae":metric(holdout["baselineMae"],10),
+                       "holdoutDirection":metric(holdout["direction"],1),"holdoutWindows":holdout["samples"]},
+        },
+    }
 
 
 def main():

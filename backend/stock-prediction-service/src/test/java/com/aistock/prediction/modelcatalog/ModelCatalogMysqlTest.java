@@ -52,4 +52,31 @@ class ModelCatalogMysqlTest {
         var f=new ModelDatabaseFixture();var s=service(f);var pool=Executors.newFixedThreadPool(2);
         try{var a=pool.submit(()->s.register(candidate(42)));var b=pool.submit(()->s.register(candidate(42)));assertEquals(a.get(10,TimeUnit.SECONDS).modelId(),b.get(10,TimeUnit.SECONDS).modelId());assertEquals(1,s.list().size());}finally{pool.shutdownNow();}
     }
+
+    @Test void rollingCandidateBindsDatasetAndRemainsPendingWithoutReplacingLegacy()throws Exception {
+        var fixture=new ModelDatabaseFixture();
+        var legacy=service(fixture).register(candidate(42));
+        String id="transformer-s3-rolling-20241231-seed42-"+"a".repeat(16);
+        var metadata=(com.fasterxml.jackson.databind.node.ObjectNode)manifest(id);
+        metadata.put("schemaVersion",2).put("trainingCutoff","2024-12-31");
+        metadata.set("trainingData",MAPPER.readTree("""
+            {"datasetHash":"%s","seed":42,"train":{"from":"2023-01-01","through":"2024-12-31"},
+            "validation":{"from":"2025-01-01","through":"2025-06-30"},
+            "holdout":{"from":"2025-07-01","through":"2026-09-24"}}
+            """.formatted("d".repeat(64))));
+        var repo=new ModelRepository(fixture.jdbc,MAPPER);
+        var catalog=new ModelCatalogService(repo,(artifact,hash)->metadata,NOW,MAPPER);
+        var rolling=new RollingEvaluation("d".repeat(64),"0.023","0.022","0.49",593);
+        var evaluation=new Evaluation("b".repeat(64),"ROLLING_OUT_OF_SAMPLE",42,null,
+            "0.02","0.021",null,null,null,rolling);
+        var input=new Registration(id,"e".repeat(64),evaluation);
+        var first=catalog.register(input);
+        assertEquals("PENDING",first.state());
+        assertEquals(first.modelId(),catalog.register(input).modelId());
+        assertEquals("2023-12-31",repo.find(legacy.modelId(),false).manifest().path("trainingCutoff").asText());
+        assertTrue(catalog.published().isEmpty());
+        var changed=new RollingEvaluation("f".repeat(64),"0.023","0.022","0.49",593);
+        code("MODEL_ARTIFACT_INCOMPATIBLE",()->catalog.register(new Registration(id,"e".repeat(64),
+            new Evaluation(evaluation.sourceHash(),evaluation.scope(),42,null,"0.02","0.021",null,null,null,changed))));
+    }
 }

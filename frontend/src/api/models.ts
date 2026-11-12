@@ -1,7 +1,8 @@
 import {request} from './auth'
 export type ModelAction='publish'|'reject'|'offline'|'recommend'|'rollback'
-export interface ModelEvaluation{sourceHash:string;scope:string;seed:number;validationYear:number;validationMae:string;validationBaselineMae:string;mae2025:string;mae2026:string;direction2026:string}
-export interface ModelVersion{modelId:string;artifactId:string;manifestHash:string;checkpointHash:string;state:'PENDING'|'PUBLISHED'|'REJECTED'|'OFFLINE';revision:number;everPublished:boolean;registrationHash:string;manifest:{trainingCutoff:string;instruments:string[];config:{seq_len:number;enc_in:number;pred_len:number};featureDefinition:string};evaluation:ModelEvaluation;createdAt:string}
+interface ModelDateRange{from:string;through:string}
+export interface ModelEvaluation{sourceHash:string;scope:string;seed:number;validationYear?:number;validationMae:string;validationBaselineMae:string;mae2025?:string;mae2026?:string;direction2026?:string;rolling?:{datasetHash:string;holdoutMae:string;holdoutBaselineMae:string;holdoutDirection:string;holdoutWindows:number}}
+export interface ModelVersion{modelId:string;artifactId:string;manifestHash:string;checkpointHash:string;state:'PENDING'|'PUBLISHED'|'REJECTED'|'OFFLINE';revision:number;everPublished:boolean;registrationHash:string;manifest:{trainingCutoff:string;instruments:string[];config:{seq_len:number;enc_in:number;pred_len:number};featureDefinition:string;trainingData?:{train:ModelDateRange;validation:ModelDateRange;holdout:ModelDateRange}};evaluation:ModelEvaluation;createdAt:string}
 export interface ModelHead{scope:string;currentModelId:string|null;revision:number}
 export interface ModelCatalog{items:ModelVersion[];head:ModelHead}
 export interface ModelReview{operationId:string;expectedRevision:number;expectedHeadRevision:number;reason:string;researchLimitationsAcknowledged:boolean}
