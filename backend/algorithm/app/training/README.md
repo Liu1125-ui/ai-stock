@@ -19,3 +19,7 @@ python -m app.training.readiness 复用滚动训练输入并额外接收 --expec
 ## 从 Baostock 归档冻结训练快照
 
 运行 python -m app.training.snapshot，提供 canonical CSV 目录 --source、既有股票分组清单 --cohort 及 --cohort-sha256、归档核验索引 --source-index 及 --source-index-sha256、截止日期 --as-of 和新目录 --output。输出包含 manifest.json、六维量价特征、原始 CSV、股票分组与核验索引副本。归档版本采用原始文件 SHA-256；读取训练样本时会再校验原始行情与特征指纹。用输出的 datasetHash 设置滚动训练参数，并以输出目录作为训练 source。归档指纹与正式行情库的版本 ID 分别记录。
+
+## 合并增量行情
+
+python -m app.training.increment 接收 --base、--base-index、--base-sha256、--delta、--delta-index、--delta-sha256、--calendar、--calendar-sha256、--as-of、--output。增量索引包含 provider=baostock、basis=baostock-backward-close-over-raw-v1、asOf 及 features（每项 stock 和 raw_sha256）。交易日历 JSON 提供已核验并升序排列的 sessions。增量包含截止日和至少三个可比的重叠交易日。重叠原始量价与交易状态必须一致，复权因子允许 1e-9 相对误差。未提供增量的股票原样保留，交给快照就绪检查计算覆盖率。输出索引可作为快照生成命令的 --source-index。

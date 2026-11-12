@@ -41,24 +41,30 @@ def parse_date(value):
     return parsed
 
 
-def transform(raw,as_of):
+def archive_rows(raw,as_of):
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig"),newline=""))
     if tuple(reader.fieldnames or ())!=FIELDS:
         raise ValueError("Unexpected Baostock archive columns")
-    dates=[]
-    values=[]
+    rows={}
     previous=None
     for row in reader:
-        if len(dates)>=10000 or None in row or any(value is None for value in row.values()):
+        if len(rows)>=10000 or None in row or any(value is None for value in row.values()):
             raise ValueError("Malformed or oversized source rows")
         day=parse_date(row["date"])
         if day>as_of or previous is not None and day<=previous:
             raise ValueError("Source dates must be unique, ascending and at or before the cutoff")
-        dates.append(row["date"])
+        rows[day]=row
         previous=day
-        values.append([float(row[key]) if row[key] else float("nan") for key in FIELDS[1:]])
-    if not dates:
+    if not rows:
         raise ValueError("Empty stock archive")
+    return rows
+
+
+def transform(raw,as_of):
+    rows=archive_rows(raw,as_of)
+    dates=[day.isoformat() for day in rows]
+    values=[[float(row[key]) if row[key] else float("nan") for key in FIELDS[1:]]
+            for row in rows.values()]
     data=np.asarray(values,dtype=np.float64)
     open_,high,low,close,volume,amount,factor,status=data.T
     with np.errstate(divide="ignore",invalid="ignore",over="ignore"):
