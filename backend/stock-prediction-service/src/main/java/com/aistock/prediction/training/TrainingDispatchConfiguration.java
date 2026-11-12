@@ -1,5 +1,9 @@
 package com.aistock.prediction.training;
 
+import com.aistock.prediction.modelcatalog.ModelRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Path;
+import java.util.UUID;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,4 +23,19 @@ public class TrainingDispatchConfiguration {
         return new TrainingDispatchWorker(new TrainingDispatchStore(jdbc,clock),
             new TrainingSchedulerClient(scheduler,token,Duration.ofSeconds(4)));
     }
+
+    @Bean
+    @ConditionalOnProperty(name="aistock.training.weekly-scan-enabled",havingValue="true")
+    WeeklyTrainingScan weeklyTrainingScan(JdbcTemplate jdbc,Clock clock,ObjectMapper mapper,ModelRepository models,
+        @Value("${aistock.training.weekly-calendar-path}") String calendar,
+        @Value("${aistock.training.weekly-readiness-path}") String readiness,
+        @Value("${aistock.training.weekly-preset-root}") String presets,
+        @Value("${aistock.training.weekly-configuration-id}") String configuration,
+        @Value("${aistock.training.weekly-owner}") UUID owner) {
+        var evidence=new WeeklyTrainingEvidence(mapper,clock,Path.of(calendar),Path.of(readiness),
+            Path.of(presets),configuration);
+        return new WeeklyTrainingScan(new WeeklyTrainingPlanner(jdbc,models,clock),
+            new TrainingAdmissionRepository(jdbc,mapper,clock),evidence,owner);
+    }
+
 }

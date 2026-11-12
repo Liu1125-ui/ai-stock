@@ -27,3 +27,25 @@ def test_stale_or_future_rows_cannot_trigger_weekly_training():
     snapshot["training_stock"]["0"]="2026-11-12"
     with pytest.raises(ValueError,match="beyond"):
         decide(snapshot,SESSION,"a"*64)
+
+def test_preset_report_binds_exact_bytes_and_rejects_mismatched_metadata(tmp_path,monkeypatch):
+    import hashlib
+    import json
+    from app.training import readiness
+
+    preset=tmp_path/"rolling.json"
+    training={"datasetHash":"a"*64,"seed":42,
+              "train":{"from":"2022-01-01","through":"2023-12-31"},
+              "validation":{"from":"2024-01-01","through":"2024-12-31"},
+              "holdout":{"from":"2025-01-01","through":"2026-09-24"}}
+    payload={"configurationId":"rolling","datasetHash":"a"*64,"schemaVersion":2,
+             "trainingData":training,"seed":42,"epochs":1}
+    preset.write_bytes(json.dumps(payload).encode())
+    monkeypatch.setattr(readiness,"inspect",lambda *args:{"state":"READY","datasetHash":args[2]["datasetHash"]})
+    result=readiness.inspect_preset(None,None,preset,SESSION)
+    assert result["configurationId"]=="rolling"
+    assert result["configurationHash"]==hashlib.sha256(preset.read_bytes()).hexdigest()
+    payload["datasetHash"]="b"*64
+    preset.write_bytes(json.dumps(payload).encode())
+    with pytest.raises(ValueError,match="metadata mismatch"):
+        readiness.inspect_preset(None,None,preset,SESSION)

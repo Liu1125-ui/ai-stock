@@ -1,6 +1,7 @@
 """Inspect a frozen snapshot before admitting a periodic training job."""
 import argparse
 from datetime import date
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -59,11 +60,35 @@ def inspect(source,manifest,training,expected_session,previous=None,min_percent=
     return report
 
 
+def read_metadata(path):
+    with path.open("rb") as stream:
+        raw=stream.read(4097)
+    if len(raw)>4096:
+        raise ValueError("Training metadata exceeds size limit")
+    return raw,json.loads(raw,object_pairs_hook=unique_fields)
+
+
+def inspect_preset(source,manifest,path,expected_session,previous=None,min_percent=80):
+    from .execution import RollingPreset
+
+    raw,metadata=read_metadata(path)
+    preset=RollingPreset.model_validate(metadata)
+    if type(metadata["schemaVersion"]) is not int or preset.seed not in (42,43,44) or not 1<=preset.epochs<=6:
+        raise ValueError("Invalid rolling preset")
+    if preset.trainingData["datasetHash"]!=preset.datasetHash or preset.trainingData["seed"]!=preset.seed:
+        raise ValueError("Rolling preset metadata mismatch")
+    report=inspect(source,manifest,preset.trainingData,expected_session,previous,min_percent)
+    return {**report,"configurationId":preset.configurationId,
+            "configurationHash":hashlib.sha256(raw).hexdigest()}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source",type=Path,required=True)
     parser.add_argument("--manifest",type=Path,required=True)
-    parser.add_argument("--training-data",type=Path,required=True)
+    metadata=parser.add_mutually_exclusive_group(required=True)
+    metadata.add_argument("--training-data",type=Path)
+    metadata.add_argument("--preset",type=Path,help="Frozen v2 preset; bind report to its exact SHA-256")
     parser.add_argument("--expected-session",type=date.fromisoformat,required=True)
     parser.add_argument("--previous-dataset-hash")
     parser.add_argument("--previous-session",type=date.fromisoformat)
@@ -73,12 +98,12 @@ def main():
         parser.error("Provide both previous snapshot fields")
     previous=(args.previous_dataset_hash,args.previous_session) if args.previous_session else None
     try:
-        with args.training_data.open("rb") as stream:
-            raw=stream.read(4097)
-        if len(raw)>4096:
-            raise ValueError("Training metadata exceeds size limit")
-        report=inspect(args.source,args.manifest,json.loads(raw,object_pairs_hook=unique_fields),
-                       args.expected_session,previous,args.min_coverage_percent)
+        if args.preset:
+            report=inspect_preset(args.source,args.manifest,args.preset,args.expected_session,
+                                  previous,args.min_coverage_percent)
+        else:
+            _,metadata=read_metadata(args.training_data)
+            report=inspect(args.source,args.manifest,metadata,args.expected_session,previous,args.min_coverage_percent)
     except (OSError,ValueError,KeyError,TypeError) as error:
         parser.error(str(error))
     print(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2))

@@ -25,3 +25,5 @@ python -m app.training.readiness 复用滚动训练输入并额外接收 --expec
 python -m app.training.increment 接收 --base、--base-index、--base-sha256、--delta、--delta-index、--delta-sha256、--calendar、--calendar-sha256、--as-of、--output。增量索引包含 provider=baostock、basis=baostock-backward-close-over-raw-v1、asOf 及 features（每项 stock 和 raw_sha256）。交易日历 JSON 提供已核验并升序排列的 sessions。增量包含截止日和至少三个可比的重叠交易日。重叠原始量价与交易状态必须一致，复权因子允许 1e-9 相对误差。未提供增量的股票原样保留，交给快照就绪检查计算覆盖率。输出索引可作为快照生成命令的 --source-index。
 
 滚动执行预设使用 schemaVersion=2，并增加 trainingData（日期、数据指纹和种子）。预设按配置 SHA-256 定位；TRAINING_ROLLING_SNAPSHOT_ROOT 下以数据 SHA-256 命名目录，内部使用 manifest.json。滚动快照和旧固定快照可同时配置。工作器通过原训练任务编号读写执行回执，训练成功后以同一登记载荷向候选目录导出制品。运行耗时不参与登记指纹。
+
+用于定时扫描时，将原参数 `--training-data` 换为 `--preset`，输入滚动训练器实际使用的 v2 预设。报告额外包含 configurationId 和配置文件原始字节的 SHA-256。只有检查成功且快照、预设均已就位后，发布方才在同一目录用原子替换更新报告。旧参数仍可用于离线数据检查。
