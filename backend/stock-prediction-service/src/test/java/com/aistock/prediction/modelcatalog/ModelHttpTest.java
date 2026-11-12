@@ -124,6 +124,19 @@ class ModelHttpTest {
         mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.heldout2026.mae").value(0.0249))
             .andExpect(jsonPath("$.data.checkpointHash").doesNotExist());
+        var rolling=report.deepCopy();
+        rolling.remove(java.util.List.of("heldout2025","heldout2026"));
+        rolling.set("holdout",evaluation);
+        rolling.putObject("trainingData").put("datasetHash",report.path("datasetHash").textValue())
+            .put("seed",42).putObject("holdout").put("from","2025-07-01").put("through","2026-09-24");
+        org.mockito.Mockito.when(algorithm.metrics(task,SERVICE)).thenReturn(ApiResponse.success(rolling,"test"));
+        mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.holdout.mae").value(0.0249))
+            .andExpect(jsonPath("$.data.holdout.from").value("2025-07-01"))
+            .andExpect(jsonPath("$.data.heldout2026").doesNotExist());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)rolling.path("trainingData")).put("datasetHash","f".repeat(64));
+        mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isServiceUnavailable());
+        org.mockito.Mockito.when(algorithm.metrics(task,SERVICE)).thenReturn(ApiResponse.success(report,"test"));
         report.put("checkpointHash","d".repeat(64));
         mvc.perform(get(metricsPath).cookie(cookie("experiment-session"))).andExpect(status().isServiceUnavailable());
         experimentGranted.set(false);

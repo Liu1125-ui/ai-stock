@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import time
 
 import torch
 
@@ -15,6 +16,7 @@ from .seal import canonical, metric
 
 
 def run(source, manifest, training, output, epochs):
+    started=time.monotonic()
     spans=training_spans(training)
     source=source.resolve(strict=True)
     output=output.resolve()
@@ -51,7 +53,8 @@ def run(source, manifest, training, output, epochs):
         VersionedArtifactStore(prepared).load(artifact_id,manifest_hash)
         report={
             "status":"EXPERIMENT_COMPLETED","artifactId":artifact_id,"manifestHash":manifest_hash,
-            "checkpointHash":checkpoint_hash,"trainingData":training,
+            "checkpointHash":checkpoint_hash,"trainingData":training,"datasetHash":training["datasetHash"],
+            "seed":training["seed"],"elapsedSeconds":time.monotonic()-started,
             "trainingSamples":len(rows["train"][0]),"selectedEpoch":checkpoint["epoch"],
             "epochHistory":history,"holdout":heldout["holdout"],
         }
@@ -62,7 +65,36 @@ def run(source, manifest, training, output, epochs):
     return report
 
 
+def export_candidate(folder,root,report,raw):
+    store=VersionedArtifactStore(root)
+    artifact_id=report["artifactId"]
+    manifest_hash=report["manifestHash"]
+    target=root/artifact_id
+    if not target.exists():
+        with tempfile.TemporaryDirectory(prefix=".rolling-candidate-",dir=root) as temp:
+            staged=Path(temp)/artifact_id
+            staged.mkdir()
+            from .snapshot import checked_read
+            (staged/"manifest.json").write_bytes(checked_read(folder/"manifest.json",131072,manifest_hash))
+            (staged/"checkpoint.pt").write_bytes(checked_read(folder/"checkpoint.pt",8388608,report["checkpointHash"]))
+            manifest,*_=VersionedArtifactStore(temp).load(artifact_id,manifest_hash)
+            if manifest["trainingData"]!=report["trainingData"]:
+                raise ValueError("Rolling report does not match candidate")
+            try:
+                staged.rename(target)
+            except OSError:
+                if not target.is_dir():
+                    raise
+    manifest,*_=store.load(artifact_id,manifest_hash)
+    if manifest["checkpointHash"]!=report["checkpointHash"] or manifest["trainingData"]!=report["trainingData"]:
+        raise ValueError("Rolling report does not match candidate")
+    return registration_payload(report,raw)
+
+
 def registration_payload(report,report_bytes):
+    if "elapsedSeconds" in report:
+        # Runtime varies on replay, while candidate identity and evaluation remain stable.
+        report_bytes=canonical({key:value for key,value in report.items() if key!="elapsedSeconds"})+b"\n"
     selected=next(item["validation"] for item in report["epochHistory"] if item["epoch"]==report["selectedEpoch"])
     holdout=report["holdout"]
     training=report["trainingData"]

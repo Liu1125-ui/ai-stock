@@ -19,8 +19,9 @@ export interface TrainingMetrics {
   trainingSamples:number
   elapsedSeconds:number
   epochHistory:{epoch:number;trainingMse:number;validation:Evaluation}[]
-  heldout2025:Evaluation
-  heldout2026:Evaluation
+  heldout2025?:Evaluation
+  heldout2026?:Evaluation
+  holdout?:Evaluation & {from:string;through:string}
 }
 
 export const trainingOptions=()=>request<string[]>(base+'/options')

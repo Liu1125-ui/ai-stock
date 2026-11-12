@@ -30,7 +30,8 @@ def worker(request):
         root, source, manifest = (Path(os.environ[name]) for name in (
             "TRAINING_EXECUTION_ROOT", "TRAINING_DATA_ROOT", "TRAINING_DATA_MANIFEST",
         ))
-        return TrainingExecution(root, source, manifest, preset_path)
+        rolling = os.environ.get("TRAINING_ROLLING_SNAPSHOT_ROOT")
+        return TrainingExecution(root, source, manifest, preset_path, Path(rolling) if rolling else None)
     except (KeyError, ValueError, OSError):
         raise TrainingError("TRAINING_EXECUTION_UNAVAILABLE", 503) from None
 
@@ -84,10 +85,16 @@ def candidate(task_id: Id, request: Request):
             return reply("TRAINING_CANDIDATE_UNAVAILABLE", 503)
         try:
             root = Path(candidate_root).resolve(strict=True)
-            if not root.is_dir() or root.is_relative_to(execution.source):
+            if (not root.is_dir() or root.is_relative_to(execution.source)
+                    or execution.rolling_root and root.is_relative_to(execution.rolling_root)):
                 raise ValueError("Invalid candidate directory")
-            from .seal import seal
-            registration = seal(execution.root / task_id, root, receipt["checkpointHash"])
+            report,raw,folder=execution.report(task_id,receipt)
+            if "artifactId" in report:
+                from .rolling_train import export_candidate
+                registration=export_candidate(folder,root,report,raw)
+            else:
+                from .seal import seal
+                registration=seal(folder,root,receipt["checkpointHash"])
         except (OSError, ValueError, TypeError, KeyError, RuntimeError):
             return reply("TRAINING_CANDIDATE_UNAVAILABLE", 503)
         return reply("OK", 200, {"taskId": task_id, "checkpointHash": receipt["checkpointHash"],
@@ -103,14 +110,7 @@ def metrics(task_id: Id, request: Request):
         if receipt["state"] != "SUCCEEDED":
             return reply("TRAINING_EXECUTION_NOT_SUCCEEDED", 409)
         try:
-            with (execution.root / task_id / "evaluation.json").open("rb") as stream:
-                raw = stream.read(8193)
-            if len(raw) > 8192:
-                raise ValueError("Training report exceeds limit")
-            report = json.loads(raw)
-            if (report["checkpointHash"] != receipt["checkpointHash"]
-                    or report["datasetHash"] != receipt["datasetHash"]):
-                raise ValueError("Training report does not match receipt")
+            report,_,_=execution.report(task_id,receipt)
         except (OSError, ValueError, TypeError, KeyError):
             return reply("TRAINING_METRICS_UNAVAILABLE", 503)
         return reply("OK", 200, report)

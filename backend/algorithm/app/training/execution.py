@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 from contextlib import contextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
@@ -35,6 +35,11 @@ class Preset(BaseModel):
     epochs: int
 
 
+class RollingPreset(Preset):
+    schemaVersion: Literal[2]
+    trainingData: dict
+
+
 class TrainingError(Exception):
     def __init__(self, code, status):
         super().__init__(code)
@@ -43,10 +48,13 @@ class TrainingError(Exception):
 
 
 class TrainingExecution:
-    def __init__(self, root: Path, source: Path, manifest: Path, preset_file: Path):
+    def __init__(self, root: Path, source: Path, manifest: Path, preset_file: Path, rolling_root: Path | None = None):
         self.root = root.resolve(strict=True)
         self.source = source.resolve(strict=True)
         self.manifest = manifest.resolve(strict=True)
+        self.rolling_root = rolling_root.resolve(strict=True) if rolling_root else None
+        if self.rolling_root and (not self.rolling_root.is_dir() or self.root.is_relative_to(self.rolling_root)):
+            raise ValueError("Invalid rolling snapshot directory")
         self.preset_path = preset_file.resolve(strict=True)
         self.preset_directory = self.preset_path.is_dir()
         if not self.preset_directory and not self.preset_path.is_file():
@@ -104,13 +112,59 @@ class TrainingExecution:
         if len(raw) > 4096 or hashlib.sha256(raw).hexdigest() != claim.configurationHash:
             raise TrainingError("TRAINING_PRESET_UNAVAILABLE", 409)
         try:
-            preset = Preset.model_validate_json(raw)
-        except ValidationError:
+            from app.inference.artifact_contract import training_spans
+            from app.inference.rolling_artifacts import unique_fields
+            data = json.loads(raw,object_pairs_hook=unique_fields)
+            preset = (RollingPreset if isinstance(data,dict) and "schemaVersion" in data else Preset).model_validate(data)
+            if isinstance(preset,RollingPreset):
+                if type(data["schemaVersion"]) is not int:
+                    raise ValueError("Invalid rolling preset schema")
+                training_spans(preset.trainingData)
+                if preset.trainingData["datasetHash"] != preset.datasetHash or preset.trainingData["seed"] != preset.seed:
+                    raise ValueError("Rolling preset metadata mismatch")
+                self._rolling_source(preset.datasetHash)
+        except (ValidationError,ValueError,OSError,TypeError,KeyError,RuntimeError):
             raise TrainingError("TRAINING_PRESET_UNAVAILABLE", 409) from None
         if (preset.configurationId != claim.configurationId or preset.datasetHash != claim.datasetHash
                 or preset.seed not in (42, 43, 44) or not 1 <= preset.epochs <= 6):
             raise TrainingError("TRAINING_PRESET_UNAVAILABLE", 409)
         return preset
+
+    def _rolling_source(self, digest):
+        if self.rolling_root is None:
+            raise ValueError("Rolling snapshot directory is not configured")
+        from .snapshot import checked_read
+        source=self.rolling_root/digest
+        if source.is_symlink() or source.resolve(strict=True).parent!=self.rolling_root or not source.is_dir():
+            raise ValueError("Invalid rolling snapshot path")
+        manifest=source/"manifest.json"
+        metadata=json.loads(checked_read(manifest,65536,digest))
+        if metadata.get("schemaVersion")!=2:
+            raise ValueError("Rolling training requires a source-verified snapshot")
+        return source,manifest
+
+    def report(self, task_id, receipt):
+        from app.inference.artifact_contract import ROLLING_ID
+        from app.inference.rolling_artifacts import unique_fields
+        from .snapshot import checked_read
+        import re
+        job=self.root/task_id
+        if job.is_symlink():
+            raise ValueError("Invalid training output")
+        raw=checked_read(job/"evaluation.json",8192)
+        report=json.loads(raw,object_pairs_hook=unique_fields)
+        if (report["status"]!="EXPERIMENT_COMPLETED" or report["datasetHash"]!=receipt["datasetHash"]
+                or receipt["checkpointHash"] is not None and report["checkpointHash"]!=receipt["checkpointHash"]):
+            raise ValueError("Report does not match receipt")
+        if "artifactId" in report:
+            if not re.fullmatch(ROLLING_ID,report["artifactId"]):
+                raise ValueError("Invalid rolling artifact ID")
+            folder=job/report["artifactId"]
+            if folder.is_symlink() or folder.resolve().parent!=job:
+                raise ValueError("Invalid rolling artifact location")
+        else:
+            folder=job
+        return report,raw,folder
 
     def submit(self, claim):
         existing = self._load(claim.taskId)
@@ -161,15 +215,11 @@ class TrainingExecution:
             return receipt
         result = dict(receipt, state="FAILED")
         try:
-            candidate = self.root / receipt["taskId"]
-            with (candidate / "evaluation.json").open("rb") as stream:
-                evaluation = json.loads(stream.read(65537))
-            with (candidate / "checkpoint.pt").open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            if (evaluation["status"] == "EXPERIMENT_COMPLETED"
-                    and evaluation["datasetHash"] == receipt["datasetHash"] and evaluation["checkpointHash"] == digest):
-                result.update(state="SUCCEEDED", checkpointHash=digest)
-        except (OSError, ValueError, KeyError, TypeError):
+            from .snapshot import checked_read
+            evaluation,_,folder=self.report(receipt["taskId"],receipt)
+            weights=checked_read(folder/"checkpoint.pt",8388608,evaluation["checkpointHash"])
+            result.update(state="SUCCEEDED",checkpointHash=hashlib.sha256(weights).hexdigest())
+        except (OSError,ValueError,KeyError,TypeError):
             pass
         self._save(result)
         return result
@@ -177,15 +227,25 @@ class TrainingExecution:
     def _run(self, receipt, preset, slot_fd):
         try:
             try:
-                subprocess.run([
-                    sys.executable, "-m", "app.training.five_day",
-                    "--source", str(self.source), "--manifest", str(self.manifest),
-                    "--dataset-sha256", receipt["datasetHash"], "--seed", str(preset.seed),
-                    "--epochs", str(preset.epochs), "--output", str(self.root / receipt["taskId"]),
-                ], pass_fds=(slot_fd,), check=False, timeout=900,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except (OSError, subprocess.TimeoutExpired):
+                output=str(self.root/receipt["taskId"])
+                if isinstance(preset,RollingPreset):
+                    source,manifest=self._rolling_source(preset.datasetHash)
+                    with tempfile.NamedTemporaryFile(dir=self.root) as metadata:
+                        metadata.write(json.dumps(preset.trainingData).encode())
+                        metadata.flush()
+                        self._run_command(["app.training.rolling_train","--source",str(source),"--manifest",str(manifest),
+                                           "--training-data",metadata.name,"--epochs",str(preset.epochs),"--output",output],slot_fd)
+                else:
+                    self._run_command(["app.training.five_day","--source",str(self.source),"--manifest",str(self.manifest),
+                                       "--dataset-sha256",receipt["datasetHash"],"--seed",str(preset.seed),
+                                       "--epochs",str(preset.epochs),"--output",output],slot_fd)
+            except (OSError,ValueError,subprocess.TimeoutExpired):
                 pass
             self._read_terminal(receipt)
         finally:
             os.close(slot_fd)
+
+    @staticmethod
+    def _run_command(arguments,slot_fd):
+        subprocess.run([sys.executable,"-m",*arguments],pass_fds=(slot_fd,),check=False,timeout=900,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

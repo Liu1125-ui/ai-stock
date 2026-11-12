@@ -237,8 +237,14 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
               </table>
               <table><caption>留出样本相对 MAE</caption>
                 <thead><tr><th scope="col">年份</th><th scope="col">模型</th><th scope="col">朴素基线</th></tr></thead>
-                <tbody><tr><td>2025</td><td>{{percent(report.heldout2025.mae)}}</td><td>{{percent(report.heldout2025.baselineMae)}}</td></tr>
-                <tr><td>2026</td><td>{{percent(report.heldout2026.mae)}}</td><td>{{percent(report.heldout2026.baselineMae)}}</td></tr></tbody>
+                <tbody v-if="report.holdout">
+                  <tr><td>{{report.holdout.from}} 至 {{report.holdout.through}}</td>
+                    <td>{{percent(report.holdout.mae)}}</td><td>{{percent(report.holdout.baselineMae)}}</td></tr>
+                </tbody>
+                <tbody v-else-if="report.heldout2025&&report.heldout2026">
+                  <tr><td>2025</td><td>{{percent(report.heldout2025.mae)}}</td><td>{{percent(report.heldout2025.baselineMae)}}</td></tr>
+                  <tr><td>2026</td><td>{{percent(report.heldout2026.mae)}}</td><td>{{percent(report.heldout2026.baselineMae)}}</td></tr>
+                </tbody>
               </table>
             </div>
           </article>

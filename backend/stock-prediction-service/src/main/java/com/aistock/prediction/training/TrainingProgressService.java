@@ -74,12 +74,28 @@ public final class TrainingProgressService {
             row.set("validation",evaluation(source.path("validation")));
         }
         if(!foundSelected)throw unavailable();
-        result.set("heldout2025",evaluation(report.path("heldout2025")));
-        result.set("heldout2026",evaluation(report.path("heldout2026")));
+        if(report.has("holdout")) {
+            var span=report.path("trainingData").path("holdout");
+            var start=reportDate(span.path("from").textValue());
+            var end=reportDate(span.path("through").textValue());
+            if(start.isAfter(end)||!report.path("datasetHash").equals(report.path("trainingData").path("datasetHash"))
+                ||!report.path("seed").equals(report.path("trainingData").path("seed")))throw unavailable();
+            var holdout=evaluation(report.path("holdout"));
+            holdout.put("from",start.toString()).put("through",end.toString());
+            result.set("holdout",holdout);
+        } else {
+            result.set("heldout2025",evaluation(report.path("heldout2025")));
+            result.set("heldout2026",evaluation(report.path("heldout2026")));
+        }
         return result;
     }
 
-    private JsonNode evaluation(JsonNode source) {
+    private static java.time.LocalDate reportDate(String value) {
+        if(value==null||!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw unavailable();
+        return java.time.LocalDate.parse(value);
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode evaluation(JsonNode source) {
         var evaluation=JsonNodeFactory.instance.objectNode();
         evaluation.put("mae",number(source,"mae"));
         evaluation.put("rmse",number(source,"rmse"));

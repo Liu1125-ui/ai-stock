@@ -45,3 +45,38 @@ def test_resolves_each_frozen_preset_and_keeps_single_file_compatible(tmp_path):
     second_file.symlink_to(external)
     with pytest.raises(TrainingError, match="TRAINING_PRESET_UNAVAILABLE"):
         directory_worker._preset(second)
+
+
+def test_rolling_preset_checks_snapshot_fingerprint_and_split_binding(tmp_path):
+    output,legacy,presets,snapshots=(tmp_path/name for name in ("jobs","legacy","presets","snapshots"))
+    for path in (output,legacy,presets,snapshots):
+        path.mkdir()
+    manifest=legacy/"manifest.json"
+    manifest.write_bytes(b"{}")
+    snapshot_bytes=b'{"schemaVersion":2}'
+    dataset=hashlib.sha256(snapshot_bytes).hexdigest()
+    frozen=snapshots/dataset
+    frozen.mkdir()
+    (frozen/"manifest.json").write_bytes(snapshot_bytes)
+    metadata={"datasetHash":dataset,"seed":42,"train":{"from":"2023-01-01","through":"2024-12-31"},
+              "validation":{"from":"2025-01-01","through":"2025-06-30"},
+              "holdout":{"from":"2025-07-01","through":"2026-09-24"}}
+
+    def preset(training):
+        raw=json.dumps({"configurationId":"rolling","schemaVersion":2,"datasetHash":dataset,
+                        "seed":42,"epochs":1,"trainingData":training}).encode()
+        digest=hashlib.sha256(raw).hexdigest()
+        (presets/(digest+".json")).write_bytes(raw)
+        return TrainingClaim(taskId="00000000-0000-0000-0000-000000000001",
+            token="00000000-0000-0000-0000-000000000002",configurationId="rolling",
+            datasetHash=dataset,configurationHash=digest)
+
+    worker=TrainingExecution(output,legacy,manifest,presets,snapshots)
+    claim=preset(metadata)
+    assert worker._preset(claim).trainingData==metadata
+    for changed in ({"seed":43},{"datasetHash":"a"*64},{"train":metadata["holdout"]}):
+        with pytest.raises(TrainingError,match="TRAINING_PRESET_UNAVAILABLE"):
+            worker._preset(preset({**metadata,**changed}))
+    (frozen/"manifest.json").write_bytes(b'{"schemaVersion":1}')
+    with pytest.raises(TrainingError,match="TRAINING_PRESET_UNAVAILABLE"):
+        worker._preset(claim)
