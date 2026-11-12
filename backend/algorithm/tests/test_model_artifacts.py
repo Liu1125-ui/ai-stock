@@ -84,3 +84,46 @@ def test_checkpoint_config_cannot_disagree_with_manifest(bundle):
     data['checkpointHash']=hashlib.sha256((folder/'checkpoint.pt').read_bytes()).hexdigest();data['checkpointBytes']=(folder/'checkpoint.pt').stat().st_size
     (folder/'manifest.json').write_text(json.dumps(data),encoding='utf-8')
     with pytest.raises(InferenceError):ArtifactStore(root).load(ARTIFACT,manifest_hash(folder))
+
+
+def test_rolling_artifact_uses_new_cutoff_and_preserves_legacy(bundle,window):
+    from app.inference.artifact_contract import rolling_artifact_id
+    from app.inference.artifacts import ArtifactStore,InferenceError,digest_file
+    from app.inference.rolling_artifacts import VersionedArtifactStore,rolling_runtime_hashes
+    from app.inference.worker import engine_for
+
+    root,legacy,original=bundle
+    checkpoint=torch.load(legacy/'checkpoint.pt',weights_only=True)
+    checkpoint.update(cutoff='2024-12-31',datasetHash='a'*64,seed=42)
+    staged=root/'staged'
+    staged.mkdir()
+    torch.save(checkpoint,staged/'checkpoint.pt')
+    checkpoint_hash=digest_file(staged/'checkpoint.pt')
+    training={
+        'datasetHash':'a'*64,'seed':42,
+        'train':{'from':'2023-01-01','through':'2024-12-31'},
+        'validation':{'from':'2025-01-01','through':'2025-06-30'},
+        'holdout':{'from':'2025-07-01','through':'2025-12-31'},
+    }
+    artifact=rolling_artifact_id(training,checkpoint_hash)
+    folder=staged.rename(root/artifact)
+    data={**original,'schemaVersion':2,'artifactId':artifact,'checkpointHash':checkpoint_hash,
+          'checkpointBytes':(folder/'checkpoint.pt').stat().st_size,'trainingCutoff':'2024-12-31',
+          'trainingData':training,'runtimeHashes':rolling_runtime_hashes()}
+
+    def write(value):
+        (folder/'manifest.json').write_text(json.dumps(value),encoding='utf-8')
+        return manifest_hash(folder)
+
+    digest=write(data)
+    assert len(engine_for(root).validate(artifact,digest,window)['points'])==5
+    assert VersionedArtifactStore(root).load(artifact,digest)[0]['trainingData']==training
+    assert ArtifactStore(root).load(ARTIFACT,manifest_hash(legacy))[0]['schemaVersion']==1
+
+    overlapping={**training,'validation':{'from':'2024-12-31','through':'2025-06-30'}}
+    for replacement in ({'trainingData':overlapping},
+                        {'trainingData':{**training,'datasetHash':'b'*64}},
+                        {'trainingCutoff':'2024-12-30'},
+                        {'schemaVersion':1}):
+        with pytest.raises(InferenceError):
+            VersionedArtifactStore(root).load(artifact,write({**data,**replacement}))

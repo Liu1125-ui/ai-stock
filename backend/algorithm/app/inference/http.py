@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from fastapi import APIRouter,Header,HTTPException,Request
 from starlette.concurrency import run_in_threadpool
+from .artifact_contract import valid_artifact_id
 router=APIRouter();_INFERENCE_SLOT=threading.BoundedSemaphore(1)
 ERRORS={'MODEL_MARKET_USE_INVALID','MODEL_NOT_PUBLISHED','MODEL_PUBLICATION_UNAVAILABLE','MODEL_PUBLICATION_MISMATCH','MODEL_INPUT_NOT_CURRENT','MODEL_INPUT_UNAVAILABLE','MODEL_ARTIFACT_NOT_CONFIGURED','MODEL_ARTIFACT_INVALID','MODEL_ARTIFACT_NOT_FOUND','MODEL_REQUEST_INVALID','MODEL_MANIFEST_HASH_MISMATCH','MODEL_MANIFEST_INVALID','MODEL_CHECKPOINT_HASH_MISMATCH','MODEL_CHECKPOINT_INVALID','MODEL_INPUT_INVALID','MODEL_INPUT_INCOMPATIBLE','MODEL_OUTPUT_INVALID','MODEL_VALIDATION_FAILED','MODEL_VALIDATION_TIMEOUT','MODEL_VALIDATION_BUSY','MODEL_WORKER_INVALID'}
 
@@ -23,7 +24,7 @@ async def read_request(request,token,keys):
         if len(content)>1048576:raise HTTPException(status_code=413,detail='MODEL_PAYLOAD_TOO_LARGE')
     try:
         body=json.loads(content)
-        if not isinstance(body,dict) or set(body)!=keys or not isinstance(body['artifactId'],str) or not re.fullmatch(r'transformer-s3-2023-seed(42|43|44)(?:-[a-f0-9]{16})?',body['artifactId']) or not isinstance(body['manifestHash'],str) or not re.fullmatch('[a-f0-9]{64}',body['manifestHash']) or 'window' in body and not isinstance(body['window'],dict):raise ValueError('invalid request')
+        if not isinstance(body,dict) or set(body)!=keys or not valid_artifact_id(body['artifactId']) or not isinstance(body['manifestHash'],str) or not re.fullmatch('[a-f0-9]{64}',body['manifestHash']) or 'window' in body and not isinstance(body['window'],dict):raise ValueError('invalid request')
     except (ValueError,TypeError,KeyError,RecursionError):raise HTTPException(status_code=422,detail='MODEL_REQUEST_INVALID') from None
     return body
 
