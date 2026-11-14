@@ -26,6 +26,12 @@ LONG_HOLDOUT_SPLITS = {
     "calibration": ("2026-04-01", "2026-06-30", "training_stock"),
     "holdout": ("2026-07-01", "2026-11-13", "heldout_stock"),
 }
+HISTORICAL_2025_SPLITS = {
+    "train": ("2023-01-01", "2023-12-31", "training_stock"),
+    "validation": ("2024-01-01", "2024-06-30", "training_stock"),
+    "calibration": ("2024-07-01", "2024-12-31", "training_stock"),
+    "holdout": ("2025-01-01", "2025-12-31", "heldout_stock"),
+}
 COVERAGE = 0.8
 
 
@@ -63,24 +69,29 @@ def metrics(actual, predicted):
             "direction": float(directional.mean())}
 
 
-def assess(checkpoint, rows):
-    calibration_x, calibration_y = rows["calibration"]
-    radii = calibrate(np.abs(predict(checkpoint, calibration_x) - calibration_y), COVERAGE)
-    inputs, actual = rows["holdout"]
-    predicted = predict(checkpoint, inputs)
+def interval_metrics(calibrated_errors, actual, predicted):
+    radii = calibrate(calibrated_errors, COVERAGE)
     low = np.maximum(predicted - radii, 0)
     high = predicted + radii
     included = (actual >= low) & (actual <= high)
+    return {"targetMarginalCoverage": COVERAGE,
+            "coverageByDay": included.mean(axis=0).tolist(),
+            "pooledCoverage": float(included.mean()),
+            "entirePathCoverage": float(included.all(axis=1).mean()),
+            "meanWidthByDay": (high - low).mean(axis=0).tolist(),
+            "radiusByDay": radii.tolist()}
+
+
+def assess(checkpoint, rows):
+    calibration_x, calibration_y = rows["calibration"]
+    inputs, actual = rows["holdout"]
+    predicted = predict(checkpoint, inputs)
     return {"path": metrics(actual, predicted),
             "finalDay": metrics(actual[:, -1], predicted[:, -1]),
             "baselinePath": metrics(actual, np.ones_like(actual)),
             "baselineFinalDay": metrics(actual[:, -1], np.ones(len(actual), dtype=actual.dtype)),
-            "interval": {"targetMarginalCoverage": COVERAGE,
-                         "coverageByDay": included.mean(axis=0).tolist(),
-                         "pooledCoverage": float(included.mean()),
-                         "entirePathCoverage": float(included.all(axis=1).mean()),
-                         "meanWidthByDay": (high - low).mean(axis=0).tolist(),
-                         "radiusByDay": radii.tolist()}}
+            "interval": interval_metrics(
+                np.abs(predict(checkpoint, calibration_x) - calibration_y), actual, predicted)}
 
 
 def run(root, manifest_hash, seeds, *, splits=SPLITS):
@@ -90,10 +101,14 @@ def run(root, manifest_hash, seeds, *, splits=SPLITS):
         raise ValueError("The experiment requires a verified rolling snapshot")
     shared = load_samples(root, manifest, manifest_hash, splits=splits, horizon=20)
     experiments = []
+    naive_intervals = {}
     for horizon in (10, 20):
         config = CONFIG | {"pred_len": horizon}
         rows = {name: (inputs, labels[:, :horizon].copy())
                 for name, (inputs, labels) in shared.items()}
+        actual = rows["holdout"][1]
+        naive_intervals[horizon] = interval_metrics(
+            np.abs(rows["calibration"][1] - 1), actual, np.ones_like(actual))
         for seed in seeds:
             checkpoint, history, _ = train(
                 {name: rows[name] for name in ("train", "validation")}, seed, 3,
@@ -103,17 +118,23 @@ def run(root, manifest_hash, seeds, *, splits=SPLITS):
                                 **assess(checkpoint, rows)})
     return {"datasetHash": manifest_hash, "asOf": metadata["asOf"], "splits": splits,
             "windows": {name: len(inputs) for name, (inputs, _) in shared.items()},
-            "experiments": experiments}
+            "experiments": experiments, "naiveIntervals": naive_intervals}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--dataset-sha256", required=True)
-    parser.add_argument("--long-holdout", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--long-holdout", action="store_true")
+    group.add_argument("--historical-2025", action="store_true")
     args = parser.parse_args()
-    result = run(args.source, args.dataset_sha256, (42, 43),
-                 splits=LONG_HOLDOUT_SPLITS if args.long_holdout else SPLITS)
+    splits = SPLITS
+    if args.long_holdout:
+        splits = LONG_HOLDOUT_SPLITS
+    elif args.historical_2025:
+        splits = HISTORICAL_2025_SPLITS
+    result = run(args.source, args.dataset_sha256, (42, 43), splits=splits)
     print(json.dumps(result, allow_nan=False, indent=2))
 
 
