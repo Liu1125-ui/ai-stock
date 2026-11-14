@@ -35,4 +35,18 @@ import static org.junit.jupiter.api.Assertions.*;
         assertThrows(BusinessException.class,()->profiles.changePassword(id,"Long-test-password-1","汉".repeat(25)));
         assertEquals(0,profiles.me(id).revision());
     }
+    @Test void avatarIsBoundToProfileRevisionAndOlderRenameKeepsIt(){
+        var db=new AuthDatabaseFixture();
+        var id=UUID.randomUUID();
+        new UserRepository(db.jdbc()).insertVerifiedOrdinaryUser(id,"avatar@example.com",
+            new PasswordHasher().encode("Long-test-password-1"),"测试用户",db.clock().instant());
+        var profiles=new ProfileService(db.jdbc(),db.clock());
+        assertNull(profiles.me(id).avatarStyle());
+        assertEquals("ocean",profiles.update(id,"测试用户",0,"ocean").avatarStyle());
+        assertEquals("ocean",profiles.rename(id,"新昵称",1).avatarStyle());
+        assertThrows(BusinessException.class,()->profiles.update(id,"测试用户",1,"plum"));
+        assertThrows(BusinessException.class,()->profiles.update(id,"测试用户",2,"https://example.test/image"));
+        assertEquals("ocean",profiles.me(id).avatarStyle());
+        assertNull(profiles.update(id,"新昵称",2,"default").avatarStyle());
+    }
 }

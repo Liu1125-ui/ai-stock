@@ -12,13 +12,13 @@ import org.springframework.jdbc.core.RowMapper;
 /** MS-01 database access only; public account views exclude credentials. */
 public final class UserRepository {
     public record Account(UUID userId, String email, String nickname, String role,
-                          String status, long credentialVersion, long revision) { }
+                          String status, long credentialVersion, long revision, String avatarStyle) { }
 
-    private static final String COLUMNS = "user_id,email_normalized,nickname,role_code,status,credential_version,revision";
+    private static final String COLUMNS = "user_id,email_normalized,nickname,role_code,status,credential_version,revision,avatar_uri";
     private static final RowMapper<Account> MAPPER = (row, index) -> new Account(
             UUID.fromString(row.getString("user_id")), row.getString("email_normalized"),
             row.getString("nickname"), row.getString("role_code"), row.getString("status"),
-            row.getLong("credential_version"), row.getLong("revision"));
+            row.getLong("credential_version"), row.getLong("revision"), row.getString("avatar_uri"));
     private final JdbcTemplate jdbc;
 
     public UserRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -56,6 +56,10 @@ public final class UserRepository {
     public boolean rename(UUID id, String nickname, long revision) {
         return jdbc.update("update user_account set nickname=?,revision=revision+1 where user_id=? and revision=?",
                 validateNickname(nickname), id.toString(), revision) == 1;
+    }
+
+    void updateAvatar(UUID id, String avatarStyle) {
+        jdbc.update("update user_account set avatar_uri=? where user_id=?", avatarStyle, id.toString());
     }
 
     public static String validateNickname(String nickname) {

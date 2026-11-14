@@ -22,9 +22,20 @@ public final class ProfileService {
     }
     public ProfileView me(UUID id){return view(users.findById(id).filter(a->a.status().equals("ENABLED")).orElseThrow(ProfileService::unauthorized));}
     public ProfileView rename(UUID id,String nickname,long revision){
+        return update(id,nickname,revision,null);
+    }
+    private static final java.util.Set<String> AVATAR_STYLES=java.util.Set.of("ocean","jade","plum","amber");
+    public ProfileView update(UUID id,String nickname,long revision,String avatarStyle){
         String stored=UserRepository.validateNickname(nickname);
-        return tx.execute(status->{var account=lockEnabled(id);checkRevision(account,revision);
-            users.rename(id,stored,revision);return view(users.findById(id).orElseThrow());});
+        if(avatarStyle!=null&&!"default".equals(avatarStyle)&&!AVATAR_STYLES.contains(avatarStyle))
+            throw new BusinessException("VALIDATION_FAILED","请选择有效的头像样式",HttpStatus.BAD_REQUEST);
+        return tx.execute(status->{
+            var account=lockEnabled(id);
+            checkRevision(account,revision);
+            users.rename(id,stored,revision);
+            if(avatarStyle!=null)users.updateAvatar(id,"default".equals(avatarStyle)?null:avatarStyle);
+            return view(users.findById(id).orElseThrow());
+        });
     }
     public void changePassword(UUID id,String currentPassword,String newPassword){
         // BCrypt work stays outside the row lock; the hash is rechecked under lock before mutation.
@@ -39,7 +50,7 @@ public final class ProfileService {
             sessions.revokeAll(id,clock.instant());});
     }
     private UserRepository.Account lockEnabled(UUID id){return users.lockById(id).filter(a->a.status().equals("ENABLED")).orElseThrow(ProfileService::unauthorized);}
-    public ProfileView view(UserRepository.Account account){return new ProfileView(account.userId(),account.email(),account.nickname(),account.role(),account.status(),true,sessions.experimentAllowed(account.userId()),account.revision());}
+    public ProfileView view(UserRepository.Account account){return new ProfileView(account.userId(),account.email(),account.nickname(),account.role(),account.status(),true,sessions.experimentAllowed(account.userId()),account.revision(),account.avatarStyle()!=null&&AVATAR_STYLES.contains(account.avatarStyle())?account.avatarStyle():null);}
     public static void checkRevision(UserRepository.Account account,long revision){if(revision<0||account.revision()!=revision)throw new BusinessException("REVISION_CONFLICT","资料已更新，请刷新后重试",HttpStatus.CONFLICT);}
     private static BusinessException unauthorized(){return new BusinessException("AUTH_REQUIRED","请重新登录",HttpStatus.UNAUTHORIZED);}
 }
