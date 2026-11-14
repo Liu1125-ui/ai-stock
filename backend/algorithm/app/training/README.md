@@ -27,3 +27,9 @@ python -m app.training.increment 接收 --base、--base-index、--base-sha256、
 滚动执行预设使用 schemaVersion=2，并增加 trainingData（日期、数据指纹和种子）。预设按配置 SHA-256 定位；TRAINING_ROLLING_SNAPSHOT_ROOT 下以数据 SHA-256 命名目录，内部使用 manifest.json。滚动快照和旧固定快照可同时配置。工作器通过原训练任务编号读写执行回执，训练成功后以同一登记载荷向候选目录导出制品。运行耗时不参与登记指纹。
 
 用于定时扫描时，将原参数 `--training-data` 换为 `--preset`，输入滚动训练器实际使用的 v2 预设。报告额外包含 configurationId 和配置文件原始字节的 SHA-256。只有检查成功且快照、预设均已就位后，发布方才在同一目录用原子替换更新报告。旧参数仍可用于离线数据检查。
+
+## 采集近期训练行情
+
+`python -m app.training.collect_increment --base <旧归档> --index <旧索引> --index-sha256 <指纹> --start YYYY-MM-DD --through YYYY-MM-DD --output <新目录>` 使用一次 Baostock 会话读取日历和现有股票池的不复权、后复权日线。起始日应覆盖旧归档结尾至少三个有有效成交的交易日，结束日期不得晚于上海时间已完成的行情截止日。单次支持 121 个自然日。
+
+输出包含 `index.json`、`calendar.json` 和逐股 CSV，可直接传给 `app.training.increment`。每只纳入的股票须通过日期、量价和复权重叠复核。有缺口的股票列入 `omittedStocks`，合并保留其原档。两种复权口径对不上、重叠发生冲突或上游请求失败时，不发布本批。用输出的日历截止日期和最新开市日分别核对周扫描与训练样本。
