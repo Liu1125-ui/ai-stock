@@ -31,7 +31,7 @@ public final class AlgorithmArtifactInspector implements ArtifactInspector {
             }finally{pending.cancel(true);subscriber.cancel();}
         }catch(BusinessException e){throw e;}catch(InterruptedException e){Thread.currentThread().interrupt();throw unavailable();}catch(Exception e){throw unavailable();}
     }
-    private static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
+    static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
         private final int limit;private final ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         private final CompletableFuture<byte[]> body=new CompletableFuture<>();
         private final AtomicReference<Flow.Subscription> subscription=new AtomicReference<>();

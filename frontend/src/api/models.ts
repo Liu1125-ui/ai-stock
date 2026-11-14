@@ -10,3 +10,21 @@ export interface ModelEvent{eventId:string;operationId:string|null;actorId:strin
 export const listModels=()=>request<ModelCatalog>('/admin/models')
 export const modelEvents=(id:string)=>request<ModelEvent[]>('/admin/models/'+encodeURIComponent(id)+'/events')
 export const modelAction=(id:string,action:ModelAction,body:ModelReview)=>request<{model:ModelVersion;head:ModelHead;eventId:string}>('/admin/models/'+encodeURIComponent(id)+'/'+action,'POST',body)
+
+interface HoldoutScore { mae:number; rmse:number; direction:number }
+interface HoldoutModel extends HoldoutScore { artifactId:string; manifestHash:string }
+export interface ModelHoldoutComparison {
+ candidateId:string
+ referenceId:string
+ headRevision:number
+ metrics:{
+  datasetHash:string
+  holdout:ModelDateRange
+  windows:number
+  candidate:HoldoutModel
+  reference:HoldoutModel
+  baseline:HoldoutScore
+ }
+}
+export const compareModelHoldout=(id:string)=>request<ModelHoldoutComparison>(
+ '/admin/models/'+encodeURIComponent(id)+'/holdout-comparison')

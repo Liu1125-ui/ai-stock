@@ -9,7 +9,10 @@ from pydantic import ValidationError
 
 from .execution import Id, TrainingClaim, TrainingError, TrainingExecution
 
+from .model_comparison import compare_request
+
 router = APIRouter(prefix="/internal/v1/training-executions")
+router.add_api_route("/compare-models", compare_request, methods=["POST"])
 
 
 def worker(request):
