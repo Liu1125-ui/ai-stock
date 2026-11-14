@@ -49,7 +49,7 @@ public final class TrainingCandidateRegistrationWorker {
             var registration=prepared.path("registration");
             String artifactId=registration.path("artifactId").textValue();
             String manifestHash=registration.path("manifestHash").textValue();
-            if(artifactId==null||!artifactId.matches("transformer-s3-2023-seed(42|43|44)-[a-f0-9]{16}")
+            if(!isCandidateArtifactId(artifactId)
                 ||manifestHash==null||!manifestHash.matches("[a-f0-9]{64}"))return;
             var result=data(http.call(prediction,"/internal/v1/models/candidates",registration,Duration.ofSeconds(18)));
             String id=result.path("modelId").asText();
@@ -81,6 +81,11 @@ public final class TrainingCandidateRegistrationWorker {
                 Timestamp.from(now.plusSeconds(90)),row.taskId());
             return row;
         });
+    }
+
+    static boolean isCandidateArtifactId(String artifactId) {
+        return artifactId!=null
+            &&artifactId.matches("transformer-s3-(?:2023|rolling-[0-9]{8})-seed(?:42|43|44)-[a-f0-9]{16}");
     }
 
     private static JsonNode data(JsonNode reply) {
