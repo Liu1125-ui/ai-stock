@@ -47,5 +47,37 @@ services:
         bind:
           create_host_path: false
 
+
+  training-refresh:
+    profiles: ["training-refresh"]
+    image: aistock/algorithm:sdd001
+    entrypoint: ["python", "-m", "app.training.refresh"]
+    command:
+      - --root
+      - /training-input
+      - --base
+      - /training-input/seed/archive
+      - --index
+      - /training-input/seed/archive/index.json
+      - --index-sha256
+      - "${TRAINING_SEED_INDEX_SHA256:-}"
+      - --cohort
+      - /training-input/seed/cohort.json
+      - --cohort-sha256
+      - "${TRAINING_COHORT_SHA256:-}"
+      - --template
+      - /training-input/seed/preset-template.json
+      - --start
+      - "${TRAINING_SEED_START:-}"
+      - --poll-seconds
+      - "${TRAINING_REFRESH_POLL_SECONDS:-3600}"
+    volumes:
+      - type: bind
+        source: "${TRAINING_INPUT_DIR:?Set the training input directory}"
+        target: /training-input
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+
 volumes:
   training-executions:

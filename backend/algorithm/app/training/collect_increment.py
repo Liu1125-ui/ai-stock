@@ -72,7 +72,7 @@ def stock_increment(source, stock, start, as_of, sessions):
     return output.getvalue().encode("utf-8")
 
 
-def collect(base, index, index_hash, start, through, output, *, sdk=None):
+def collect(base, index, index_hash, start, through, output, *, sdk=None, already_published=None):
     now = datetime.now(timezone(timedelta(hours=8)))
     completed = now.date() if now.time() >= time(20) else now.date() - timedelta(days=1)
     if not start <= through <= completed or (through - start).days > 120:
@@ -98,6 +98,12 @@ def collect(base, index, index_hash, start, through, output, *, sdk=None):
                 source.check(source.sdk.login())
                 calendar = trading_sessions(source, start, through)
                 as_of = calendar[-1]
+                if already_published is not None and as_of <= already_published:
+                    if as_of != already_published:
+                        raise ValueError("Latest source session precedes the published snapshot")
+                    return {"unchanged": True, "asOf": str(as_of),
+                            "calendar": {"verifiedThrough": str(through),
+                                         "sessions": [str(day) for day in calendar]}}
                 for stock, raw in sorted(old.items()):
                     last = next(reversed(archive_rows(raw, as_of)))
                     overlap = [day for day in calendar if day <= last]

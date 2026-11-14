@@ -65,3 +65,9 @@ Task5D2 MARKET_LOCAL_COMPARISON_USE_ENABLED/RECOVERY_ENABLED默认false；开启
 - `TRAINING_WEEKLY_OWNER` 配置固定 UUID，`TRAINING_WEEKLY_SCAN_ENABLED` 默认 false。调度端仍处理已接单任务。首次部署先核对快照和推荐模型，再打开扫描。停用新接单时将该开关设为 false 并重建预测服务。
 
 在仓库根目录使用 `docker compose --env-file .env --env-file <训练环境文件> -f deploy/compose.yaml -f deploy/compose.training.yaml config --quiet` 检查配置。通过后使用相同参数执行 `up -d --build algorithm stock-prediction-service stock-scheduler-service`。候选登记为待审核，由管理员决定是否发布。
+
+### 定时采集入口
+
+周训练目录的 `seed` 下提供 `archive/index.json`、同目录的 40 股原始归档、`cohort.json` 及 `preset-template.json`。预设模板包含 configurationId、seed、epochs、train、validation 和 holdout。训练与验证区间各包含 from 和 through，留出区间提供 from，through 由最近交易日生成。启用前在训练环境文件中填写 TRAINING_SEED_INDEX_SHA256、TRAINING_COHORT_SHA256、TRAINING_SEED_START。最近的成功归档会作为下一批的起点。容器 UID 10001 需要写入训练输入目录。
+
+先按上节构建算法镜像，再用相同 Compose 配置执行 `up -d training-refresh`。首次启动即尝试，默认每小时轮询，已完成同一截止日后跳过重复取数。每轮在容器日志记录 PUBLISHED、UNCHANGED 或失败状态。验证输出后配置 TRAINING_WEEKLY_SCAN_ENABLED=true。可用 `docker compose ... stop training-refresh` 停止采集，已发布报告和历史快照保存在挂载目录。
