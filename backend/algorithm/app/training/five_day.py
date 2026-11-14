@@ -28,7 +28,13 @@ SPLITS = {
 }
 
 
-def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=None):
+def target_ratios(base, index, horizon):
+    return base[index + 1:index + horizon + 1, 3] / base[index, 3]
+
+
+def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=None, horizon=HORIZON):
+    if horizon not in (5, 10, 20):
+        raise ValueError("Unsupported horizon")
     with manifest_path.open("rb") as stream:
         manifest = stream.read(65537)
     if len(manifest) > 65536 or hashlib.sha256(manifest).hexdigest() != expected_hash:
@@ -42,7 +48,7 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
     root = root.resolve(strict=True)
     snapshot_day=None
     if info["schemaVersion"]==1:
-        if info.get("trainingTargetYears")!=[2023] or info.get("validationTargetYears")!=[2024]:
+        if horizon!=HORIZON or info.get("trainingTargetYears")!=[2023] or info.get("validationTargetYears")!=[2024]:
             raise ValueError("Unsupported legacy dataset")
     else:
         snapshot_day=parse_date(info["asOf"]).isoformat()
@@ -92,12 +98,13 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
             if role != required_role:
                 continue
             windows, labels = rows[name]
-            for index in range(119, n-HORIZON, 5):
-                if not start <= dates[index] <= dates[index+HORIZON] <= end:
+            for index in range(119, n-horizon, 5):
+                if not start <= dates[index] <= dates[index+horizon] <= end:
                     continue
-                if not valid[index-119:index+HORIZON+1].all():
+                if not valid[index-119:index+horizon+1].all():
                     continue
-                window, target = base[index-WINDOW+1:index+1], targets[index]
+                window = base[index-WINDOW+1:index+1]
+                target = targets[index] if horizon == HORIZON else target_ratios(base,index,horizon)
                 if np.isfinite(window).all() and np.isfinite(target).all() and (window > 0).all() and (target > 0).all():
                     windows.append(window)
                     labels.append(target)
@@ -107,15 +114,15 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
             for name, (windows, labels) in rows.items()}
 
 
-def forecast(model, inputs):
-    decoder = torch.cat((inputs[:, -CONFIG["label_len"]:, :], inputs.new_zeros((len(inputs), HORIZON, 6))), dim=1)
+def forecast(model, inputs, *, config=CONFIG):
+    decoder = torch.cat((inputs[:, -config["label_len"]:, :], inputs.new_zeros((len(inputs), config["pred_len"], config["dec_in"]))), dim=1)
     return model(inputs, None, decoder, None)[:, :, 0]
 
 
-def evaluate(model, inputs, labels):
+def evaluate(model, inputs, labels, *, config=CONFIG):
     model.eval()
     with torch.inference_mode():
-        predictions = torch.cat([forecast(model, block) for block in inputs.split(64)])
+        predictions = torch.cat([forecast(model, block, config=config) for block in inputs.split(64)])
     error = predictions-labels
     if not torch.isfinite(error).all() or not (predictions > 0).all():
         raise ValueError("Invalid evaluation predictions")
@@ -128,7 +135,7 @@ def evaluate(model, inputs, labels):
     }
 
 
-def train(rows, seed, epochs, *, cutoff="2023-12-31"):
+def train(rows, seed, epochs, *, cutoff="2023-12-31", config=CONFIG):
     torch.set_num_threads(2)
     torch.manual_seed(seed)
     raw = rows["train"][0]
@@ -136,7 +143,7 @@ def train(rows, seed, epochs, *, cutoff="2023-12-31"):
     std = np.maximum(raw.std(axis=(0, 1), dtype=np.float64), 1e-6).astype(np.float32)
     tensors = {name: (torch.from_numpy(np.clip((x-mean)/std, -10, 10)), torch.from_numpy(y))
                for name, (x, y) in rows.items()}
-    model = Model(SimpleNamespace(**CONFIG))
+    model = Model(SimpleNamespace(**config))
     torch.nn.init.normal_(model.decoder.projection.weight, mean=0, std=.001)
     torch.nn.init.constant_(model.decoder.projection.bias, 1)
     optimizer = torch.optim.Adam(model.parameters(), lr=.0003)
@@ -147,22 +154,22 @@ def train(rows, seed, epochs, *, cutoff="2023-12-31"):
         total = 0.0
         for x, y in batches:
             optimizer.zero_grad()
-            loss = torch.nn.functional.mse_loss(forecast(model, x), y)
+            loss = torch.nn.functional.mse_loss(forecast(model, x, config=config), y)
             if not math.isfinite(float(loss.detach())):
                 raise ValueError("Nonfinite training loss")
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
             optimizer.step()
             total += float(loss.detach())*len(x)
-        validation = evaluate(model, *tensors["validation"])
+        validation = evaluate(model, *tensors["validation"], config=config)
         history.append({"epoch": epoch, "trainingMse": total/len(raw), "validation": validation})
         if validation["rmse"] < best:
             best = validation["rmse"]
             checkpoint = {"state_dict": {k: v.detach().clone() for k, v in model.state_dict().items()},
-                          "config": CONFIG, "mean": mean.tolist(), "std": std.tolist(),
+                          "config": config, "mean": mean.tolist(), "std": std.tolist(),
                           "mode": "absolute", "cutoff": cutoff, "epoch": epoch}
     model.load_state_dict(checkpoint["state_dict"])
-    return checkpoint, history, {key: evaluate(model, *tensors[key]) for key in tensors if key not in ("train", "validation")}
+    return checkpoint, history, {key: evaluate(model, *tensors[key], config=config) for key in tensors if key not in ("train", "validation")}
 
 
 def main():
