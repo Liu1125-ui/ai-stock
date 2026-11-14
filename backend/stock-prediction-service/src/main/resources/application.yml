@@ -23,6 +23,14 @@ spring:
             readTimeout: 2000
 aistock:
   training:
+    dispatch-enabled: ${TRAINING_DISPATCH_ENABLED:false}
+    weekly-scan-enabled: ${TRAINING_WEEKLY_SCAN_ENABLED:false}
+    weekly-scan-delay-ms: ${TRAINING_WEEKLY_SCAN_DELAY_MS:3600000}
+    weekly-calendar-path: ${TRAINING_WEEKLY_CALENDAR_PATH:}
+    weekly-readiness-path: ${TRAINING_WEEKLY_READINESS_PATH:}
+    weekly-preset-root: ${TRAINING_WEEKLY_PRESET_ROOT:}
+    weekly-configuration-id: ${TRAINING_WEEKLY_CONFIGURATION_ID:}
+    weekly-owner: ${TRAINING_WEEKLY_OWNER:}
     scheduler-url: ${TRAINING_SCHEDULER_URL:http://127.0.0.1:18084}
   market-use:
     comparison-enabled: ${PREDICTION_MARKET_USE_COMPARISON_ENABLED:false}

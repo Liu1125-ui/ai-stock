@@ -6,6 +6,7 @@ COPY requirements-inference.txt .
 RUN pip install --no-cache-dir -r requirements-inference.txt && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.0+cpu
 COPY app ./app
 COPY tests ./tests
+RUN install -d -o 10001 -g 10001 /training-state/jobs
 USER 10001
 EXPOSE 8090
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090"]

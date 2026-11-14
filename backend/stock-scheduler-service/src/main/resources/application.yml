@@ -29,6 +29,11 @@ spring:
         enabled: ${NACOS_ENABLED:false}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
 aistock:
+  training:
+    inbox-enabled: ${TRAINING_INBOX_ENABLED:false}
+    execution-enabled: ${TRAINING_EXECUTION_ENABLED:false}
+    registration-enabled: ${TRAINING_REGISTRATION_ENABLED:false}
+    algorithm-url: ${TRAINING_ALGORITHM_URL:http://127.0.0.1:18090}
   admin-market-refresh:
     actions-enabled: ${ADMIN_MARKET_REFRESH_ACTIONS_ENABLED:false}
     cooldown-seconds: ${ADMIN_MARKET_REFRESH_COOLDOWN_SECONDS:60}

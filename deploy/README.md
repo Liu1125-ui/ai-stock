@@ -55,3 +55,13 @@ Task5B PREDICTION_MARKET_USE_PORTFOLIO_ENABLED默认false；全局尚未完成�
 Task5C新增通知侧使用登记与恢复开关，默认false；独立固定MARKET_USE_URL映射容器行情服务，不能提前开启全局动作。
 
 Task5D2 MARKET_LOCAL_COMPARISON_USE_ENABLED/RECOVERY_ENABLED默认false；开启前必须同版本启用protocol和evidence gates。其他本地派生尚未完成，全局enforced仍拒绝开启，当前不部署。
+
+## 周训练部署
+
+使用 `deploy/compose.training.yaml` 叠加主 Compose 配置。构建前打包预测服务和调度服务。部署时为训练配置独立环境文件，并与项目原环境文件一起传给 Compose。
+
+- `TRAINING_INPUT_DIR` 指向训练输入目录。其 `current` 保存 calendar.json 和 readiness.json，`presets` 按配置 SHA-256 命名 JSON 文件，`snapshots` 按数据 SHA-256 命名子目录。保留已接单任务引用的全部历史快照和预设。算法执行入口还需要存在 `legacy/manifest.json`；只使用滚动预设时可用经校验的冻结快照填充 legacy。
+- `TRAINING_ARTIFACT_DIR` 指向已有模型制品目录，保留原制品。算法容器 UID 10001 需要写权限，以便候选制品能落盘并由同一算法服务验签。执行回执写入独立持久卷。
+- `TRAINING_WEEKLY_OWNER` 配置固定 UUID，`TRAINING_WEEKLY_SCAN_ENABLED` 默认 false。调度端仍处理已接单任务。首次部署先核对快照和推荐模型，再打开扫描。停用新接单时将该开关设为 false 并重建预测服务。
+
+在仓库根目录使用 `docker compose --env-file .env --env-file <训练环境文件> -f deploy/compose.yaml -f deploy/compose.training.yaml config --quiet` 检查配置。通过后使用相同参数执行 `up -d --build algorithm stock-prediction-service stock-scheduler-service`。候选登记为待审核，由管理员决定是否发布。
