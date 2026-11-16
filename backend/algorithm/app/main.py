@@ -213,3 +213,25 @@ def _run_comparison_worker(body):
         return ComparisonSource.error("SOURCE_INVALID")
     finally:
         _COLLECT_SLOT.release()
+@app.post("/internal/v1/market/index-collect")
+async def collect_indices(request: Request, x_service_token: str | None = Header(default=None)):
+    import json
+    from app.market.index_source import validate_request
+    from starlette.concurrency import run_in_threadpool
+
+    configured = os.environ.get("SERVICE_TOKEN", "")
+    if not configured:
+        raise HTTPException(status_code=503, detail="INTERNAL_AUTH_NOT_CONFIGURED")
+    if not secrets.compare_digest((x_service_token or "").encode(), configured.encode()):
+        raise HTTPException(status_code=401, detail="INTERNAL_AUTH_REQUIRED")
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content) > 4096:
+            raise HTTPException(status_code=413, detail="INDEX_PAYLOAD_TOO_LARGE")
+    try:
+        body = json.loads(content)
+        validate_request(body)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="INDEX_REQUEST_INVALID") from None
+    return await run_in_threadpool(_run_forecast_worker, body, "app.market.index_worker", "AISTOCK_INDEX:")
