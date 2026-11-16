@@ -35,6 +35,8 @@ public class IndexSnapshotStore {
                             LocalDate previousDate, String previousClose, String changePercent) {}
     public record Snapshot(long version, String provider, Instant fetchedAt, List<IndexView> indices) {}
 
+    public record CoveredSnapshot(Snapshot snapshot, LocalDate checkedThrough) {}
+
     private static final List<String> IDS = List.of("SSE_COMPOSITE", "CSI_300");
     private static final List<String> SOURCE_CODES = List.of("sh.000001", "sh.000300");
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
@@ -71,10 +73,14 @@ public class IndexSnapshotStore {
     }
 
     public Optional<Snapshot> current() {
+        return currentWithCoverage().map(CoveredSnapshot::snapshot);
+    }
+
+    public Optional<CoveredSnapshot> currentWithCoverage() {
         return jdbc.query("""
-                select snapshot_id,candidate_json from index_market_snapshot
+                select snapshot_id,candidate_json,range_end from index_market_snapshot
                 order by trade_date desc,fetched_at desc,snapshot_id desc limit 1
-                """, (row, n) -> view(row.getLong(1), row.getString(2))).stream().findFirst();
+                """, (row, n) -> new CoveredSnapshot(view(row.getLong(1), row.getString(2)),row.getObject(3,LocalDate.class))).stream().findFirst();
     }
 
     private LocalDate validate(Candidate candidate) {

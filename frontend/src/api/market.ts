@@ -8,3 +8,19 @@ export const searchInstruments=(q:string,page=1,size=20)=>request<InstrumentPage
 export const instrument=(id:string)=>request<Instrument>(`/instruments/${encodeURIComponent(id)}`)
 export const summaries=(ids:string[])=>request<Summary[]>(`/instruments/summaries?ids=${encodeURIComponent(ids.join(','))}`)
 export const daily=(id:string,params:{from?:string;to?:string;basis?:'RAW';versionId?:string}={})=>{const q=new URLSearchParams();for(const [key,value] of Object.entries(params))if(value)q.set(key,value);return request<DailyResponse>(`/instruments/${encodeURIComponent(id)}/daily${q.size?'?'+q:''}`)}
+
+export interface MarketIndex {
+  indexId: 'SSE_COMPOSITE' | 'CSI_300'
+  sourceCode: string
+  date: string
+  close: string
+  previousDate: string
+  previousClose: string
+  changePercent: string
+}
+export interface MarketOverviewData {
+  freshness: 'FRESH' | 'STALE' | 'UNKNOWN' | 'NO_DATA'
+  expectedTradeDate: string | null
+  snapshot: {version: number; provider: string; fetchedAt: string; indices: MarketIndex[]} | null
+}
+export const marketOverview = () => request<MarketOverviewData>('/instruments/market-overview')
