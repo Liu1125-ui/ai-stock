@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmailChangeForm from './EmailChangeForm.vue'
 import NotificationPreferences from './NotificationPreferences.vue'
 import {onMounted,ref} from 'vue'
 import {useRouter} from 'vue-router'
@@ -21,7 +22,7 @@ async function password(){if(newPassword.value!==confirmation.value){error.value
     </select>
   </div>
 </el-form-item><el-button type="primary" native-type="submit" :loading="busy">保存个人资料</el-button></el-form></section>
-<section><h2>修改密码</h2><p class="hint small">修改成功后，所有设备的登录会话都会失效，需要重新登录。</p><el-form label-position="top" @submit.prevent="password"><el-form-item label="当前密码"><el-input v-model="oldPassword" type="password" show-password autocomplete="current-password" :disabled="busy"/></el-form-item><el-form-item label="新密码"><el-input v-model="newPassword" type="password" show-password autocomplete="new-password" :disabled="busy"/></el-form-item><el-form-item label="确认新密码"><el-input v-model="confirmation" type="password" show-password autocomplete="new-password" :disabled="busy"/></el-form-item><el-button native-type="submit" :loading="busy">修改密码并重新登录</el-button></el-form></section></div><NotificationPreferences v-if="auth.profile"/></section></main></template>
+<section><h2>修改密码</h2><p class="hint small">修改成功后，所有设备的登录会话都会失效，需要重新登录。</p><el-form label-position="top" @submit.prevent="password"><el-form-item label="当前密码"><el-input v-model="oldPassword" type="password" show-password autocomplete="current-password" :disabled="busy"/></el-form-item><el-form-item label="新密码"><el-input v-model="newPassword" type="password" show-password autocomplete="new-password" :disabled="busy"/></el-form-item><el-form-item label="确认新密码"><el-input v-model="confirmation" type="password" show-password autocomplete="new-password" :disabled="busy"/></el-form-item><el-button native-type="submit" :loading="busy">修改密码并重新登录</el-button></el-form></section></div><EmailChangeForm v-if="auth.profile"/><NotificationPreferences v-if="auth.profile"/></section></main></template>
 <style scoped>
 .avatar-field{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .avatar-field select{min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:6px;color:var(--ink);background:var(--surface);font:inherit}

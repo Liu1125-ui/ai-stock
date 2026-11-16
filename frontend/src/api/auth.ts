@@ -32,6 +32,12 @@ export async function refreshCsrf(){
  if(!csrfPending){const generation=authenticationGeneration;const pending=request<{token:string}>('/auth/csrf','GET',undefined,false,generation).then(result=>{requireAuthenticationGeneration(generation);csrf=result.token}).finally(()=>{if(csrfPending===pending)csrfPending=undefined});csrfPending=pending}
  await csrfPending
 }
+export const requestEmailChange=(email:string,currentPassword:string)=>request<Challenge>('/users/me/email-change-challenges','POST',{email,currentPassword})
+export const emailChangeStatus=(id:string)=>request<Challenge>('/users/me/email-change-challenges/'+encodeURIComponent(id))
+export async function confirmEmailChange(challengeId:string,code:string){
+ await request<void>('/users/me/email-change','POST',{challengeId,code})
+ invalidateAuthenticatedRequests()
+}
 export const me=()=>request<Profile>('/users/me')
 export const requestChallenge=(email:string)=>request<Challenge>('/auth/registration-challenges','POST',{email})
 export const challengeStatus=(id:string)=>request<Challenge>('/auth/registration-challenges/'+encodeURIComponent(id))

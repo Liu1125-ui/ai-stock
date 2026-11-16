@@ -13,7 +13,7 @@ public final class SmtpMailTransport implements MailTransport {
         if (!configured) throw new IllegalStateException("SMTP not configured");
         var message = new SimpleMailMessage();
         message.setFrom(from); message.setTo(command.email()); message.setSubject("股票时序分析系统：邮箱验证");
-        message.setText("你好！你的注册验证码是：" + command.code() + "\n请在10分钟内完成验证。若不是你本人操作，请忽略本邮件。\n本邮件由毕业设计系统自动发送。");
+        message.setText("你好！你的邮箱验证码是：" + command.code() + "\n请在10分钟内完成验证。若不是你本人操作，请忽略本邮件。\n本邮件由毕业设计系统自动发送。");
         sender.send(message);
     }
 }

@@ -8,6 +8,7 @@ const auth=useAuthStore(),router=useRouter(),route=useRoute()
 async function submit(){error.value='';busy.value=true;try{await auth.signIn(email.value,password.value);password.value='';await router.push('/profile')}catch(e){error.value=isPageModuleError(e)?'页面资源正在更新，请刷新页面后进入个人中心。':(e as Error).message||'登录未完成'}finally{busy.value=false}}
 </script>
 <template><main class="account-wrap"><section class="account-card narrow"><p class="eyebrow">账户访问</p><h1>登录</h1><p class="hint">使用已验证的邮箱进入你的个人中心。</p>
+<el-alert v-if="route.query.emailChanged" title="邮箱已更换，请使用新邮箱登录。" type="success" :closable="false"/>
 <el-alert v-if="route.query.registered" title="邮箱验证成功，账号已创建，请登录。" type="success" :closable="false"/>
 <el-alert v-if="route.query.unavailable&&!auth.loaded&&!auth.profile" title="账号服务暂不可用，请稍后重试。" type="warning" :closable="false"/>
 <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert"/>

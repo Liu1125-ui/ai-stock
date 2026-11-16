@@ -14,6 +14,9 @@ public class RegistrationConfiguration {
     @Bean RegistrationService registrationService(JdbcTemplate jdbc,Environment env,Clock authClock,MailDeliveryClient client) {
         return new RegistrationService(jdbc,HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")),HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.payload-key")),authClock,client,env.getRequiredProperty("aistock.internal.token"));
     }
+    @Bean EmailChangeService emailChangeService(JdbcTemplate jdbc,Environment env,RegistrationPayloadCodec codec,Clock authClock,RegistrationService registration) {
+        return new EmailChangeService(jdbc,HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")),codec,authClock,registration);
+    }
     @Bean RegistrationDispatcher registrationDispatcher(JdbcTemplate jdbc,RegistrationPayloadCodec codec,MailDeliveryClient client,Environment env) {
         return new RegistrationDispatcher(jdbc,codec,client,env.getRequiredProperty("aistock.internal.token"));
     }

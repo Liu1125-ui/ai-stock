@@ -109,8 +109,11 @@ public final class RegistrationService {
     }
     public ChallengeView status(UUID id) {
         var challenge=challenges.findById(id).orElseThrow(()->new BusinessException("RESOURCE_NOT_FOUND","验证请求不存在",HttpStatus.NOT_FOUND));
+        return deliveryStatus(id,challenge.expiresAt());
+    }
+    ChallengeView deliveryStatus(UUID id,Instant expiry) {
         var delivery=dispatch.find(id).orElseThrow();
-        String state=clock.instant().isBefore(challenge.expiresAt())?delivery.state():"EXPIRED";
+        String state=clock.instant().isBefore(expiry)?delivery.state():"EXPIRED";
         if("ACCEPTED".equals(state)&&deliveryClient!=null) {
             try {
                 var response=deliveryClient.find(delivery.requestId(),serviceToken);
@@ -118,19 +121,19 @@ public final class RegistrationService {
                 if(java.util.Set.of("SENT","FAILED","EXPIRED").contains(response.data().state()))state=response.data().state();
             } catch(RuntimeException unavailable) { throw new BusinessException("EMAIL_SERVICE_UNAVAILABLE","暂时无法查询邮件状态，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE); }
         }
-        return new ChallengeView(id,challenge.expiresAt(),challenge.expiresAt().minusSeconds(540),state);
+        return new ChallengeView(id,expiry,expiry.minusSeconds(540),state);
     }
     public ChallengeView status(UUID id,String source) {
         limits.limitChallengeStatus(source,clock.instant());
         return status(id);
     }
     private void invalidateOther(String email,UUID except,Instant now) {
-        jdbc.update("update registration_challenge set invalidated_at=? where email_normalized=? and consumed_at is null and invalidated_at is null and challenge_id<>?",
+        jdbc.update("update registration_challenge set invalidated_at=? where purpose='REGISTER' and email_normalized=? and consumed_at is null and invalidated_at is null and challenge_id<>?",
                 Timestamp.from(now),email,except==null?"":except.toString());
         jdbc.update("""
                 update registration_dispatch d join registration_challenge c on c.challenge_id=d.challenge_id
                 set d.state='EXPIRED',d.payload_ciphertext=null,d.payload_nonce=null,d.payload_key_id=null,d.lease_until=null,d.updated_at=?
-                where c.email_normalized=? and c.invalidated_at is not null and d.state in ('PENDING','CLAIMED','FAILED')
+                where c.purpose='REGISTER' and c.email_normalized=? and c.invalidated_at is not null and d.state in ('PENDING','CLAIMED','FAILED')
                 """,Timestamp.from(now),email);
     }
     private BusinessException invalid() { return new BusinessException("CHALLENGE_INVALID","验证码无效或已失效，请重新申请",HttpStatus.BAD_REQUEST); }

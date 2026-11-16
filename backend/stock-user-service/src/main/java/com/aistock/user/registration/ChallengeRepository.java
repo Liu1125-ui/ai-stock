@@ -31,21 +31,21 @@ public final class ChallengeRepository {
     }
 
     public Optional<Challenge> findById(UUID id) {
-        return jdbc.query("select * from registration_challenge where challenge_id=?", MAPPER, id.toString()).stream().findFirst();
+        return jdbc.query("select * from registration_challenge where purpose='REGISTER' and challenge_id=?", MAPPER, id.toString()).stream().findFirst();
     }
 
     public Optional<Challenge> lockById(UUID id) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Challenge row lock requires an active transaction");
         }
-        return jdbc.query("select * from registration_challenge where challenge_id=? for update",
+        return jdbc.query("select * from registration_challenge where purpose='REGISTER' and challenge_id=? for update",
                 MAPPER, id.toString()).stream().findFirst();
     }
 
     public boolean recordFailedAttempt(UUID id, Instant now, int maxFailures) {
         return jdbc.update("""
                 update registration_challenge set failed_attempts=failed_attempts+1
-                where challenge_id=? and consumed_at is null and invalidated_at is null
+                where purpose='REGISTER' and challenge_id=? and consumed_at is null and invalidated_at is null
                 and expires_at>? and failed_attempts<?
                 """, id.toString(), Timestamp.from(now), maxFailures) == 1;
     }
@@ -54,7 +54,7 @@ public final class ChallengeRepository {
     public boolean consume(UUID id, Instant now, int maxFailures) {
         return jdbc.update("""
                 update registration_challenge set consumed_at=?
-                where challenge_id=? and consumed_at is null and invalidated_at is null
+                where purpose='REGISTER' and challenge_id=? and consumed_at is null and invalidated_at is null
                 and expires_at>? and failed_attempts<?
                 """, Timestamp.from(now), id.toString(), Timestamp.from(now), maxFailures) == 1;
     }

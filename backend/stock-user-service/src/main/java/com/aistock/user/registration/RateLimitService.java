@@ -41,6 +41,12 @@ public final class RateLimitService {
         String normalized = normalizeOrCountSource(email, source, now, "REGISTER_SOURCE", policy.sourceSendLimit(), 3600);
         reserve(List.of(limit("REGISTER_EMAIL", normalized, policy.emailSendLimit(), 3600, policy.sendCooldownSeconds()), limit("REGISTER_SOURCE", source, policy.sourceSendLimit(), 3600, 0)), now);
     }
+    public void reserveEmailChange(String email,String owner,String source,Instant now) {
+        requireSource(source);
+        reserve(List.of(limit("REGISTER_EMAIL",email,policy.emailSendLimit(),3600,policy.sendCooldownSeconds()),
+                limit("REGISTER_SOURCE",source,policy.sourceSendLimit(),3600,0),
+                limit("EMAIL_CHANGE_OWNER",owner,policy.emailSendLimit(),3600,policy.sendCooldownSeconds())),now);
+    }
     public void recordLoginFailure(String email, String source, Instant now) {
         requireSource(source);
         String normalized = normalizeOrCountSource(email, source, now, "LOGIN_SOURCE", policy.sourceLoginFailures(), 900);
