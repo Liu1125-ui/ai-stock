@@ -24,3 +24,15 @@ export interface MarketOverviewData {
   snapshot: {version: number; provider: string; fetchedAt: string; indices: MarketIndex[]} | null
 }
 export const marketOverview = () => request<MarketOverviewData>('/instruments/market-overview')
+
+export interface StockValuation {
+  state: 'AVAILABLE' | 'NO_DATA'
+  instrumentId: string
+  versionId: string
+  tradeDate: string | null
+  provider: string | null
+  peTtm: string | null
+  pbMrq: string | null
+}
+export const stockValuation = (id: string, versionId: string) =>
+  request<StockValuation>(`/instruments/${encodeURIComponent(id)}/valuation?versionId=${encodeURIComponent(versionId)}`)

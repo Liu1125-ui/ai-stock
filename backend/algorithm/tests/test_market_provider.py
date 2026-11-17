@@ -4,7 +4,7 @@ from app.market.providers import BaostockProvider
 
 class Result:
     def __init__(self, rows, fields=None, error_code='0'):
-        self.error_code=error_code; self.error_msg='source rejected'; self.fields=fields or ['date','open','high','low','close','volume','amount','tradestatus']; self.rows=list(rows); self.at=-1
+        self.error_code=error_code; self.error_msg='source rejected'; self.fields=fields or ['date','open','high','low','close','volume','amount','tradestatus','code','peTTM','pbMRQ']; self.rows=list(rows); self.at=-1
     def next(self):
         self.at+=1; return self.at<len(self.rows)
     def get_row_data(self): return self.rows[self.at]
@@ -26,7 +26,7 @@ class SDK:
         with self.lock:
             self.active+=1; self.highwater=max(self.active,self.highwater)
         try:
-            import time;time.sleep(.02);self.codes.append((code,kwargs['adjustflag']));return self.query
+            import time;time.sleep(.02);self.codes.append((code,kwargs['adjustflag']));return Result([list(r)+[code,'',''] if len(r)==8 else r for r in self.query.rows],fields=self.query.fields,error_code=self.query.error_code)
         finally:
             with self.lock:self.active-=1
 
@@ -80,3 +80,21 @@ def test_empty_collection_retains_range_and_calendar_evidence():
     assert r['state']=='LEGITIMATE_EMPTY'
     assert r['candidate']['bars']==[]
     assert r['candidate']['calendar']==[{'date':'2026-09-24','open':True},{'date':'2026-09-25','open':True}]
+
+def test_auxiliary_ratios_preserve_negative_values_and_never_change_raw_hash():
+    base = ["2026-09-24", "10", "10", "10", "10", "1", "10", "1"]
+    previous = ["2026-09-23", "10", "10", "10", "10", "1", "10", "1"]
+    first = BaostockProvider(SDK([previous + ["sh.600030", "9", "3"], base + ["sh.600030", "-15.2500", "0"]])).collect(
+        "SH600030", "2026-09-23", "2026-09-24")
+    second = BaostockProvider(SDK([previous + ["sh.600030", "9", "3"], base + ["sh.600030", "NaN", "2.01"]])).collect(
+        "SH600030", "2026-09-23", "2026-09-24")
+    assert first["valuation"] == {"tradeDate": "2026-09-24", "peTtm": "-15.25", "pbMrq": None}
+    assert second["valuation"] == {"tradeDate": "2026-09-24", "peTtm": None, "pbMrq": "2.01"}
+    assert first["candidate"]["sourcePayloadHash"] == second["candidate"]["sourcePayloadHash"]
+
+
+def test_wrong_source_symbol_cannot_publish_for_the_requested_stock():
+    row = ["2026-09-24", "10", "10", "10", "10", "1", "10", "1", "sh.600000", "11", "1.5"]
+    result = BaostockProvider(SDK([row])).collect("SH600030", "2026-09-24", "2026-09-24")
+    assert result["state"] == "SOURCE_INVALID"
+    assert result.get("valuation") is None

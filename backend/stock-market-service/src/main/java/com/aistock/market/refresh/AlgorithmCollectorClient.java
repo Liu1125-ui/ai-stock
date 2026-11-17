@@ -21,14 +21,26 @@ import org.springframework.stereotype.Component;
             var response=client.send(request,info->new LimitedBody(2097152));
             if(response.statusCode()!=200)return new Collected(operationId,"SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");
             var root=mapper.readTree(response.body());
-            if(!root.isObject() || !Set.of("operationId","state","candidate","errorCode","retryAt").containsAll(fieldNames(root)))return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");
-            return new Collected(root.path("operationId").asText(null),root.path("state").asText(null),root.path("candidate").isNull()?null:mapper.treeToValue(root.path("candidate"),com.aistock.market.ingestion.MarketCandidate.class),root.path("errorCode").asText(null));
+            if(!root.isObject() || !Set.of("operationId","state","candidate","errorCode","retryAt","valuation").containsAll(fieldNames(root)))return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");
+            return new Collected(root.path("operationId").asText(null),root.path("state").asText(null),root.path("candidate").isNull()?null:mapper.treeToValue(root.path("candidate"),com.aistock.market.ingestion.MarketCandidate.class),root.path("errorCode").asText(null),parseValuation(root.path("valuation")));
         } catch(java.net.http.HttpTimeoutException e){return new Collected(operationId,"SOURCE_TIMEOUT",null,"SOURCE_TIMEOUT");}
         catch(InterruptedException e){Thread.currentThread().interrupt();return new Collected(operationId,"SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");}
         catch(com.fasterxml.jackson.core.JsonProcessingException e){return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");}
         catch(java.io.IOException e){return new Collected(operationId,hasPayloadLimit(e)?"SOURCE_INVALID":"SOURCE_UNAVAILABLE",null,hasPayloadLimit(e)?"SOURCE_INVALID":"SOURCE_UNAVAILABLE");}
         catch(Exception e){return new Collected(operationId,"SOURCE_INVALID",null,"SOURCE_INVALID");}
     }
+    private com.aistock.market.quotation.StockValuationStore.Sample parseValuation(JsonNode node) {
+        if (!node.isObject() || !fieldNames(node).equals(Set.of("tradeDate","peTtm","pbMrq"))
+                || !node.path("tradeDate").isTextual()) return null;
+        try {
+            return new com.aistock.market.quotation.StockValuationStore.Sample(
+                    LocalDate.parse(node.get("tradeDate").textValue()),
+                    node.path("peTtm").textValue(), node.path("pbMrq").textValue());
+        } catch (java.time.format.DateTimeParseException invalid) {
+            return null;
+        }
+    }
+
     private boolean hasPayloadLimit(Throwable e){for(var cause=e;cause!=null;cause=cause.getCause())if(cause instanceof PayloadLimitException)return true;return false;}
     private static final class PayloadLimitException extends java.io.IOException {}
     private Set<String> fieldNames(JsonNode node){var set=new HashSet<String>();node.fieldNames().forEachRemaining(set::add);return set;}

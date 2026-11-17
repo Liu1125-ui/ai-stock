@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 _SESSION_LOCK = threading.Lock()
-_FIELDS = 'date,open,high,low,close,volume,amount,tradestatus'
+_FIELDS = 'date,open,high,low,close,volume,amount,tradestatus,code,peTTM,pbMRQ'
 
 class BaostockProvider:
     def __init__(self, sdk=None):
@@ -55,11 +55,12 @@ class BaostockProvider:
                     return self._error('SOURCE_INVALID')
                 open_days = {r['date'] for r in calendar if r['open']}
                 rows = []
+                valuation = None
                 while result.next():
                     fields = result.get_row_data()
-                    if len(fields) != 8:
+                    if len(fields) != 11 or fields[8] != code:
                         return self._error('SOURCE_INVALID')
-                    day, op, hi, lo, close, volume, amount, status = fields
+                    day, op, hi, lo, close, volume, amount, status = fields[:8]
                     try:
                         row_day = date.fromisoformat(day)
                         if not from_day <= row_day <= to_day or day not in open_days:
@@ -74,6 +75,9 @@ class BaostockProvider:
                     rows.append(dict(date=day, open=op, high=hi, low=lo, close=close,
                         volumeShares=volume or None, amountYuan=amount or None,
                         tradeStatus=int(status), sourceAdjustmentRatio=None))
+                    if status == '1':
+                        pe, pb = (self._ratio(value) for value in fields[9:])
+                        valuation = dict(tradeDate=day, peTtm=pe, pbMrq=pb) if pe is not None or pb is not None else None
                 if str(result.error_code) != '0':
                     return self._sdk_error(result.error_code)
                 if len(rows)>1500 or len({r['date'] for r in rows})!=len(rows) or rows != sorted(rows,key=lambda r:r['date']):
@@ -84,7 +88,7 @@ class BaostockProvider:
                     displayName=instrument_id, displayNameVerified=False, listingStatus='UNKNOWN',
                     provider='baostock', priceBasis='RAW', fetchedAt=datetime.now(timezone.utc).isoformat(),
                     sourceVersionId=digest, sourcePayloadHash=digest, bars=rows, calendar=calendar, expectedRevision=None)
-                return {'state':'AVAILABLE' if rows else 'LEGITIMATE_EMPTY','candidate':candidate,'errorCode':None,'retryAt':None}
+                return {'state':'AVAILABLE' if rows else 'LEGITIMATE_EMPTY','candidate':candidate,'errorCode':None,'retryAt':None,'valuation':valuation}
             except TimeoutError:
                 return self._error('SOURCE_TIMEOUT')
             except OSError:
@@ -96,6 +100,13 @@ class BaostockProvider:
                     self.sdk.logout()
                 except Exception:
                     pass
+
+    @staticmethod
+    def _ratio(value):
+        if not isinstance(value, str) or not re.fullmatch(r'-?[0-9]{1,12}(\.[0-9]{1,8})?', value):
+            return None
+        number = Decimal(value)
+        return format(number.normalize(), 'f') if number else None
 
     @staticmethod
     def _sdk_error(code):

@@ -35,6 +35,23 @@ class RefreshMysqlTest {
         var conflict=new RefreshRequest(req.operationId(),req.instrumentId(),start,req.leaseUntil());
         assertEquals("REFRESH_OPERATION_CONFLICT",assertThrows(BusinessException.class,()->s.refresh(conflict)).code());
     }
+    @Test void optionalValuationFollowsSuccessfulRawPublicationAndIsolatedFailureDoesNotUndoIt() {
+        var f = new MarketDatabaseFixture();
+        initial(f);
+        var store = new StockValuationStore(f.jdbc(), new com.aistock.market.instrument.InstrumentQueryService(f.jdbc()));
+        var source = (MarketCollector)(op,id,a,b) -> new MarketCollector.Collected(op,"AVAILABLE",
+                candidate(op,null,true),null,new StockValuationStore.Sample(b,"-8.125","1.2"));
+        var refresh = new RefreshService(new RefreshRepository(f.jdbc()), publisher(f), source, Clock.systemUTC(), store);
+        var saved = refresh.refresh(request("with-valuation"));
+        assertEquals("AVAILABLE", saved.state());
+        assertEquals("-8.125", store.read("SH600030",saved.versionId()).peTtm());
+        var unavailable = org.mockito.Mockito.mock(StockValuationStore.class);
+        org.mockito.Mockito.when(unavailable.target(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString())).thenThrow(new IllegalStateException("database unavailable"));
+        var stillWorks = new RefreshService(new RefreshRepository(f.jdbc()), publisher(f), source, Clock.systemUTC(), unavailable);
+        assertEquals("AVAILABLE", stillWorks.refresh(request("without-valuation")).state());
+    }
+
     @Test void incompleteCalendarIsRejectedAndOldHeadRetained() {
         var f=new MarketDatabaseFixture();var old=initial(f);
         var result=service(f,(op,id,a,b)->new MarketCollector.Collected(op,"AVAILABLE",candidate(op,null,false),null)).refresh(request("bad-calendar"));

@@ -1,15 +1,31 @@
 package com.aistock.market.refresh;
 import com.aistock.common.BusinessException;
 import com.aistock.market.ingestion.*;
+import com.aistock.market.quotation.StockValuationStore;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 @Service public class RefreshService {
-    private final RefreshRepository repository;private final PublicationService publisher;private final MarketCollector collector;private final Clock clock;
-    @Autowired public RefreshService(RefreshRepository repository,PublicationService publisher,MarketCollector collector){this(repository,publisher,collector,Clock.systemUTC());}
-    public RefreshService(RefreshRepository repository,PublicationService publisher,MarketCollector collector,Clock clock){this.repository=repository;this.publisher=publisher;this.collector=collector;this.clock=clock;}
+    private final RefreshRepository repository;
+    private final PublicationService publisher;
+    private final MarketCollector collector;
+    private final Clock clock;
+    private final StockValuationStore valuations;
+
+    @Autowired
+    public RefreshService(RefreshRepository repository, PublicationService publisher, MarketCollector collector,
+            Clock clock, StockValuationStore valuations) {
+        this.repository=repository;
+        this.publisher=publisher;
+        this.collector=collector;
+        this.clock=clock;
+        this.valuations=valuations;
+    }
+    public RefreshService(RefreshRepository repository, PublicationService publisher, MarketCollector collector, Clock clock) {
+        this(repository, publisher, collector, clock, null);
+    }
     public RefreshResult refresh(RefreshRequest r) {
         validate(r);var replay=repository.begin(r,clock);if(replay!=null)return replay;
         RefreshRepository.Head head=null;
@@ -25,6 +41,7 @@ import org.springframework.stereotype.Service;
             var c=source.candidate();complete(c,r,head.start());
             var guarded=new MarketCandidate(c.operationId(),c.instrumentId(),c.ticker(),c.displayName(),c.displayNameVerified(),c.listingStatus(),c.provider(),c.priceBasis(),c.fetchedAt(),c.sourceVersionId(),c.sourcePayloadHash(),c.bars(),c.calendar(),head.revision());
             var publication=publisher.publish(guarded,r.leaseUntil(),clock);
+            saveValuation(guarded, publication.versionId(), source.valuation());
             return new RefreshResult(r.operationId(),"AVAILABLE",publication.versionId(),null);
         } catch(BusinessException e) {
             return failed(r,head,r.adminConstraint()!=null && "REAL_MARKET_VERSION_REQUIRED".equals(e.code())?"ADMIN_REFRESH_CONTEXT_CHANGED":e.code());
@@ -32,6 +49,17 @@ import org.springframework.stereotype.Service;
             return failed(r,head,"SOURCE_UNAVAILABLE");
         }
     }
+    private void saveValuation(MarketCandidate candidate, String version, StockValuationStore.Sample sample) {
+        if (valuations == null || sample == null) return;
+        try {
+            var target = valuations.target(candidate.instrumentId(), version);
+            valuations.save(target, sample, candidate.fetchedAt());
+        } catch (RuntimeException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(RefreshService.class).warn(
+                    "Stock valuation was not saved for {}", candidate.instrumentId());
+        }
+    }
+
     private RefreshResult failed(RefreshRequest r,RefreshRepository.Head head,String code) {
         var result=repository.finish(new RefreshResult(r.operationId(),"FAILED",null,code),clock.instant());
         if(head!=null && "FAILED".equals(result.state()) && !code.equals("ATTEMPT_EXPIRED"))
