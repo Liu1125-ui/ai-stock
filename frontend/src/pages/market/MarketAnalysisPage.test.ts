@@ -23,3 +23,25 @@ it('does not show the prior stock name when a new route fails',async()=>{
   expect(wrapper.text()).not.toContain('旧股票名称')
  }finally{wrapper.unmount()}
 })
+
+it('shows availability before the chart and keeps the full basis after the analysis',async()=>{
+ const instrumentId='SH600030'
+ const versionId='11111111-1111-1111-1111-111111111111'
+ const date='2026-09-30'
+ vi.mocked(api.instrument).mockResolvedValue({instrumentId,ticker:instrumentId,displayName:'中信证券',displayNameVerified:true,listingStatus:'ACTIVE',forecastCapability:'NOT_EVALUATED',forecastReason:'',summary:{instrumentId,state:'AVAILABLE',versionId,provider:'Baostock',priceBasis:'RAW',lastTradeDate:date,close:'20.00',freshness:'STALE',lastUpdateError:null}})
+ const bar={date,open:'20',high:'20.5',low:'19',close:'20',volumeShares:null,amountYuan:null,tradeStatus:1,ma5:'20',ma10:null,ma20:null,dif:null,dea:null,macd:null,rsi14:null}
+ vi.mocked(api.daily).mockResolvedValue({instrumentId,versionId,state:'AVAILABLE',provider:'Baostock',priceBasis:'RAW',lastTradeDate:date,fetchedAt:null,checkedThrough:null,requestedRange:{from:'2026-07-01',to:date},actualRange:{from:date,to:date},quality:'COMPLETE',freshness:'STALE',lastUpdateError:null,formulaVersion:'tech-v1',missingTradingDates:['2026-09-29'],explanation:'已保留上次发布数据',bars:[bar]})
+ const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:MarketAnalysisPage}]})
+ await router.push('/market/'+instrumentId)
+ const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockValuationPanel:true,StockAiAnalysisPanel:{template:'<section><h2>AI股票分析</h2></section>'}}}})
+ try{
+  await flushPromises()
+  expect(wrapper.findAll('h2').map(heading=>heading.text())).toEqual(['行情状态','日线与技术指标','AI股票分析','行情数据依据'])
+  expect(wrapper.get('[aria-labelledby="market-status-heading"]').text()).toContain('缺少预期交易日')
+  expect(wrapper.get('[aria-label="技术指标说明"]').text()).toContain('相对强弱指标')
+  const basis=wrapper.get('[aria-labelledby="market-basis-heading"]')
+  expect(basis.text()).toContain(versionId)
+  expect(basis.text()).toContain('2026-09-29')
+  expect(basis.text()).toContain('样本不足')
+ }finally{wrapper.unmount()}
+})
