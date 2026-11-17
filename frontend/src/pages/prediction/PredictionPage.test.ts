@@ -48,3 +48,25 @@ it('uses a read-only request to check a known running prediction',async()=>{
   expect(api.createPrediction).toHaveBeenCalledTimes(1)
  }finally{w.unmount()}
 })
+
+it('recovers a known prediction on return without resubmitting it',async()=>{
+ const model={modelId:'m',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
+ const predictionId='11111111-1111-1111-1111-111111111111'
+ const running={predictionId,state:'RUNNING'} as api.PredictionRecord
+ vi.mocked(api.publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ vi.mocked(api.createPrediction).mockResolvedValue(running)
+ vi.mocked(api.prediction).mockResolvedValue({...running,state:'SUCCEEDED'})
+ const open=()=>mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,PredictionResult:{props:['record'],template:'<p data-test="result">{{record.state}}</p>'}}}})
+ const first=open()
+ await flushPromises()
+ await first.get('[data-test="predict"]').trigger('click')
+ await flushPromises()
+ first.unmount()
+ const second=open()
+ try{
+  await flushPromises()
+  expect(api.prediction).toHaveBeenCalledWith(predictionId)
+  expect(api.createPrediction).toHaveBeenCalledTimes(1)
+  expect(second.get('[data-test="result"]').text()).toBe('SUCCEEDED')
+ }finally{second.unmount()}
+})

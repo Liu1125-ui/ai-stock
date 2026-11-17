@@ -9,7 +9,7 @@ const props={instrumentId:'SH600030',rangeFrom:'2026-07-07',rangeTo:'2026-10-07'
 const empty=()=>({configured:true,items:[],latestAttempt:null,total:0,page:1})
 const saved=()=>({...empty(),items:[{analysisId:'a',createdAt:'now',context:{marketVersionId:'v',from:props.rangeFrom,to:props.rangeTo,facts:{AS_OF:'2026-09-30',STOCK:'SH600030'},providerModel:'test',promptVersion:'v1',provider:'baostock',priceBasis:'RAW',formulaVersion:'tech-v1'},paragraphs:[{kind:'overview',text:'行情截止于2026-09-30。',refs:['AS_OF']}]}]})
 function mounted(){const p=createPinia(),auth=useAuthStore(p);auth.profile={userId:'u'} as any;return {auth,w:mount(Panel,{props,global:{plugins:[p]}})}}
-beforeEach(()=>{vi.resetAllMocks();vi.mocked(api.predictionOptions).mockResolvedValue({items:[{predictionId:"pred-a",originDate:"2026-09-30",createdAt:"2026-10-07T07:00:00Z",artifactId:"transformer",targetFrom:"2026-10-08",targetTo:"2026-10-14"}],total:1,page:1,size:10});vi.mocked(api.analyses).mockResolvedValue(empty());vi.mocked(api.generateAnalysis).mockResolvedValue({operationId:'op',state:'FAILED',analysisId:null,contextHash:'h',errorCode:'AI_SERVICE_FROZEN',leaseUntil:'later'})})
+beforeEach(()=>{sessionStorage.clear();vi.resetAllMocks();vi.mocked(api.predictionOptions).mockResolvedValue({items:[{predictionId:"pred-a",originDate:"2026-09-30",createdAt:"2026-10-07T07:00:00Z",artifactId:"transformer",targetFrom:"2026-10-08",targetTo:"2026-10-14"}],total:1,page:1,size:10});vi.mocked(api.analyses).mockResolvedValue(empty());vi.mocked(api.generateAnalysis).mockResolvedValue({operationId:'op',state:'FAILED',analysisId:null,contextHash:'h',errorCode:'AI_SERVICE_FROZEN',leaseUntil:'later'})})
 it('queries on entry and refresh but only generates on explicit click',async()=>{const {w}=mounted();await flushPromises();expect(api.generateAnalysis).not.toHaveBeenCalled();await w.get('[data-refresh]').trigger('click');await flushPromises();expect(api.generateAnalysis).not.toHaveBeenCalled();await w.get('[data-testid="generate-analysis"]').trigger('click');await flushPromises();expect(api.generateAnalysis).toHaveBeenCalledTimes(1);expect(w.text()).toContain('服务已暂停');w.unmount()})
 it('keeps saved analysis if refreshing fails',async()=>{vi.mocked(api.analyses).mockResolvedValueOnce(saved() as any).mockRejectedValueOnce(new Error('offline'));const {w}=mounted();await flushPromises();await w.get('[data-refresh]').trigger('click');await flushPromises();expect(w.text()).toContain('2026-09-30');expect(w.text()).toContain('查询失败');w.unmount()})
 it('ignores late old stock and logged out responses',async()=>{let resolve!:(v:any)=>void;vi.mocked(api.analyses).mockReturnValueOnce(new Promise(r=>resolve=r));const {w,auth}=mounted();await w.setProps({instrumentId:'SH600000'});auth.profile=null;resolve(saved());await flushPromises();expect(w.text()).not.toContain('行情截止于2026-09-30');w.unmount()})
@@ -29,3 +29,23 @@ it('can replay the fixed original request when current market availability is lo
 it('queries a previous saved range without regenerating or changing new analysis input',async()=>{const {w}=mounted();await flushPromises();await w.setProps({rangeFrom:'2026-07-09',rangeTo:'2026-10-09'});await flushPromises();await w.get('[data-testid="history-from"]').setValue('2026-07-07');await w.get('[data-testid="history-to"]').setValue('2026-10-07');await w.get('[data-testid="query-history"]').trigger('click');await flushPromises();expect(api.analyses).toHaveBeenLastCalledWith('SH600030','2026-07-07','2026-10-07',1);expect(api.generateAnalysis).not.toHaveBeenCalled();await w.get('[data-testid="generate-analysis"]').trigger('click');await flushPromises();expect(api.generateAnalysis).toHaveBeenLastCalledWith(expect.objectContaining({from:'2026-07-09',to:'2026-10-09'}));w.unmount()})
 
 it('recovers admitted operation with no evidence context yet without starting another request',async()=>{vi.mocked(api.analyses).mockResolvedValue({...empty(),latestAttempt:{operationId:'admitted',state:'RUNNING',analysisId:null,contextHash:null,contextReady:false,executionGeneration:1,fencingRevision:1,errorCode:null,leaseUntil:'later',instrumentId:props.instrumentId,from:props.rangeFrom,to:props.rangeTo,marketVersionId:'original-v',predictionId:'original-pred'}});const {w}=mounted();await flushPromises();expect(api.generateAnalysis).not.toHaveBeenCalled();expect(w.get('[data-testid="generate-analysis"]').text()).toContain('核对原请求');await w.get('[data-testid="generate-analysis"]').trigger('click');await flushPromises();expect(api.generateAnalysis).toHaveBeenCalledTimes(1);expect(api.generateAnalysis).toHaveBeenCalledWith(expect.objectContaining({operationId:'admitted',marketVersionId:'original-v',predictionId:'original-pred'}));w.unmount()})
+
+it('restores the original analysis input after leaving and checks records without generating',async()=>{
+ vi.mocked(api.generateAnalysis).mockRejectedValue(new Error('lost'))
+ const first=mounted().w
+ await flushPromises()
+ await first.get('[data-testid="prediction-choice"]').setValue('pred-a')
+ await first.get('[data-testid="generate-analysis"]').trigger('click')
+ await flushPromises()
+ first.unmount()
+ const second=mounted().w
+ try{
+  await flushPromises()
+  expect((second.get('[data-testid="prediction-choice"]').element as HTMLSelectElement).value).toBe('pred-a')
+  expect(second.text()).toContain('原请求状态尚未确认')
+  await second.get('[data-refresh]').trigger('click')
+  await flushPromises()
+  expect(api.analyses).toHaveBeenLastCalledWith(props.instrumentId,props.rangeFrom,props.rangeTo,1)
+  expect(api.generateAnalysis).toHaveBeenCalledTimes(1)
+ }finally{second.unmount()}
+})
