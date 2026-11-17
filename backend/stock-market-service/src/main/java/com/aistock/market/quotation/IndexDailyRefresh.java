@@ -1,6 +1,9 @@
 package com.aistock.market.quotation;
 
 import com.aistock.common.BusinessException;
+import java.time.Clock;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,8 +18,20 @@ public class IndexDailyRefresh {
     private static final Logger LOG = LoggerFactory.getLogger(IndexDailyRefresh.class);
     private final IndexOverviewService service;
 
-    public IndexDailyRefresh(IndexOverviewService service) {
+    private final Clock clock;
+
+    public IndexDailyRefresh(IndexOverviewService service, Clock clock) {
         this.service = service;
+        this.clock = clock;
+    }
+
+    @Scheduled(initialDelay = 90_000)
+    public void recoverAfterStartup() {
+        var local = LocalTime.now(clock.withZone(ZoneId.of(IndexOverviewService.ZONE)));
+        // The regular evening checks already provide recovery during their retry window.
+        if (local.isBefore(LocalTime.of(20, 0)) || !local.isBefore(LocalTime.of(20, 51))) {
+            refresh();
+        }
     }
 
     @Scheduled(cron = "0 10,30,50 20 * * *", zone = IndexOverviewService.ZONE)

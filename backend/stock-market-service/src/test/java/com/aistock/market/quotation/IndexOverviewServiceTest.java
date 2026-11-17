@@ -75,7 +75,7 @@ class IndexOverviewServiceTest {
         when(calendar.refresh(request)).thenReturn(publishedCalendar);
         var collection = new Request(request.start(), request.end());
         when(collector.collect(collection)).thenThrow(new IllegalStateException("upstream unavailable"));
-        new IndexDailyRefresh(service("2026-11-16T12:10:00Z")).refresh();
+        new IndexDailyRefresh(service("2026-11-16T12:10:00Z"), Clock.systemUTC()).refresh();
         verify(calendar).refresh(request);
         verify(store, never()).publish(any());
     }

@@ -16,10 +16,11 @@ class IndexDailyRefreshRegistrationTest {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
                     Map.of("aistock.market.index-refresh-enabled", "true")));
             context.registerBean(IndexOverviewService.class, () -> mock(IndexOverviewService.class));
+            context.registerBean(java.time.Clock.class, java.time.Clock::systemUTC);
             context.register(IndexDailyRefresh.class);
             context.refresh();
             var tasks = context.getBean(ScheduledTaskHolder.class).getScheduledTasks();
-            assertEquals(1, tasks.size());
+            assertEquals(2, tasks.size());
             var configured = IndexDailyRefresh.class.getMethod("refresh").getAnnotation(Scheduled.class);
             assertEquals("Asia/Shanghai", configured.zone());
             var cron = org.springframework.scheduling.support.CronExpression.parse(configured.cron());
@@ -32,5 +33,15 @@ class IndexDailyRefreshRegistrationTest {
             assertEquals(start.plusMinutes(50), third);
             assertEquals(start.plusDays(1).plusMinutes(10), cron.next(third));
         }
+    }
+    @Test void startupRecoveryRunsOutsideEveningRetryWindow() {
+        var service = mock(IndexOverviewService.class);
+        var utc = java.time.ZoneOffset.UTC;
+        var afternoon = java.time.Clock.fixed(java.time.Instant.parse("2026-11-17T08:00:00Z"), utc);
+        new IndexDailyRefresh(service, afternoon).recoverAfterStartup();
+        org.mockito.Mockito.verify(service).refreshDue();
+        var retryWindow = java.time.Clock.fixed(java.time.Instant.parse("2026-11-17T12:20:00Z"), utc);
+        new IndexDailyRefresh(service, retryWindow).recoverAfterStartup();
+        org.mockito.Mockito.verifyNoMoreInteractions(service);
     }
 }
