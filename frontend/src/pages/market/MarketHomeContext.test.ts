@@ -26,6 +26,9 @@ it('uses the applied search query for the return link and loads it again',async(
  }}})
  try{
   await flushPromises()
+  expect(wrapper.get('section[aria-labelledby="home-watchlist-heading"] a[href="#stock-query"]').text()).toBe('去搜索股票')
+  expect(wrapper.get('div[aria-label="近期动态"]').find('recent-predictions-stub').exists()).toBe(true)
+  expect(wrapper.get('div[aria-label="近期动态"]').find('recent-messages-stub').exists()).toBe(true)
   const input=wrapper.get('input#stock-query')
   await input.setValue('中信')
   await input.trigger('keyup.enter')
