@@ -5,9 +5,12 @@ import {createPinia,setActivePinia} from 'pinia'
 import {useAuthStore} from '../../stores/auth'
 import PredictionPage from './PredictionPage.vue'
 import * as api from '../../api/predictions'
+import { instrument } from '../../api/market'
 vi.mock('vue-router',()=>({useRoute:()=>({params:{id:'SH600030'},query:{from:'/watchlist?page=2'}})}))
 vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(),createPrediction:vi.fn(),prediction:vi.fn()}))
-beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'user-one',role:'USER'} as never})
+vi.mock('../../api/market',()=>({instrument:vi.fn()}))
+const availableStock={instrumentId:'SH600030',summary:{state:'AVAILABLE',lastTradeDate:'2026-10-23',freshness:'FRESH'}} as Awaited<ReturnType<typeof instrument>>
+beforeEach(()=>{vi.clearAllMocks();vi.mocked(instrument).mockResolvedValue(availableStock);sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'user-one',role:'USER'} as never})
 describe('five day prediction',()=>{
  it('explains empty published catalog without allowing a request',async()=>{vi.mocked(api.publishedModels).mockResolvedValue({items:[],headRevision:0});const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}});await flushPromises();expect(w.text()).toContain('暂无已发布');expect(w.get('[data-test="predict"]').attributes('disabled')).toBeDefined();w.unmount()})
  it('keeps original operation on uncertain network outcome and clears display on account change',async()=>{vi.mocked(api.publishedModels).mockResolvedValue({items:[{modelId:'33333333-3333-3333-3333-333333333333',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}],headRevision:1});vi.mocked(api.createPrediction).mockRejectedValue(new Error('连接失败'));const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}});await flushPromises();await w.get('[data-test="predict"]').trigger('click');await flushPromises();const first=vi.mocked(api.createPrediction).mock.calls[0][0];await w.get('[data-test="predict"]').trigger('click');await flushPromises();expect(vi.mocked(api.createPrediction).mock.calls[1][0]).toEqual(first);expect(first.horizon).toBe(5);useAuthStore().profile={userId:'user-two',role:'USER'} as never;await flushPromises();expect(w.text()).not.toContain('连接失败');w.unmount()})
@@ -69,4 +72,35 @@ it('recovers a known prediction on return without resubmitting it',async()=>{
   expect(api.createPrediction).toHaveBeenCalledTimes(1)
   expect(second.get('[data-test="result"]').text()).toBe('SUCCEEDED')
  }finally{second.unmount()}
+})
+
+it('checks published market availability before allowing a new forecast',async()=>{
+ const model={modelId:'m',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
+ vi.mocked(api.publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ vi.mocked(instrument).mockResolvedValue({...availableStock,summary:{...availableStock.summary,state:'NO_DATA',lastTradeDate:null}})
+ const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,PredictionResult:true}}})
+ try{
+  await flushPromises()
+  expect(instrument).toHaveBeenCalledWith('SH600030')
+  expect(w.text()).toContain('暂无已发布行情')
+  expect(w.get('[data-test="predict"]').attributes('disabled')).toBeDefined()
+  expect(api.createPrediction).not.toHaveBeenCalled()
+ }finally{w.unmount()}
+})
+
+it('submits only once while the same request is in flight',async()=>{
+ const model={modelId:'m',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
+ vi.mocked(api.publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ let complete!:(record:api.PredictionRecord)=>void
+ vi.mocked(api.createPrediction).mockReturnValue(new Promise(resolve=>{complete=resolve}))
+ const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,PredictionResult:true}}})
+ try{
+  await flushPromises()
+  const submit=w.get('[data-test="predict"]')
+  await Promise.all([submit.trigger('click'),submit.trigger('click')])
+  expect(api.createPrediction).toHaveBeenCalledTimes(1)
+  expect(w.text()).toContain('正在准备预测输入')
+  complete({predictionId:'done',state:'SUCCEEDED'} as api.PredictionRecord)
+  await flushPromises()
+ }finally{w.unmount()}
 })
