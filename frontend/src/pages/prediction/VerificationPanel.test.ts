@@ -31,3 +31,33 @@ it('does not invent zero percent or hits for unavailable metrics',async()=>{
  const h=history();h.current.result.metrics.directionAccuracy=null;h.current.result.metrics.relativeMaeImprovement=null;
  vi.mocked(api.verificationHistory).mockResolvedValue(h as any);const {w}=mounted();await flushPromises();expect(w.get('.metrics').text()).toContain('暂无有效值');expect(w.get('.metrics').text()).not.toContain('命中');expect(w.get('.metrics').text()).not.toContain('0.00%');w.unmount()
 })
+
+it('keeps a selected historical version on refresh and uses its own cutoff',async()=>{
+ const h=history()
+ h.cutoffDate='2026-10-15'
+ const old=entry('older')
+ old.dueThrough='2026-10-09'
+ old.result.points=old.result.points.map((point,i)=>i>=2?{...point,state:'WAITING',actualPrice:null,signedError:null,absoluteError:null}:point)
+ old.result.verifiedCount=1
+ h.items.push({...old,state:'PARTIAL',verifiedCount:1})
+ vi.mocked(api.verificationHistory).mockResolvedValue(h as any)
+ vi.mocked(api.verificationDetail).mockResolvedValue(old as any)
+ const {w}=mounted()
+ try{
+  await flushPromises()
+  await w.get('[data-version]').setValue('older')
+  await flushPromises()
+  expect(w.findAll('tbody tr')[2]?.text()).toContain('当时尚未到期')
+  await w.get('[data-refresh]').trigger('click')
+  await flushPromises()
+  expect(w.text()).toContain('历史验证结果')
+  expect(w.text()).toContain('source-older')
+  await w.setProps({record:{...record}})
+  await flushPromises()
+  expect(w.text()).toContain('source-older')
+  await w.get('[data-current]').trigger('click')
+  await flushPromises()
+  expect(w.text()).toContain('当前验证结果')
+  expect(w.text()).toContain('source-v')
+ }finally{w.unmount()}
+})

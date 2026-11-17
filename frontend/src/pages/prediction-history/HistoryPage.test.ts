@@ -15,3 +15,20 @@ it('hides only the requested personal record and reloads its list',async()=>{vi.
 
 it('opens the owner checked original prediction from an analysis link',async()=>{const id='11111111-1111-4111-8111-111111111111';routeQuery.predictionId=id;vi.mocked(api.prediction).mockResolvedValue({...record,predictionId:id});const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}});await flushPromises();expect(api.prediction).toHaveBeenCalledWith(id);expect(w.find('details').exists()).toBe(true);w.unmount()})
 it('does not use malformed deep link as a prediction identifier',async()=>{routeQuery.predictionId='bad';const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}});await flushPromises();expect(api.prediction).not.toHaveBeenCalled();w.unmount()})
+
+it('keeps the open prediction when the list and detail refresh fail',async()=>{
+ vi.mocked(api.prediction).mockResolvedValueOnce(record).mockRejectedValueOnce(new Error('detail offline'))
+ const initialList={items:[record],total:1,page:1,size:20}
+ vi.mocked(api.predictionHistory).mockReset().mockResolvedValueOnce(initialList).mockRejectedValueOnce(new Error('list offline'))
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+ try{
+  await flushPromises()
+  await w.findAll('button').find(button=>button.text()==='查看详情')!.trigger('click')
+  await flushPromises()
+  await w.findAll('button').find(button=>button.text()==='刷新记录')!.trigger('click')
+  await flushPromises()
+  expect(w.find('details').text()).toContain('fixture-one')
+  expect(w.text()).toContain('读取预测记录失败')
+  expect(w.text()).toContain('读取预测详情失败')
+ }finally{w.unmount()}
+})
