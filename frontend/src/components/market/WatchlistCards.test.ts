@@ -9,11 +9,11 @@ import PredictionPage from '../../pages/prediction/PredictionPage.vue'
 import {publishedModels,createPrediction,type PublishedModel} from '../../api/predictions'
 vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(),createPrediction:vi.fn()}))
 const items=[{instrumentId:'SH600030',createdAt:'2026-10-02T12:00:00Z'}]
-const base={instrumentId:'SH600030',state:'AVAILABLE' as const,versionId:'version',provider:'baostock',priceBasis:'RAW' as const,lastTradeDate:'2026-09-30',close:'25.86',freshness:'FRESH' as const,lastUpdateError:null}
+const base={instrumentId:'SH600030',state:'AVAILABLE' as const,versionId:'version',provider:'baostock',priceBasis:'RAW' as const,lastTradeDate:'2026-09-30',close:'25.86',freshness:'FRESH' as 'FRESH'|'STALE'|'UNKNOWN',lastUpdateError:null}
 const model:PublishedModel={modelId:'33333333-3333-3333-3333-333333333333',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(publishedModels).mockResolvedValue({items:[],headRevision:0})})
 async function render(quotes:Record<string,typeof base>={SH600030:base}){
- const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:{template:'<div/>'}},{path:'/market/:id/predict',component:{template:'<div>预测表单</div>'}}]})
+ const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/alerts',component:{template:'<div/>'}},{path:'/market/:id',component:{template:'<div/>'}},{path:'/market/:id/predict',component:{template:'<div>预测表单</div>'}}]})
  await router.push('/');await router.isReady()
  const wrapper=mount(WatchlistCards,{props:{items,summaries:quotes},global:{plugins:[router,ElementPlus]}})
  return {wrapper,router}
@@ -73,5 +73,20 @@ it('loads the real destination after catalog retry without submitting a predicti
   expect(wrapper.text()).toContain('SH600030 · 五交易日预测')
   expect(wrapper.get('[data-test="predict"]').attributes('disabled')).toBeUndefined()
   expect(createPrediction).not.toHaveBeenCalled()
+ }finally{wrapper.unmount()}
+})
+
+it('shows freshness, preselects the alert instrument and blocks predictions when quotes are missing',async()=>{
+ vi.mocked(publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ const {wrapper}=await render({SH600030:{...base,freshness:'STALE' as typeof base.freshness}})
+ await flushPromises()
+ try{
+  expect(wrapper.text()).toContain('行情待更新')
+  const link=wrapper.findComponent({name:'RouterLink'})
+  expect(link.exists()).toBe(true)
+  expect(wrapper.findAll('a').some(a=>a.attributes('href')==='/alerts?instrumentId=SH600030')).toBe(true)
+  await wrapper.setProps({summaries:{}})
+  expect(wrapper.find('a[href$="/predict"]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('暂缺已发布日线')
  }finally{wrapper.unmount()}
 })
