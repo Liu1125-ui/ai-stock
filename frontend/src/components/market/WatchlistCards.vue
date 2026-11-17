@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageState from '../PageState.vue'
 import {stockRoute} from '../../router/listContext'
 import {quoteAvailability,usePredictionCatalog} from './predictionCatalog'
 import type {WatchlistItem} from '../../api/watchlist'
@@ -7,7 +8,7 @@ import {formatDecimal} from './format'
 import {onBeforeUnmount,ref,watch} from 'vue'
 import {useAuthStore} from '../../stores/auth'
 import {latestStockPredictions,type LatestStockPrediction} from '../../api/predictions'
-const props=defineProps<{items:WatchlistItem[];summaries:Record<string,Summary>;marketError?:string;busyId?:string;returnTo?:string}>()
+const props=defineProps<{items:WatchlistItem[];summaries:Record<string,Summary>;marketError?:string;busyId?:string;returnTo?:string;listLoading?:boolean;listLoaded?:boolean}>()
 defineEmits<{remove:[id:string]}>()
 const catalog=usePredictionCatalog()
 const auth=useAuthStore()
@@ -49,5 +50,5 @@ onBeforeUnmount(()=>{generation++})
   最近预测 · {{stateLabel[recent[item.instrumentId]!.state]}} · {{shanghaiDate.format(new Date(recent[item.instrumentId]!.createdAt))}}
  </router-link>
  <span v-else>{{recentState==='loading'?'正在读取最近预测…':recentState==='error'?'最近预测暂不可用':'暂无本人预测'}}</span>
-</p></article></div><p v-else class="empty-note">还没有自选股。先搜索股票，再加入自己的列表。</p><p v-if="marketError" class="inline-warning" role="status">{{marketError}}；自选记录仍可查看和移除。</p><p v-if="recentState==='error'" class="inline-warning" role="status"><el-button text @click="loadRecent">重试最近预测</el-button></p><p v-if="catalog.failed.value" class="inline-warning" role="status">暂无法确认预测模型，行情和自选记录仍可使用。<el-button text @click="catalog.reload">重新检查预测入口</el-button></p></template>
+</p></article></div><PageState v-else-if="listLoading" kind="loading" message="正在读取自选股…"/><PageState v-else-if="listLoaded!==false" kind="empty" message="还没有自选股。先搜索股票，再加入自己的列表。"/><p v-if="marketError" class="inline-warning" role="status">{{marketError}}；自选记录仍可查看和移除。</p><p v-if="recentState==='error'" class="inline-warning" role="status"><el-button text @click="loadRecent">重试最近预测</el-button></p><p v-if="catalog.failed.value" class="inline-warning" role="status">暂无法确认预测模型，行情和自选记录仍可使用。<el-button text @click="catalog.reload">重新检查预测入口</el-button></p></template>
 <style scoped>.watch-cards{display:grid;gap:12px}.watch-card{display:grid;grid-template-columns:minmax(140px,1fr) minmax(115px,.6fr) auto;align-items:center;gap:18px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:18px 22px}.stock-code{font-weight:700;font-size:18px;margin:0}.stock-name,.stock-date,.watch-price small{display:block;color:var(--muted);font-size:13px;margin:2px 0}.latest-prediction{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)}.latest-prediction a{display:inline-flex;align-items:center;min-height:44px}.watch-price strong{display:block;font-size:22px}.watch-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.prediction-entry{display:inline-flex;flex-direction:column;align-items:flex-start}.prediction-entry small{max-width:210px;white-space:normal;font-size:12px;color:var(--muted)}.action-link{font-weight:600;padding:9px}.empty-note{color:var(--muted);padding:24px}.inline-warning{color:#a0481b;font-size:14px}@media(max-width:760px){.watch-card{grid-template-columns:1fr 1fr}.watch-actions{grid-column:1/-1}}@media(max-width:420px){.watch-card{grid-template-columns:1fr}.watch-actions{grid-column:auto}}</style>

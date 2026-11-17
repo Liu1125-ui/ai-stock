@@ -29,3 +29,22 @@ it('opens the preselected stock and enables the return to its watchlist page wit
  expect(api.createPrediction).not.toHaveBeenCalled()
  w.unmount()
 })
+
+it('uses a read-only request to check a known running prediction',async()=>{
+ const model={modelId:'m',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
+ const running={predictionId:'known',state:'RUNNING',expiresAt:'2026-11-17T11:00:00Z'} as api.PredictionRecord
+ vi.mocked(api.publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ vi.mocked(api.createPrediction).mockResolvedValue(running)
+ vi.mocked(api.prediction).mockResolvedValue({...running,state:'SUCCEEDED'})
+ const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,PredictionResult:true}}})
+ try{
+  await flushPromises()
+  await w.get('[data-test="predict"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test="predict"]').text()).toBe('查询原预测状态')
+  await w.get('[data-test="predict"]').trigger('click')
+  await flushPromises()
+  expect(api.prediction).toHaveBeenCalledWith('known')
+  expect(api.createPrediction).toHaveBeenCalledTimes(1)
+ }finally{w.unmount()}
+})

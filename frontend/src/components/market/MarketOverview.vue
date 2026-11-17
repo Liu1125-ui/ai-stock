@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageState from '../PageState.vue'
 import {onMounted, onUnmounted, ref} from 'vue'
 import {marketOverview, type MarketOverviewData} from '../../api/market'
 
@@ -41,12 +42,12 @@ onUnmounted(() => {active = false})
 <template>
   <section class="index-overview" aria-labelledby="index-overview-heading" :aria-busy="loading">
     <h2 id="index-overview-heading">市场概览</h2>
-    <p v-if="loading" class="hint" role="status">正在读取指数行情…</p>
-    <p v-else-if="failed" class="hint" role="status">指数行情暂不可用</p>
+    <PageState v-if="loading" kind="loading" message="正在读取指数行情…"/>
+    <PageState v-else-if="failed" kind="error" :message="report?.snapshot?'指数行情暂不可用，已加载的快照仍可查看。':'指数行情暂不可用'" action-label="重试指数行情" @action="load"/>
+    <PageState v-else-if="report?.freshness==='NO_DATA'" kind="empty" :message="freshnessLabels.NO_DATA"/>
     <p v-else-if="report" class="hint overview-status" role="status">
       {{ freshnessLabels[report.freshness] }}<template v-if="report.freshness === 'STALE' && report.expectedTradeDate"> · 待更新至 {{ report.expectedTradeDate }}</template>
     </p>
-    <button v-if="failed && !loading" type="button" @click="load">重试指数行情</button>
     <div v-if="report?.snapshot" class="index-grid">
       <article v-for="index in report.snapshot.indices" :key="index.indexId" class="index-card">
         <h3>{{ names[index.indexId] }}</h3>

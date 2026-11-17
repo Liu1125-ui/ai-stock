@@ -1,23 +1,30 @@
 <script setup lang="ts">
+import PageState from './components/PageState.vue'
 import {onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {useAuthStore} from './stores/auth'
 import {useWatchlistStore} from './stores/watchlist'
 import {useInboxStore} from './stores/inbox'
 const inbox=useInboxStore()
-const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref('')
+const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref(''),kind=ref<'error'|'expired'>('error'),recovery=ref<'account'|'page'|null>(null)
 watch(()=>auth.profile?.userId,owner=>{if(owner)void inbox.refresh()},{immediate:true})
 watch(()=>auth.profile?.userId,owner=>{if(owner&&error.value==='账号服务暂时无法连接，请稍后重试')error.value=''})
-function pageUnavailable(){error.value='页面资源加载失败，请刷新页面后重试；已保存的数据保留。'}
+function pageUnavailable(){kind.value='error';recovery.value='page';error.value='页面资源加载失败，请刷新页面后重试；已保存的数据保留。'}
 onMounted(()=>window.addEventListener('aistock:page-unavailable',pageUnavailable))
 onUnmounted(()=>window.removeEventListener('aistock:page-unavailable',pageUnavailable))
-onMounted(()=>{void auth.refresh().catch(()=>{error.value='账号服务暂时无法连接，请稍后重试'})})
-function expired(){if(auth.profile){auth.forget();watchlist.clear();error.value='登录已失效，请重新登录';void router.push('/login')}}
+async function checkAccount(){
+ try{await auth.refresh();if(recovery.value==='account')dismissNotice()}
+ catch{kind.value='error';recovery.value='account';error.value='账号服务暂时无法连接，请稍后重试'}
+}
+function dismissNotice(){error.value='';recovery.value=null}
+function runRecovery(){if(recovery.value==='page')window.location.reload();else if(recovery.value==='account')void checkAccount()}
+onMounted(()=>void checkAccount())
+function expired(){if(auth.profile){auth.forget();watchlist.clear();kind.value='expired';recovery.value=null;error.value='登录已失效，请重新登录';void router.push('/login')}}
 onMounted(()=>window.addEventListener('aistock:auth-required',expired))
 onUnmounted(()=>window.removeEventListener('aistock:auth-required',expired))
-async function logout(){try{await auth.signOut();watchlist.clear();await router.push('/login')}catch(e){error.value=(e as Error).message}}
+async function logout(){try{await auth.signOut();watchlist.clear();await router.push('/login')}catch(e){kind.value='error';recovery.value=null;error.value=(e as Error).message}}
 </script>
-<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">行情首页</router-link><router-link v-if="auth.profile" to="/watchlist">我的自选</router-link><router-link v-if="auth.profile" to="/portfolio">我的持仓</router-link><router-link v-if="auth.profile" to="/comparisons">股票对比</router-link><router-link v-if="auth.profile" to="/predictions">预测记录</router-link><router-link v-if="auth.profile" to="/training">训练工作台</router-link><router-link v-if="auth.profile" to="/alerts">预警规则</router-link><router-link v-if="auth.profile" to="/messages">消息中心<span v-if="inbox.count!==null&&inbox.count>0" class="unread-badge" :aria-label="inbox.count+'条未读消息'">{{inbox.count>99?'99+':inbox.count}}</span></router-link><router-link v-if="auth.profile" to="/profile" class="profile-link"><span class="profile-avatar" :data-style="auth.profile.avatarStyle" aria-hidden="true">{{Array.from(auth.profile.nickname)[0]||'我'}}</span>个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><router-link v-if="auth.isAdmin" to="/admin/models">模型管理</router-link><router-link v-if="auth.isAdmin" to="/admin/tasks">任务管理</router-link><router-link v-if="auth.isAdmin" to="/admin/data">行情数据</router-link><router-link v-if="auth.isAdmin" to="/admin/statistics">运营统计</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><el-alert v-if="error" :title="error" type="error" show-icon @close="error=''"/><router-view/></template>
+<template><header class="topbar"><router-link class="brand" to="/">股票时序分析<span>辅助决策系统</span></router-link><nav aria-label="主导航"><router-link to="/">行情首页</router-link><router-link v-if="auth.profile" to="/watchlist">我的自选</router-link><router-link v-if="auth.profile" to="/portfolio">我的持仓</router-link><router-link v-if="auth.profile" to="/comparisons">股票对比</router-link><router-link v-if="auth.profile" to="/predictions">预测记录</router-link><router-link v-if="auth.profile" to="/training">训练工作台</router-link><router-link v-if="auth.profile" to="/alerts">预警规则</router-link><router-link v-if="auth.profile" to="/messages">消息中心<span v-if="inbox.count!==null&&inbox.count>0" class="unread-badge" :aria-label="inbox.count+'条未读消息'">{{inbox.count>99?'99+':inbox.count}}</span></router-link><router-link v-if="auth.profile" to="/profile" class="profile-link"><span class="profile-avatar" :data-style="auth.profile.avatarStyle" aria-hidden="true">{{Array.from(auth.profile.nickname)[0]||'我'}}</span>个人中心</router-link><router-link v-if="auth.isAdmin" to="/admin/users">用户管理</router-link><router-link v-if="auth.isAdmin" to="/admin/models">模型管理</router-link><router-link v-if="auth.isAdmin" to="/admin/tasks">任务管理</router-link><router-link v-if="auth.isAdmin" to="/admin/data">行情数据</router-link><router-link v-if="auth.isAdmin" to="/admin/statistics">运营统计</router-link><template v-if="!auth.profile"><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template><el-button v-else text @click="logout">退出登录</el-button></nav></header><PageState v-if="error" :kind="kind" :message="error" :action-label="recovery==='page'?'刷新页面':recovery==='account'?'重试连接':undefined" dismissible @action="runRecovery" @dismiss="dismissNotice"/><router-view/></template>
 <style>
 .profile-link{display:inline-flex;align-items:center;gap:6px;min-height:44px}.profile-avatar{width:28px;height:28px;display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#e3ebf7;color:#213c67;font-weight:700}.profile-avatar[data-style=ocean]{background:#d7ebff;color:#123d66}.profile-avatar[data-style=jade]{background:#d7f3e4;color:#154b36}.profile-avatar[data-style=plum]{background:#eee2f6;color:#532a66}.profile-avatar[data-style=amber]{background:#fff0cc;color:#5f3a0a}
 .unread-badge{display:inline-block;background:var(--accent);color:#fff;font-size:12px;line-height:20px;min-width:20px;text-align:center;border-radius:10px;padding:0 5px;margin-left:6px}
