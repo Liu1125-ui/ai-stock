@@ -2,6 +2,15 @@ import { createRouter, createWebHistory } from 'vue-router'
 import {installAccountGuards} from './guards'
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to,from,savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path===from.path && !to.hash) return false
+    if (/^#[A-Za-z][A-Za-z0-9_-]*$/.test(to.hash)) {
+      const anchor=document.getElementById(to.hash.slice(1))
+      if(anchor)return {el:anchor}
+    }
+    return {left:0,top:0}
+  },
   routes: [
     { path: '/', component: () => import('../pages/market/MarketHomePage.vue'),meta:{requiresAuth:true} },
     { path:'/market/:id',component:()=>import('../pages/market/MarketAnalysisPage.vue'),meta:{requiresAuth:true} },

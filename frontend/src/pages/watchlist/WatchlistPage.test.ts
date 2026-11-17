@@ -2,6 +2,7 @@ import {expect,it,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import {reactive} from 'vue'
 import {createPinia} from 'pinia'
+import {useAuthStore} from '../../stores/auth'
 import {createRouter,createMemoryHistory} from 'vue-router'
 import ElementPlus,{ElPagination} from 'element-plus'
 import WatchlistPage from './WatchlistPage.vue'
@@ -32,4 +33,35 @@ it('keeps the newer page quotes when an older quote request finishes later',asyn
   expect(wrapper.text()).toContain('22.00')
   expect(wrapper.text()).not.toContain('11.00')
  }finally{wrapper.unmount()}
+})
+
+it('returns to the same watchlist page and restores scroll after the list loads',async()=>{
+ const id='SH600030'
+ const store=reactive({items:[{instrumentId:id,createdAt:'2026-09-24T00:00:00Z'}],total:60,page:1,
+  load:vi.fn(async(page=1)=>{store.page=page}),remove:vi.fn()})
+ vi.mocked(useWatchlistStore).mockReturnValue(store as unknown as ReturnType<typeof useWatchlistStore>)
+ vi.mocked(summaries).mockResolvedValue([])
+ const pinia=createPinia()
+ const auth=useAuthStore(pinia)
+ auth.profile={userId:'return-test',nickname:'测试'} as typeof auth.profile
+ const router=createRouter({history:createMemoryHistory(),routes:[
+  {path:'/watchlist',component:WatchlistPage},{path:'/market/:id',component:{template:'<div>分析</div>'}},
+  {path:'/',component:{template:'<div/>'}},{path:'/alerts',component:{template:'<div/>'}}
+ ]})
+ await router.push('/watchlist?page=3')
+ await router.isReady()
+ const scroll=vi.spyOn(window,'scrollTo').mockImplementation(()=>{})
+ vi.stubGlobal('scrollY',240)
+ const wrapper=mount({template:'<router-view/>'},{global:{plugins:[router,pinia,ElementPlus]}})
+ try{
+  await flushPromises()
+  const analysis=wrapper.findAll('a').find(link=>link.text()==='查看分析')!
+  await analysis.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.from).toBe('/watchlist?page=3')
+  await router.push(String(router.currentRoute.value.query.from))
+  await flushPromises()
+  expect(store.load).toHaveBeenLastCalledWith(3)
+  expect(scroll).toHaveBeenLastCalledWith(0,240)
+ }finally{wrapper.unmount();scroll.mockRestore();vi.unstubAllGlobals()}
 })

@@ -5,7 +5,7 @@ import {createPinia,setActivePinia} from 'pinia'
 import {useAuthStore} from '../../stores/auth'
 import PredictionPage from './PredictionPage.vue'
 import * as api from '../../api/predictions'
-vi.mock('vue-router',()=>({useRoute:()=>({params:{id:'SH600030'}})}))
+vi.mock('vue-router',()=>({useRoute:()=>({params:{id:'SH600030'},query:{from:'/watchlist?page=2'}})}))
 vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(),createPrediction:vi.fn(),prediction:vi.fn()}))
 beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'user-one',role:'USER'} as never})
 describe('five day prediction',()=>{
@@ -16,4 +16,16 @@ it('clears a prior successful curve before starting another prediction that fail
  const {default:PredictionResult}=await import('./PredictionResult.vue');const base={modelId:'33333333-3333-3333-3333-333333333333',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
  vi.mocked(api.publishedModels).mockResolvedValue({items:[base],headRevision:1});vi.mocked(api.createPrediction).mockResolvedValueOnce({predictionId:'old-success',state:'SUCCEEDED'} as api.PredictionRecord).mockRejectedValueOnce(new Error('本次连接失败'))
  const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,PredictionResult:{props:['record'],template:'<p data-test="result">{{record.predictionId}}</p>'}}}});await flushPromises();await w.get('[data-test="predict"]').trigger('click');await flushPromises();expect(w.get('[data-test="result"]').text()).toBe('old-success');await w.get('[data-test="predict"]').trigger('click');await flushPromises();expect(w.find('[data-test="result"]').exists()).toBe(false);w.unmount();void PredictionResult
+})
+
+it('opens the preselected stock and enables the return to its watchlist page without creating a request',async()=>{
+ vi.mocked(api.publishedModels).mockResolvedValue({items:[],headRevision:0})
+ const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:{
+  props:['to'],template:'<a :data-page="to.query?.page"><slot/></a>',
+ }}}})
+ await flushPromises()
+ expect(w.text()).toContain('SH600030 · 五交易日预测')
+ expect(w.get('a[data-page="2"]').text()).toContain('返回自选股')
+ expect(api.createPrediction).not.toHaveBeenCalled()
+ w.unmount()
 })
