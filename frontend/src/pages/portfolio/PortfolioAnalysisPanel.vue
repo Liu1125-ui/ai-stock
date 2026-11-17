@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SavedResultNotice from '../../components/SavedResultNotice.vue'
 import {computed,onUnmounted,ref,watch} from 'vue'
 import {useAuthStore} from '../../stores/auth'
 import {ApiError} from '../../api/auth'
@@ -41,14 +42,15 @@ onUnmounted(()=>{epoch++;historySequence++;resultSequence++;operationSequence++}
 </script>
 <template>
 <section class="valuation-panel" aria-labelledby="portfolio-analysis-heading">
- <header class="valuation-heading"><div><p class="eyebrow">已保存的估值分析</p><h2 id="portfolio-analysis-heading">看看这份持仓的估值</h2><p class="hint">按已发布的未复权收盘价估算。点击才生成，刷新只读取已保存结果。</p></div><button class="primary" data-test="portfolio-generate" :disabled="!canGenerate" @click="generate">{{busy?'正在处理…':'生成估值分析'}}</button></header>
+ <header class="valuation-heading"><div><p class="eyebrow">已保存的估值分析</p><h2 id="portfolio-analysis-heading">看看这份持仓的估值</h2><p class="hint">按已发布的未复权收盘价估算。点击才生成，刷新只读取已保存结果。</p></div><button class="primary" data-test="portfolio-generate" :disabled="!canGenerate" @click="generate">{{busy?'正在处理…':selected?'按当前持仓生成新估值':'生成估值分析'}}</button></header>
  <p v-if="error" role="alert" class="analysis-warning">{{error}}</p><p v-if="storageNotice" role="status">{{storageNotice}}</p>
  <div v-if="requestId" class="operation-row"><span v-if="pending" role="status">原请求尚未确认完成，请先查询状态。</span><span v-else>原请求已核对，可查看记录或主动生成新分析。</span><button data-test="portfolio-recover" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
  <p v-if="initializing||resultLoading" role="status">正在读取已保存的分析…</p>
  <template v-if="selected">
+  <SavedResultNotice label="历史估值" :saved-at="selected.createdAt"><span>估值截止日 {{selected.asOfDate}}</span><span>持仓版本 {{selected.bookRevision}}</span></SavedResultNotice>
   <div class="snapshot-context"><strong>{{stateLabels[selected.state]}}</strong><span>覆盖 {{selected.valuedCount}} / {{selected.positionCount}} 只</span><span>{{freshnessLabels[selected.freshness]}}</span></div>
   <p v-if="currentBookRevision===null" class="analysis-warning">暂无法核对当前持仓版本</p><p v-else-if="currentBookRevision!==selected.bookRevision" class="analysis-warning">持仓已修改，当前分析基于旧版本。以下数量、成本和价格均来自当次保存的依据。</p><p v-else class="hint small">与当前持仓版本一致 · 保存版本 {{selected.bookRevision}}</p>
-  <p class="hint small">本次截止日 {{selected.asOfDate}}；实际价格日期见各行。数据读取于 {{selected.capturedAt}}，不是实时行情，也不代表当时已知的信息。</p>
+  <p class="hint small">实际价格日期见各行。数据读取于 {{selected.capturedAt}}。</p>
   <p v-if="selected.state==='PARTIAL'||selected.state==='MIXED_DATES'" class="analysis-warning">{{selected.mixedDates?'价格日期不一致；':''}}这里只展示可估值部分合计，不代表完整组合，不计算组合占比与集中度。</p>
   <p v-if="selected.state==='EMPTY'" class="hint">本次没有持仓，未读取报价，不计算收益率或占比。</p>
   <h3>{{amountTitle}}</h3>

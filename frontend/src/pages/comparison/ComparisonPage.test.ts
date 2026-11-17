@@ -18,3 +18,19 @@ it('keeps selections and disables creation when a stock has insufficient coverag
 it.each(['missing','running','expired','failed'] as const)('refresh restores %s operation with no automatic post',async state=>{const original={requestId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',instrumentIds:['SH600030','SH600276'],from:'2026-07-09',to:'2026-10-09',evidenceIds:options.stocks.map(s=>s.evidenceId!)};sessionStorage.setItem('aistock:comparison-pending:owner',JSON.stringify(original));vi.mocked(api.createComparison).mockClear();if(state==='missing')vi.mocked(api.comparisonOperation).mockRejectedValueOnce(Object.assign(new Error('not found'),{status:404}));else vi.mocked(api.comparisonOperation).mockResolvedValueOnce({requestId:original.requestId,state:state==='failed'?'FAILED':'RUNNING',comparisonId:null,errorCode:state==='failed'?'COMPARISON_MARKET_UNAVAILABLE':null,leaseUntil:'2026-10-13T00:00:00Z',expired:state==='expired'});const {w}=await page('/comparisons');await flushPromises();expect(api.comparisonOperation).toHaveBeenCalledWith(original.requestId);expect(api.createComparison).not.toHaveBeenCalled();if(state==='missing')expect(w.text()).toContain('重试原请求');if(state==='expired')expect(w.text()).toContain('恢复原请求');if(state==='failed')expect(w.text()).toContain('准备重新计算');if(state==='running')expect(w.text()).not.toContain('恢复原请求');w.unmount()})
 
 it('ignores historical detail arriving after a new result completes',async()=>{let old!:(v:typeof result)=>void;vi.mocked(api.comparisonResult).mockReturnValueOnce(new Promise(resolve=>{old=resolve}));const fresh={...result,comparisonId:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'};vi.mocked(api.comparisonResult).mockResolvedValueOnce(fresh);vi.mocked(api.createComparison).mockResolvedValueOnce({requestId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',state:'SUCCEEDED',comparisonId:fresh.comparisonId,errorCode:null,leaseUntil:null,expired:false});const {w,router}=await page('/comparisons?ids=SH600030,SH600276&comparisonId='+result.comparisonId);await flushPromises();await w.get('[data-test="compare-start"]').trigger('click');await flushPromises();old(result);await flushPromises();expect(router.currentRoute.value.query.comparisonId).toBe(fresh.comparisonId);expect(w.findComponent({name:'ComparisonResult'}).props('result').comparisonId).toBe(fresh.comparisonId);w.unmount()})
+
+it('prepares a fresh comparison from saved stocks without submitting or replacing history',async()=>{
+ const saved={...result,stocks:[...result.stocks,{...result.stocks[0]!,instrumentId:'SH600276'}]}
+ vi.mocked(api.comparisonResult).mockResolvedValueOnce(saved)
+ vi.mocked(api.comparisonOptions).mockClear()
+ vi.mocked(api.createComparison).mockClear()
+ const {w,router}=await page('/comparisons?comparisonId='+result.comparisonId)
+ await flushPromises()
+ await w.get('[data-test="comparison-prepare-new"]').trigger('click')
+ await flushPromises()
+ expect(api.comparisonOptions).toHaveBeenCalledWith(saved.stocks.map(s=>s.instrumentId),'3M')
+ expect(api.createComparison).not.toHaveBeenCalled()
+ expect(router.currentRoute.value.query.comparisonId).toBe(result.comparisonId)
+ expect(w.findComponent({name:'ComparisonResult'}).props('result').comparisonId).toBe(result.comparisonId)
+ w.unmount()
+})
