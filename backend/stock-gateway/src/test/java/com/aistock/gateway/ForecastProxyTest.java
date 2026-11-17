@@ -32,4 +32,18 @@ class ForecastProxyTest {
   verify(client).post(eq("predictions/fusion-preview"),argThat(h->
       "AISTOCK_SESSION=fixture".equals(h.get("Cookie"))&&"csrf".equals(h.get("X-XSRF-TOKEN"))),any(byte[].class));
  }
+
+ @Test void latestByInstrumentForwardsOnlyTheLimitedStockList() throws Exception {
+  var client=mock(ForecastPublicClient.class);
+  when(client.get(anyString(),anyMap(),anyMap())).thenReturn(ResponseEntity.ok("[]".getBytes()));
+  var mvc=MockMvcBuilders.standaloneSetup(new ForecastApiProxyController(client,new ObjectMapper()))
+      .setControllerAdvice(new ApiExceptionHandler()).build();
+  String path="/api/v1/predictions/latest-by-instrument";
+  mvc.perform(get(path).param("ids","SH600030,SZ000002")).andExpect(status().isOk());
+  mvc.perform(get(path).param("ids","SH600030","SZ000002")).andExpect(status().isBadRequest());
+  mvc.perform(get(path).param("ids","SH600030").param("ownerId","forged")).andExpect(status().isBadRequest());
+  mvc.perform(post(path)).andExpect(status().isNotFound());
+  verify(client).get(eq("predictions/latest-by-instrument"),eq(Map.of("ids","SH600030,SZ000002")),anyMap());
+  verifyNoMoreInteractions(client);
+ }
 }

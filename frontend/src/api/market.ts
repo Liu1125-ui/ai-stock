@@ -1,5 +1,5 @@
 import {request} from './auth'
-export interface Summary{instrumentId:string;state:'AVAILABLE'|'NO_DATA'|'UNAVAILABLE';versionId:string|null;provider:string|null;priceBasis:'RAW';lastTradeDate:string|null;close:string|null;freshness:'FRESH'|'STALE'|'UNKNOWN';lastUpdateError:string|null;displayName?:string|null;displayNameVerified?:boolean;listingStatus?:string}
+export interface Summary{instrumentId:string;state:'AVAILABLE'|'NO_DATA'|'UNAVAILABLE';versionId:string|null;provider:string|null;priceBasis:'RAW';lastTradeDate:string|null;close:string|null;freshness:'FRESH'|'STALE'|'UNKNOWN';lastUpdateError:string|null;dailyChangePercent?:string|null;displayName?:string|null;displayNameVerified?:boolean;listingStatus?:string}
 export interface Instrument{instrumentId:string;ticker:string;displayName:string;displayNameVerified:boolean;listingStatus:string;forecastCapability:'NOT_EVALUATED'|'UNAVAILABLE';forecastReason:string;summary:Summary}
 export interface InstrumentPage{items:Instrument[];page:number;size:number;total:number}
 export interface DailyPoint{date:string;open:string;high:string;low:string;close:string;volumeShares:string|null;amountYuan:string|null;tradeStatus:number;ma5:string|null;ma10:string|null;ma20:string|null;dif:string|null;dea:string|null;macd:string|null;rsi14:string|null}

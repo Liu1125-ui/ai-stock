@@ -1,6 +1,7 @@
 import {expect,it,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import {reactive} from 'vue'
+import {createPinia} from 'pinia'
 import {createRouter,createMemoryHistory} from 'vue-router'
 import ElementPlus,{ElPagination} from 'element-plus'
 import WatchlistPage from './WatchlistPage.vue'
@@ -21,7 +22,7 @@ it('keeps the newer page quotes when an older quote request finishes later',asyn
  vi.mocked(summaries).mockReturnValueOnce(old).mockResolvedValueOnce([make(b,'22.000000')])
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/watchlist',component:WatchlistPage},{path:'/market/:id',component:{template:'<div/>'}}]})
  await router.push('/watchlist');await router.isReady()
- const wrapper=mount(WatchlistPage,{global:{plugins:[router,ElementPlus]}})
+ const wrapper=mount(WatchlistPage,{global:{plugins:[router,ElementPlus,createPinia()]}})
  try{
   await flushPromises()
   expect(wrapper.find('a[href*=comparisons]').attributes('href')).toContain('SH600030')

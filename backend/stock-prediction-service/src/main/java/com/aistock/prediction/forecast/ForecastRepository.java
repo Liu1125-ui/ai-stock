@@ -24,6 +24,26 @@ public final class ForecastRepository {
       (row,index)->record(row),parameters.toArray());
  }
  public Page list(UUID user,int page){if(page<1||page>10000)throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);return tx.execute(s->{guard(user);long total=jdbc.queryForObject("select count(*) from forecast_request where user_id=? and hidden=false",Long.class,user.toString());return new Page(jdbc.query("select * from forecast_request where user_id=? and hidden=false order by created_at desc,prediction_id desc limit 20 offset ?",(r,n)->record(r),user.toString(),(page-1)*20),total,page,20);});}
+ public record Latest(String instrumentId,UUID predictionId,String state,int horizon,Instant createdAt) {}
+ public List<Latest> latestByInstrument(UUID owner,List<String> input) {
+  if(input==null||input.isEmpty()||input.size()>20||input.stream().anyMatch(id->id==null||!id.matches("(SH|SZ)[0-9]{6}")))
+      throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
+  var ids=List.copyOf(new LinkedHashSet<>(input));
+  var parameters=new ArrayList<Object>();
+  parameters.add(Timestamp.from(clock.instant()));
+  parameters.add(owner.toString());
+  parameters.addAll(ids);
+  var placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+  return jdbc.query("""
+      select instrument_id,prediction_id,effective_state,horizon,created_at from (
+        select instrument_id,prediction_id,horizon,created_at,
+           case when state='RUNNING' and expires_at<=? then 'FAILED' else state end as effective_state,
+           row_number() over(partition by instrument_id order by created_at desc,prediction_id desc) as row_rank
+        from forecast_request where user_id=? and hidden=false and instrument_id in (%s)
+      ) recent where row_rank=1 order by instrument_id
+      """.formatted(placeholders),(row,n)->new Latest(row.getString(1),UUID.fromString(row.getString(2)),
+        row.getString(3),row.getInt(4),row.getTimestamp(5).toInstant()),parameters.toArray());
+ }
  public Record hide(UUID user,UUID id){return tx.execute(s->{guard(user);find(user,id);jdbc.update("update forecast_request set hidden=true where user_id=? and prediction_id=?",user.toString(),id.toString());return find(user,id);});}
  public boolean succeed(UUID user,UUID id,JsonNode snapshot){return succeed(user,id,1,snapshot);}
  public boolean succeed(UUID user,UUID id,long generation,JsonNode snapshot){return tx.execute(s->{guard(user);checked(user,id,generation);return jdbc.update("update forecast_request set state='SUCCEEDED',snapshot_json=?,error_code=null,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING' and snapshot_json is null and expires_at>?",json(snapshot),Timestamp.from(clock.instant()),user.toString(),id.toString(),generation,Timestamp.from(clock.instant()))==1;});}

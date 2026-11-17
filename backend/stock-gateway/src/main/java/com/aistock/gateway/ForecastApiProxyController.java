@@ -10,6 +10,11 @@ import com.aistock.common.*;import com.fasterxml.jackson.databind.ObjectMapper;i
        ||!query.keySet().equals(Set.of("before"))||request.getParameterValues("before").length!=1))
     throw new BusinessException("TRAINING_REQUEST_INVALID","训练请求格式不正确",HttpStatus.BAD_REQUEST);
    if(query.containsKey("before"))safe.put("before",query.get("before"));
+  }else if(path.equals("/api/v1/predictions/latest-by-instrument")){
+   if(!query.keySet().equals(Set.of("ids"))||request.getParameterValues("ids").length!=1
+       ||query.get("ids").length()>179||!query.get("ids").matches("(SH|SZ)[0-9]{6}(,(SH|SZ)[0-9]{6}){0,19}"))
+    throw new BusinessException("PREDICTION_REQUEST_INVALID","股票列表格式不正确",HttpStatus.BAD_REQUEST);
+   safe.put("ids",query.get("ids"));
   }else if(query.containsKey("page"))safe.put("page",query.get("page"));
   byte[] body=new byte[0];
   if("POST".equals(method)){

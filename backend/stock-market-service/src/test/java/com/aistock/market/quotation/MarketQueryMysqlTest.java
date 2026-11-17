@@ -30,4 +30,15 @@ import org.junit.jupiter.api.*;import static org.junit.jupiter.api.Assertions.*;
         assertEquals("NO_DATA",b.path("state").asText());
         var unknown=service(f).summaries(List.of("SH999999")).get(0);assertEquals("UNAVAILABLE",unknown.state());
         var missing=mapper.valueToTree(unknown);assertTrue(missing.path("displayName").isNull());assertFalse(missing.path("displayNameVerified").asBoolean());assertEquals("UNKNOWN",missing.path("listingStatus").asText());
-    }}
+    }
+    @Test void dailyChangeRequiresTwoAdjacentTradingSessions(){
+        var f=new MarketDatabaseFixture();
+        var cal=new ArrayList<TradingDay>();
+        for(int i=0;i<100;i++)cal.add(new TradingDay(LocalDate.of(2026,6,17).plusDays(i),true));
+        publish(f,cal);
+        var s=service(f);
+        assertEquals("0.9259",s.summaries(List.of("SH600030")).get(0).dailyChangePercent());
+        f.jdbc().update("delete from market_daily_bar where trade_date='2026-09-23'");
+        assertNull(s.summaries(List.of("SH600030")).get(0).dailyChangePercent());
+    }
+}

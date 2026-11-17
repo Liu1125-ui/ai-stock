@@ -84,4 +84,17 @@ import static com.aistock.prediction.forecast.ForecastRecords.*;
   setup.f.jdbc.update("update model_version set status='OFFLINE' where model_id=?",second.modelId().toString());
   code("MODEL_NOT_PUBLISHED",()->fusion.preview(USER,List.of(a,b)));
  }
+
+ @Test void latestByInstrumentReturnsOnlyOwnersVisibleRecords(){
+  var s=new Setup();
+  var first=s.service.create(USER,s.input());
+  s.time.set(NOW.plusSeconds(1));
+  var newer=s.service.create(USER,s.input());
+  s.time.set(NOW.plusSeconds(2));
+  s.service.create(UUID.randomUUID(),s.input());
+  assertEquals(newer.predictionId(),s.records.latestByInstrument(USER,List.of("SH600030","SZ000002")).get(0).predictionId());
+  s.records.hide(USER,newer.predictionId());
+  assertEquals(first.predictionId(),s.records.latestByInstrument(USER,List.of("SH600030")).get(0).predictionId());
+  assertTrue(s.records.latestByInstrument(UUID.randomUUID(),List.of("SH600030")).isEmpty());
+ }
 }
