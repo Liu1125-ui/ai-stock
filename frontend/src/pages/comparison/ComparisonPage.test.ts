@@ -5,9 +5,13 @@ import ElementPlus,{ElSelect} from 'element-plus'
 import ComparisonPage from './ComparisonPage.vue'
 import * as api from '../../api/comparisons'
 import {options,result} from './fixtures'
+import {listWatchlist} from '../../api/watchlist'
+import {listPositions} from '../../api/positions'
 vi.mock('../../api/comparisons',()=>({comparisonOptions:vi.fn(),createComparison:vi.fn(),comparisonOperation:vi.fn(),comparisonResult:vi.fn(),comparisonHistory:vi.fn()}))
 vi.mock('../../api/market',()=>({searchInstruments:vi.fn().mockResolvedValue({items:[{instrumentId:'SH600030',displayName:'中信证券'},{instrumentId:'SH600276',displayName:'恒瑞医药'}]})}))
 vi.mock('../../stores/auth',()=>({useAuthStore:()=>({profile:{userId:'owner'}})}))
+vi.mock('../../api/watchlist',()=>({listWatchlist:vi.fn()}))
+vi.mock('../../api/positions',()=>({listPositions:vi.fn()}))
 beforeEach(()=>{sessionStorage.clear();vi.mocked(api.comparisonOptions).mockResolvedValue(options);vi.mocked(api.comparisonResult).mockResolvedValue(result)})
 async function page(url='/comparisons?ids=SH600030,SH600276'){const router=createRouter({history:createMemoryHistory(),routes:[{path:'/comparisons',component:ComparisonPage}]});await router.push(url);await router.isReady();return {router,w:mount(ComparisonPage,{global:{plugins:[router,ElementPlus],stubs:{ComparisonResult:true,ComparisonHistory:true,ComparisonAiPanel:true}}})}}
 it('defaults to three months and prevents duplicate creation while preserving timed-out input',async()=>{let fail!:(e:Error)=>void;vi.mocked(api.createComparison).mockImplementationOnce(()=>new Promise((_,reject)=>{fail=reject}));const {w}=await page();await flushPromises();expect(api.comparisonOptions).toHaveBeenCalledWith(['SH600030','SH600276'],'3M');const button=w.get('[data-test="compare-start"]');await button.trigger('click');await button.trigger('click');expect(api.createComparison).toHaveBeenCalledTimes(1);fail(new Error('连接失败'));await flushPromises();expect(w.text()).toContain('连接失败');expect(sessionStorage.length).toBe(1);expect(w.text()).toContain('查询原请求状态');w.unmount()})
@@ -33,4 +37,21 @@ it('prepares a fresh comparison from saved stocks without submitting or replacin
  expect(router.currentRoute.value.query.comparisonId).toBe(result.comparisonId)
  expect(w.findComponent({name:'ComparisonResult'}).props('result').comparisonId).toBe(result.comparisonId)
  w.unmount()
+})
+
+it('allows choosing across owned sources without automatically creating a comparison',async()=>{
+ vi.mocked(api.createComparison).mockClear()
+ vi.mocked(listWatchlist).mockResolvedValue({items:[{instrumentId:'SH600030',createdAt:''}],page:1,size:20,total:1})
+ vi.mocked(listPositions).mockResolvedValue({bookRevision:'1',items:[{instrumentId:'SH600276'} as Awaited<ReturnType<typeof listPositions>>['items'][number]]})
+ const {w}=await page('/comparisons?source=watchlist')
+ try {
+  await flushPromises()
+  await w.get('[data-source-stock="SH600030"]').trigger('click')
+  await w.get('[data-source="portfolio"]').trigger('click')
+  await flushPromises()
+  await w.get('[data-source-stock="SH600276"]').trigger('click')
+  await flushPromises()
+  expect(api.comparisonOptions).toHaveBeenLastCalledWith(['SH600030','SH600276'],'3M')
+  expect(api.createComparison).not.toHaveBeenCalled()
+ }finally{w.unmount()}
 })

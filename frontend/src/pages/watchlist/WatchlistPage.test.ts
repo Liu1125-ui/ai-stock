@@ -26,7 +26,7 @@ it('keeps the newer page quotes when an older quote request finishes later',asyn
  const wrapper=mount(WatchlistPage,{global:{plugins:[router,ElementPlus,createPinia()]}})
  try{
   await flushPromises()
-  expect(wrapper.find('a[href*=comparisons]').attributes('href')).toContain('SH600030')
+  expect(wrapper.find('a[href*=comparisons]').attributes('href')).toBe('/comparisons?source=watchlist')
   wrapper.findComponent(ElPagination).vm.$emit('current-change',2)
   await flushPromises()
   resolveOld([make(a,'11.000000')]);await flushPromises()
