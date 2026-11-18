@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportSavedResult from '../../components/ExportSavedResult.vue'
 import SavedResultChanges from '../../components/SavedResultChanges.vue'
 import {portfolioChanges} from '../../components/savedResultChanges'
 import SavedResultNotice from '../../components/SavedResultNotice.vue'
@@ -52,7 +53,7 @@ onUnmounted(()=>{epoch++;historySequence++;resultSequence++;operationSequence++}
  <div v-if="requestId" class="operation-row"><span v-if="pending" role="status">原请求尚未确认完成，请先查询状态。</span><span v-else>原请求已核对，可查看记录或主动生成新分析。</span><button data-test="portfolio-recover" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
  <p v-if="initializing||resultLoading" role="status">正在读取已保存的分析…</p>
 <SavedResultChanges :owner="owner" :snapshot="portfolioChanges(selected)"/> <template v-if="selected">
-  <SavedResultNotice label="历史估值" :saved-at="selected.createdAt"><span>估值截止日 {{selected.asOfDate}}</span><span>持仓版本 {{selected.bookRevision}}</span></SavedResultNotice>
+  <SavedResultNotice label="历史估值" :saved-at="selected.createdAt"><span>估值截止日 {{selected.asOfDate}}</span><span>持仓版本 {{selected.bookRevision}}</span></SavedResultNotice><ExportSavedResult :record="selected" private-record/>
   <div class="snapshot-context"><strong>{{stateLabels[selected.state]}}</strong><span>覆盖 {{selected.valuedCount}} / {{selected.positionCount}} 只</span><span>{{freshnessLabels[selected.freshness]}}</span></div>
   <p v-if="currentBookRevision===null" class="analysis-warning">暂无法核对当前持仓版本</p><p v-else-if="currentBookRevision!==selected.bookRevision" class="analysis-warning">持仓已修改。这份估值保留生成时的数量、成本和收盘价。可按当前持仓生成一份新估值。</p><p v-else class="hint small">与当前持仓版本一致。行情日期和报价仍以这份保存记录为准。</p>
   <p class="hint small">实际价格日期见各行。数据读取于 {{selected.capturedAt}}。</p>
