@@ -13,6 +13,18 @@ import com.aistock.common.BusinessException;import com.fasterxml.jackson.databin
  int triggers(){return jdbc.queryForObject("select count(*) from alert_trigger where owner_id=?",Integer.class,owner.toString());}int messages(){return jdbc.queryForObject("select count(*) from inbox_message where owner_id=?",Integer.class,owner.toString());}
  @Test void savesTriggerMessageAndReceiptExactlyOnceAndRejectsOperationConflict(){var r=request();var first=service.evaluate(r);assertEquals("TRIGGERED",first.state());assertEquals(first,service.evaluate(r));assertEquals(first,service.receipt(r.operationId()));assertEquals(1,triggers());assertEquals(1,messages());assertEquals("ALERT_OPERATION_CONFLICT",assertThrows(BusinessException.class,()->service.evaluate(new AlertEvaluationRecords.EvaluateRequest(r.operationId(),r.ruleId(),r.revision(),UUID.randomUUID(),r.leaseUntil()))).code());verify(market,times(1)).read(evidence.id());}
  @Test void twoConcurrentOperationsForSameDayHaveOnlyOneMessage()throws Exception{var pool=Executors.newFixedThreadPool(2);try{var results=pool.invokeAll(List.<Callable<AlertEvaluationRecords.EvaluationReceipt>>of(()->service.evaluate(request()),()->service.evaluate(request())));var states=new HashSet<String>();for(var result:results)states.add(result.get().state());assertEquals(Set.of("TRIGGERED","ALREADY_TRIGGERED"),states);assertEquals(1,triggers());assertEquals(1,messages());}finally{pool.shutdownNow();}}
+ @Test void exposesCheckForTheOwnedCurrentRevisionWithVerifiedDate(){
+  rule=rules.patch(owner,rule.id(),new AlertRecords.Patch(0L,null,"25.91",null));
+  assertEquals("NOT_MET",service.evaluate(request()).state());
+  var check=rules.list(owner,1,20).recentChecks().get(rule.id());
+  assertNotNull(check);
+  assertEquals("NOT_MET",check.state());
+  assertEquals(evidence.tradeDate(),check.tradeDate());
+  assertEquals(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS),check.checkedAt());
+  assertTrue(rules.list(UUID.randomUUID(),1,20).recentChecks().isEmpty());
+  rule=rules.patch(owner,rule.id(),new AlertRecords.Patch(rule.revision(),null,null,false));
+  assertFalse(rules.list(owner,1,20).recentChecks().containsKey(rule.id()));
+ }
  @Test void equalityIsNotMet(){rule=rules.patch(owner,rule.id(),new AlertRecords.Patch(0L,null,"25.91",null));assertEquals("NOT_MET",service.evaluate(request()).state());assertEquals(0,messages());}
  @Test void disabledAccountDoesNotTriggerAndDependencyFailureIsRecoverable(){when(accounts.context(owner)).thenReturn(new AlertMailAccountClient.AccountContext(owner,"DISABLED",7,true,clock.instant()));assertEquals("SKIPPED_INACTIVE",service.evaluate(request()).state());assertEquals(0,messages());when(accounts.context(owner)).thenThrow(AlertRemoteHttp.unavailable());assertEquals("FAILED",service.evaluate(request()).state());assertEquals(0,triggers());}
  @Test void ruleRevisionChangeDuringExternalReadPreventsTrigger(){var r=request();when(market.read(evidence.id())).thenAnswer(call->{rules.patch(owner,rule.id(),new AlertRecords.Patch(0L,null,null,false));return evidence;});assertEquals("SKIPPED_RULE_CHANGED",service.evaluate(r).state());assertEquals(0,messages());}
