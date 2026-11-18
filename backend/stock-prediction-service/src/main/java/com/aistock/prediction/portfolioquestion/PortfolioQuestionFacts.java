@@ -3,7 +3,7 @@ import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.no
 import static com.aistock.prediction.portfolioquestion.PortfolioQuestionRecords.*;
 /** Builds an allowlist from one stored valuation. Never forwards the original snapshot. */
 public final class PortfolioQuestionFacts {
- public static final String PROMPT="portfolio-question-v1",KNOWLEDGE="portfolio-knowledge-v1",OUTPUT="portfolio-answer-v1";
+ public static final String PROMPT="portfolio-question-v2",KNOWLEDGE="portfolio-knowledge-v1",OUTPUT="portfolio-answer-v1";
  private PortfolioQuestionFacts(){}
  public static Facts build(JsonNode saved,String question,String model,ObjectMapper m){return build(saved,question,model,m,1800,98304);}
  public static Facts build(JsonNode saved,String question,String model,ObjectMapper m,int maxFacts,int maxBytes){try{var values=inspect(saved);if(saved.path("valuedCount").asInt()==0)throw PortfolioQuestionInput.unavailable();if(model==null||model.isBlank()||model.length()>128)throw PortfolioQuestionInput.evidence();String normalized=PortfolioQuestionInput.normalize(question);if(values.size()>Math.min(1800,maxFacts)||m.writeValueAsBytes(values).length>Math.min(98304,maxBytes))throw PortfolioQuestionInput.budget();

@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 
 /** Frozen business facts; AI never receives raw series or supplies numbers. */
 public final class ComparisonAiFacts {
-    public static final String PROMPT="grounded-comparison-v1";
+    public static final String PROMPT="grounded-comparison-v2";
     public record Facts(Map<String,String> values,JsonNode context,String hash) {}
     private static final Map<String,String> LABELS=Map.of("RETURN","区间涨跌幅","VOLATILITY","年化波动率","DRAWDOWN","最大回撤","VOLUME","日均成交量");
     private static final Map<String,String> FIELDS=Map.of("RETURN","intervalReturn","VOLATILITY","annualizedVolatility","DRAWDOWN","maxDrawdown","VOLUME","meanVolume");
@@ -36,9 +36,11 @@ public final class ComparisonAiFacts {
                 }
             }
             facts.put("STOCKS","本次比较"+String.join("、",stocks.stream().map(n->text(n,"instrumentId")).toList()));
-            facts.put("REQUEST_RANGE","请求范围为"+requested);facts.put("ACTUAL_RANGE",actual);
+            facts.put("REQUEST_RANGE","请求区间为"+requested);facts.put("ACTUAL_RANGE",actual);
             facts.put("BASIS_LIMIT","口径为baostock后复权收盘价，指标按comparison-v1计算，年化约定252个交易日；成交量单位为股，股数不等同于资金流动性");
-            facts.put("FRESHNESS_LIMIT","只解释截至"+text(saved.path("requestedRange"),"to")+"的固定历史记录，不代表当前最新行情");
+            facts.put("FRESHNESS_LIMIT",saved.path("actualRange").isNull()
+                ?"这份历史记录缺少共同有效区间，行情覆盖以各股保存证据为准"
+                :"这份历史记录的共同有效区间截止日为"+text(saved.path("actualRange"),"to")+"。行情覆盖以当次保存证据为准");
             facts.put("HISTORY_LIMIT","历史差异只用于理解这段样本，不能据此确定未来表现或收益");
             facts.put("DATA_LIMIT",issues(stocks));
             facts.put("RETURN_RELATIONS",relations(stocks,"RETURN"));facts.put("VOL_RELATIONS",relations(stocks,"VOLATILITY"));

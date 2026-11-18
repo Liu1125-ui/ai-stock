@@ -1,3 +1,4 @@
+import {priceBasisLabel} from './priceBasisLabel'
 import type {ComparisonResult} from '../api/comparisons'
 import type {PortfolioAnalysis} from '../api/portfolioAnalyses'
 import type {PredictionRecord} from '../api/predictions'
@@ -17,8 +18,8 @@ export function toCsv(rows:readonly Row[]){
  return '\uFEFF'+rows.map(row=>row.map(encode).join(',')).join('\r\n')+'\r\n'
 }
 
-function metadata(id:string,savedAt:string,label:string):Row[]{
- return [header,['记录','','','记录类型',label],['记录','','','记录编号',id],['记录','','','保存时间',savedAt,'','ISO 8601']]
+function metadata(id:string,savedAt:string,label:string,timeLabel='保存时间'):Row[]{
+ return [header,['记录','','','记录类型',label],['记录','','','记录编号',id],['记录','','',timeLabel,savedAt,'','ISO 8601']]
 }
 function details(group:string,stock:string,date:string,fields:readonly (readonly [string,Cell])[]):Row[]{
  return fields.map(([label,value])=>[group,stock,date,label,value])
@@ -29,7 +30,7 @@ export function comparisonCsv(record:ComparisonResult):Row[]{
  rows.push(...details('口径与期间','','',[
   ['请求区间开始',record.requestedRange.from],['请求区间结束',record.requestedRange.to],
   ['共同有效区间开始',record.actualRange?.from],['共同有效区间结束',record.actualRange?.to],
-  ['数据来源',record.provider],['价格口径',record.basis],['计算版本',record.formulaVersion],
+  ['数据来源',record.provider],['价格口径',priceBasisLabel(record.basis)],['计算版本',record.formulaVersion],
   ['年化交易日数',record.annualizationDays],['来源校验',record.sourceHash],
  ]))
  const metrics=[['intervalReturn','区间涨跌幅'],['annualizedVolatility','年化波动率'],['maxDrawdown','最大回撤'],['meanVolume','日均成交量']] as const
@@ -51,10 +52,10 @@ export function comparisonCsv(record:ComparisonResult):Row[]{
 export function predictionCsv(record:PredictionRecord):Row[]|null{
  if(record.state!=='SUCCEEDED'||!record.snapshot)return null
  const {input,prediction}=record.snapshot
- const rows=metadata(record.predictionId,record.createdAt,'五交易日预测')
+ const rows=metadata(record.predictionId,record.createdAt,'五交易日预测','提交时间')
  rows.push(...details('预测依据',record.instrumentId,input.originDate,[
   ['预测原点',input.originDate],['原点收盘价（元）',input.originRawClose],['数据来源',input.provider],
-  ['预测价格口径',prediction.referenceBasis],['原始行情版本',input.rawVersionId],['预测输入版本',input.inputVersionId],
+  ['预测价格口径',priceBasisLabel(prediction.referenceBasis)],['原始行情版本',input.rawVersionId],['预测输入版本',input.inputVersionId],
   ['输入校验',input.inputHash],['模型制品',record.modelSnapshot.artifactId],['模型发布版本',prediction.publicationRevision],
   ['模型训练截止日',record.modelSnapshot.manifest.trainingCutoff],['模型权重校验',record.modelSnapshot.checkpointHash],
  ]))
@@ -78,7 +79,7 @@ export function portfolioCsv(record:PortfolioAnalysis):Row[]{
   rows.push(['单股估值',instrumentId,quote.priceDate,'市值占比',line.weightPercent,'%',line.weightPercent===null?'暂无有效占比':''])
   rows.push(...details('持仓及行情依据',instrumentId,quote.priceDate??'',[
    ['当次数量（股）',line.quantity],['当次平均成本（元）',line.averageCost],['持仓记录版本',line.positionRevision],
-   ['数据来源',quote.provider],['价格口径',quote.priceBasis],['收盘价（元）',quote.close],
+   ['数据来源',quote.provider],['价格口径',priceBasisLabel(quote.priceBasis)],['收盘价（元）',quote.close],
    ['报价状态',quote.status],['行情版本',quote.versionId],['内容校验',quote.contentHash],['缺价原因',quote.reason],
   ]))
  }

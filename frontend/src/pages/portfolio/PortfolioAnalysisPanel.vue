@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {priceBasisLabel} from '../../components/priceBasisLabel'
 import ExportSavedResult from '../../components/ExportSavedResult.vue'
 import SavedResultChanges from '../../components/SavedResultChanges.vue'
 import {portfolioChanges} from '../../components/savedResultChanges'
@@ -103,7 +104,7 @@ onUnmounted(()=>{epoch++;historySequence++;resultSequence++;operationSequence++}
     <p v-if="line.quote.retainedPrice" class="analysis-warning">最近保存日为停牌记录，沿用上一次实际成交日的收盘价。</p>
     <details class="evidence">
      <summary>查看本行价格来源与版本</summary>
-     <p>{{line.quote.provider}} · {{line.quote.priceBasis}} · 收盘价 {{line.quote.close??'缺失'}} · {{freshnessLabels[line.quote.freshness]}}</p>
+     <p>{{line.quote.provider}} · {{priceBasisLabel(line.quote.priceBasis)}} · 收盘价 {{line.quote.close??'缺失'}} · {{freshnessLabels[line.quote.freshness]}}</p>
      <p v-if="line.quote.status==='UNAVAILABLE'&&line.quote.reason">报价缺失原因 {{line.quote.reason}}</p>
      <p>行情版本 {{line.quote.versionId??'无'}}；内容指纹 {{line.quote.contentHash??'无'}}</p>
      <p v-if="line.quote.calendarVersionId">日历版本 {{line.quote.calendarVersionId}}；核验至 {{line.quote.checkedThrough}}；指纹 {{line.quote.calendarHash}}</p>
