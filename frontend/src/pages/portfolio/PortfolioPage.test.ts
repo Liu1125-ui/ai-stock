@@ -2,6 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import {createPinia,setActivePinia} from 'pinia'
 import ElementPlus from 'element-plus'
+import {createMemoryHistory,createRouter} from 'vue-router'
 import {useAuthStore} from '../../stores/auth'
 import {ApiError} from '../../api/auth'
 import * as api from '../../api/positions'
@@ -33,3 +34,43 @@ it('does not apply an old mutation response to a new account',async()=>{
 })
 
 it('passes only a successfully read book revision to saved valuation',async()=>{const w=mountPage();await flushPromises();expect(w.findComponent({name:'PortfolioAnalysisPanel'}).props('currentBookRevision')).toBe('0');vi.mocked(api.listPositions).mockRejectedValueOnce(new Error('持仓服务暂不可用'));await w.get('header button').trigger('click');await flushPromises();expect(w.findComponent({name:'PortfolioAnalysisPanel'}).props('currentBookRevision')).toBe(null);w.unmount()})
+
+it('previews the saved and draft holding values before a modification',async()=>{
+ vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'1',items:[row]})
+ const w=mountPage()
+ try{
+  await flushPromises()
+  await w.get('[data-test="position-edit"]').trigger('click')
+  await w.get('[data-test="position-quantity"]').setValue('8')
+  const preview=w.get('[aria-label="待保存的持仓修改"]')
+  expect(preview.text()).toContain('原股数 1')
+  expect(preview.text()).toContain('新股数 8')
+  expect(api.updatePosition).not.toHaveBeenCalled()
+ }finally{w.unmount()}
+})
+
+it('keeps a dirty draft when route navigation is cancelled and releases the leave guard afterwards',async()=>{
+ const router=createRouter({history:createMemoryHistory(),routes:[
+  {path:'/portfolio',component:PortfolioPage},{path:'/',component:{template:'<p>首页</p>'}},
+ ]})
+ await router.push('/portfolio')
+ const w=mount({template:'<router-view/>'},{global:{plugins:[router,ElementPlus],stubs:{PortfolioAnalysisPanel:true}}})
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+ try{
+  await flushPromises()
+  await w.get('[data-test="position-cost"]').setValue('12')
+  const beforeUnload=new Event('beforeunload',{cancelable:true})
+  window.dispatchEvent(beforeUnload)
+  expect(beforeUnload.defaultPrevented).toBe(true)
+  await router.push('/')
+  expect(router.currentRoute.value.path).toBe('/portfolio')
+  expect((w.get('[data-test="position-cost"]').element as HTMLInputElement).value).toBe('12')
+  confirm.mockReturnValue(true)
+  await router.push('/')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/')
+  const afterUnload=new Event('beforeunload',{cancelable:true})
+  window.dispatchEvent(afterUnload)
+  expect(afterUnload.defaultPrevented).toBe(false)
+ }finally{confirm.mockRestore();w.unmount()}
+})

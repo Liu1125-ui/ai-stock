@@ -15,6 +15,7 @@ const detail=ref<PredictionRecord|null>(null)
 const page=ref(1)
 const error=ref('')
 const detailError=ref('')
+const notice=ref('')
 const busy=ref(false)
 let generation=0,listRequest=0,selection=0
 let selectedId=''
@@ -48,8 +49,10 @@ async function hide(id:string){
  const owner=generation
  error.value=''
  try{
+  notice.value=''
   await hidePrediction(id)
   if(owner!==generation)return
+  notice.value='已从本人列表隐藏。预测依据仍随原记录保存。'
   if(selectedId===id){selection++;selectedId='';detail.value=null}
   await load()
  }catch(e){if(owner===generation)error.value=(e as Error).message}
@@ -69,6 +72,7 @@ watch(()=>auth.profile?.userId,owner=>{
  generation++
  detail.value=null
  history.value=null
+ notice.value=''
  detailError.value=''
  error.value=''
  busy.value=false
@@ -77,5 +81,5 @@ watch(()=>auth.profile?.userId,owner=>{
 },{flush:'sync'})
 onUnmounted(()=>{generation++})
 </script>
-<template><main class="account-wrap"><section class="account-card wide"><p class="eyebrow">本人记录</p><h1>预测历史</h1><p class="hint">数值与生成时版本保持原样；隐藏只影响列表。成功记录的详情可查看真实行情验证进度及历史版本。</p><PageState v-if="error" kind="error" :message="error"/><el-button :loading="busy" @click="loadLinked">刷新记录</el-button><PageState v-if="busy" kind="loading" message="正在加载本人记录…"/><PageState v-else-if="history&&!history.items.length" kind="empty" message="当前没有可见预测记录。可从行情分析页发起五日预测。"/><ul v-else-if="history" class="history-list"><li v-for="r in history.items" :key="r.predictionId"><div><strong>{{r.instrumentId}} · {{r.horizon}}交易日</strong><p>{{r.createdAt}} · {{r.state==='SUCCEEDED'?'数值已生成':r.state==='RUNNING'?'正在处理':predictionFailure(r.errorCode)}}</p></div><div><el-button @click="view(r.predictionId)">查看详情</el-button><el-button @click="hide(r.predictionId)">隐藏</el-button></div></li></ul><el-pagination v-if="history&&history.total>history.size" v-model:current-page="page" :page-size="history.size" :total="history.total" layout="prev,pager,next"/><FusionPreviewPanel v-if="history?.items.length" :records="history.items"/><PageState v-if="detailError" kind="error" :message="detailError"/><SavedResultChanges :owner="auth.profile?.userId" :snapshot="predictionChanges(detail)"/><PredictionResult v-if="detail" :key="detail.predictionId" :record="detail" historical/></section></main></template>
+<template><main class="account-wrap"><section class="account-card wide"><p class="eyebrow">本人记录</p><h1>预测历史</h1><p class="hint">数值与生成时版本保持原样；隐藏只影响列表。成功记录的详情可查看真实行情验证进度及历史版本。</p><PageState v-if="error" kind="error" :message="error"/><p v-if="notice" role="status">{{notice}}</p><el-button :loading="busy" @click="loadLinked">刷新记录</el-button><PageState v-if="busy" kind="loading" message="正在加载本人记录…"/><PageState v-else-if="history&&!history.items.length" kind="empty" message="当前没有可见预测记录。可从行情分析页发起五日预测。"/><ul v-else-if="history" class="history-list"><li v-for="r in history.items" :key="r.predictionId"><div><strong>{{r.instrumentId}} · {{r.horizon}}交易日</strong><p>{{r.createdAt}} · {{r.state==='SUCCEEDED'?'数值已生成':r.state==='RUNNING'?'正在处理':predictionFailure(r.errorCode)}}</p></div><div><el-button @click="view(r.predictionId)">查看详情</el-button><el-button @click="hide(r.predictionId)">隐藏</el-button></div></li></ul><el-pagination v-if="history&&history.total>history.size" v-model:current-page="page" :page-size="history.size" :total="history.total" layout="prev,pager,next"/><FusionPreviewPanel v-if="history?.items.length" :records="history.items"/><PageState v-if="detailError" kind="error" :message="detailError"/><SavedResultChanges :owner="auth.profile?.userId" :snapshot="predictionChanges(detail)"/><PredictionResult v-if="detail" :key="detail.predictionId" :record="detail" historical/></section></main></template>
 <style scoped>.history-list{padding:0;list-style:none}.history-list li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--border)}.history-list p{margin:6px 0;color:var(--muted)}@media(max-width:680px){.history-list li{align-items:flex-start;flex-direction:column}}</style>
