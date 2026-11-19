@@ -21,3 +21,12 @@
 历史目标期至 2026-11-18，78 个五日目标区间未重叠。五日合计平均绝对误差为 1.6158 个百分点，价格不变基线为 1.6350 个百分点。第 5 日单独比较时，模型误差为 2.1368 个百分点，基线为 2.1295 个百分点。证据文件两次复算内容相同，摘要为 45373b16206b371b7a60657bd9546223155acfbf656e576d6f28fb5831083d24。
 
 此证据仅用于后续准备扩股制品和登记，当前系统未从本文件自动开放预测。
+
+## 生成和登记扩股制品
+
+    $env:PYTHONPATH = (Resolve-Path backend/algorithm).Path
+    python -m app.inference.expansion_artifacts --root runtime/model-artifacts --evidence runtime/stock-expansion-sh600519-20261119/evidence.json
+
+扩股制品保存独立清单和证据，权重由旧制品引用。登记请求使用 STOCK_EXPANSION，sourceHash 对应证据文件的 SHA-256，expansion 传入清单中相同的股票、回测区间、窗口数和指标。算法服务重新验证旧权重、证据摘要和逐窗口统计，预测服务核对登记内容。原有制品仍按原始契约读取。
+
+本机试点制品 transformer-s3-expansion-sh600519-6071ba8490b09809 已登记为待审核。算法候选接口用正式的贵州茅台输入返回五个预测点，使用中信证券输入返回范围不匹配。重复登记返回同一版本，待审版本的正式发布查询返回 MODEL_NOT_PUBLISHED。旧推荐模型不变。

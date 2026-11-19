@@ -15,10 +15,19 @@ public final class ModelRecords {
     public static final String SCOPE="TRANSFORMER_60_5_V1";
     public static final String ID="transformer-s3-2023-seed(42|43|44)(?:-[a-f0-9]{16})?";
     private static final String ROLLING_ID="transformer-s3-rolling-[0-9]{8}-seed(42|43|44)-[a-f0-9]{16}";
+    private static final String EXPANSION_ID="transformer-s3-expansion-(?:sh|sz)[0-9]{6}-[a-f0-9]{16}";
+    public record ExpansionEvaluation(String instrumentId,String from,String through,int windows,
+                                      String mae,String baselineMae,String directionAccuracy){}
     public record RollingEvaluation(String datasetHash,String holdoutMae,String holdoutBaselineMae,String holdoutDirection,int holdoutWindows){}
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Evaluation(String sourceHash,String scope,int seed,Integer validationYear,String validationMae,
-                             String validationBaselineMae,String mae2025,String mae2026,String direction2026,RollingEvaluation rolling) {
+                             String validationBaselineMae,String mae2025,String mae2026,String direction2026,RollingEvaluation rolling,
+                             ExpansionEvaluation expansion) {
+        public Evaluation(String sourceHash,String scope,int seed,Integer validationYear,String validationMae,
+                          String validationBaselineMae,String mae2025,String mae2026,String direction2026,
+                          RollingEvaluation rolling) {
+            this(sourceHash,scope,seed,validationYear,validationMae,validationBaselineMae,mae2025,mae2026,direction2026,rolling,null);
+        }
         public Evaluation(String sourceHash,String scope,int seed,int validationYear,String validationMae,
                           String validationBaselineMae,String mae2025,String mae2026,String direction2026) {
             this(sourceHash,scope,seed,validationYear,validationMae,validationBaselineMae,mae2025,mae2026,direction2026,null);
@@ -39,6 +48,15 @@ public final class ModelRecords {
         if(r==null||r.artifactId()==null||!hash(r.manifestHash())||r.evaluation()==null)throw invalid();
         var e=r.evaluation();
         if(!hash(e.sourceHash())||!Set.of(42,43,44).contains(e.seed()))throw invalid();
+        if(r.artifactId().matches(EXPANSION_ID)){
+            var expansion=e.expansion();
+            if(!"STOCK_EXPANSION".equals(e.scope())||expansion==null||e.rolling()!=null
+                ||e.validationYear()!=null||e.validationMae()!=null||e.validationBaselineMae()!=null
+                ||e.mae2025()!=null||e.mae2026()!=null||e.direction2026()!=null)throw invalid();
+            validateExpansion(r.artifactId(),expansion);
+            return;
+        }
+        if(e.expansion()!=null)throw invalid();
         metric(e.validationMae(),10);
         if(metric(e.validationBaselineMae(),10).signum()==0)throw invalid();
         if(r.artifactId().matches(ROLLING_ID)){
@@ -54,26 +72,60 @@ public final class ModelRecords {
             metric(e.mae2025(),10);metric(e.mae2026(),10);metric(e.direction2026(),1);
         }
     }
+    private static void validateExpansion(String id,ExpansionEvaluation expansion){
+        if(expansion.instrumentId()==null||!expansion.instrumentId().matches("(SH|SZ)[0-9]{6}")
+            ||!id.startsWith("transformer-s3-expansion-"+expansion.instrumentId().toLowerCase(Locale.ROOT)+"-")
+            ||expansion.windows()<1||expansion.windows()>2000
+            ||expansion.from()==null||expansion.through()==null
+            ||trainingDate(TextNode.valueOf(expansion.from())).isAfter(trainingDate(TextNode.valueOf(expansion.through()))))
+            throw incompatible();
+        metric(expansion.mae(),10);
+        if(metric(expansion.baselineMae(),10).signum()==0)throw invalid();
+        metric(expansion.directionAccuracy(),1);
+    }
     private static BigDecimal metric(String v,int max){
         if(v==null||v.length()>18||!v.matches("[0-9]+(?:\\.[0-9]{1,12})?"))throw invalid();
         var n=new BigDecimal(v);if(n.compareTo(BigDecimal.valueOf(max))>0)throw invalid();return n;
     }
     public static boolean hash(String h){return h!=null&&h.matches("[a-f0-9]{64}");}
     public static void checkManifest(String id,JsonNode m){
-        var expected=new ObjectMapper().valueToTree(List.of("SH600030","SH600276","SZ000002"));
+        boolean expansion=id.matches(EXPANSION_ID);
+        var expected=expansion&&m!=null
+            ?new ObjectMapper().valueToTree(List.of(m.path("expansion").path("instrumentId").asText()))
+            :new ObjectMapper().valueToTree(List.of("SH600030","SH600276","SZ000002"));
         var features=new ObjectMapper().valueToTree(List.of("open","high","low","close","vwap","volume"));
         boolean valid=m!=null&&m.isObject()&&id.equals(m.path("artifactId").asText())&&"CANDIDATE".equals(m.path("status").asText())&&hash(m.path("checkpointHash").asText())&&m.path("config").path("seq_len").asInt()==60&&m.path("config").path("label_len").asInt()==30&&m.path("config").path("pred_len").asInt()==5&&m.path("config").path("enc_in").asInt()==6&&m.path("config").path("dec_in").asInt()==6&&m.path("config").path("c_out").asInt()==1&&expected.equals(m.path("instruments"))&&features.equals(m.path("features"))&&"baostock-six-price-volume-v1".equals(m.path("featureDefinition").asText())&&"baostock-backward-close-over-raw-v1".equals(m.path("sourceDefinition").asText())&&"adjusted-close-relative-origin-v1".equals(m.path("targetDefinition").asText());
         if(!valid)throw incompatible();
-        if(id.matches(ROLLING_ID))checkRollingManifest(id,m);
+        if(expansion){
+            var binding=m.path("expansion");var parent=binding.path("parentArtifactId").asText();
+            if(!m.path("schemaVersion").isIntegralNumber()||m.path("schemaVersion").asInt()!=3
+                ||!binding.isObject()||binding.size()!=10||!binding.path("windows").isIntegralNumber()
+                ||!binding.path("windows").canConvertToInt()||!(parent.matches(ID)||parent.matches(ROLLING_ID))
+                ||!hash(binding.path("parentManifestHash").asText())||!hash(binding.path("evidenceHash").asText()))
+                throw incompatible();
+            validateExpansion(id,expansionMetrics(binding));
+        }else if(id.matches(ROLLING_ID))checkRollingManifest(id,m);
         else if(!id.matches(ID)||m.path("schemaVersion").asInt()!=1||!"2023-12-31".equals(m.path("trainingCutoff").asText()))
             throw incompatible();
     }
     static void checkEvaluationBinding(Registration input,JsonNode manifest) {
         var evaluation=input.evaluation();
+        if(evaluation.expansion()!=null){
+            var binding=manifest.path("expansion");
+            if(!evaluation.sourceHash().equals(binding.path("evidenceHash").asText())
+                ||!binding.path("parentArtifactId").asText().contains("-seed"+evaluation.seed())
+                ||!evaluation.expansion().equals(expansionMetrics(binding)))throw incompatible();
+            return;
+        }
         if(evaluation.rolling()==null)return;
         var data=manifest.path("trainingData");
         if(!evaluation.rolling().datasetHash().equals(data.path("datasetHash").textValue())
             ||evaluation.seed()!=data.path("seed").intValue())throw incompatible();
+    }
+    private static ExpansionEvaluation expansionMetrics(JsonNode binding){
+        return new ExpansionEvaluation(binding.path("instrumentId").textValue(),binding.path("from").textValue(),
+            binding.path("through").textValue(),binding.path("windows").intValue(),binding.path("mae").textValue(),
+            binding.path("baselineMae").textValue(),binding.path("directionAccuracy").textValue());
     }
     private static void checkRollingManifest(String id,JsonNode manifest) {
         var data=manifest.path("trainingData");
