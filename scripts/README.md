@@ -59,3 +59,23 @@ python scripts/verify-forecast-evaluation.py --prediction-id 19ddcb7c-3fba-4df3-
 输出必须为项目内新的JSON文件，已有文件拒绝覆盖。报告见docs/verification-five-day-20261020.md。工具读取本机Docker已有专属账号环境，仅输出复核摘要，禁止将容器环境或含秘密配置打印出来。
 
 start-system.ps1：日常启动原部署。检查容器项目/服务标签，分阶段等待 MySQL、Nacos（HTTP与gRPC）、五业务服务、网关和前端；总等待默认600秒，Docker引擎启动另限120秒。已退出应用最多重启一次，不创建或重建容器。根目录启动系统.cmd调用本脚本，失败保留窗口；-NoBrowser适合命令行验收。
+
+## 新股票接入与预测适配
+
+首次接入通过指定代码和日期采集历史日线并保存候选，预检整批文件后再入库。已导入股票可加入已有调度名单。预测适配沿用现有同源输入窗口和已登记模型校验。新增只读制品检查接收指定股票和候选目录，核验五个目标日、输入与制品版本。正式预测依赖模型的已审核覆盖范围。
+
+以下示例在 PowerShell 7 中运行。候选目录位于 runtime，预检通过后才执行发布命令。
+
+~~~powershell
+$stocks = @('SH600519','SZ000001')
+$directory = 'runtime/market-onboarding/batch-01'
+./scripts/collect-market-candidates.ps1 -InstrumentIds $stocks -StartDate '2025-01-02' -EndDate '2026-11-13' -CandidateDirectory $directory
+./scripts/import-market-candidates.ps1 -InstrumentIds $stocks -CandidateDirectory $directory -ValidateOnly
+./scripts/import-market-candidates.ps1 -InstrumentIds $stocks -CandidateDirectory $directory
+./scripts/prepare-forecast-input.ps1 -InstrumentIds $stocks
+./scripts/check-model-artifacts.ps1 -InstrumentIds $stocks -CatalogPath 'runtime/model-artifacts/catalog.json'
+~~~
+
+首次发布后，可把股票加入部署配置的 MARKET_PLAN_INSTRUMENTS。采集默认保存证券代码作为名称，证券名称和上市状态后续根据已核验资料补齐。收集或发布中断后先核对现有结果，使用原候选文件重跑导入可复用操作编号。采集使用 -ReuseSaved 可复用同期间候选文件。
+
+预测准备要求当前行情覆盖通过检查，并形成六特征所需的六十条输入、同源复权因子和五个目标交易日。制品验证读取指定模型目录并核对模型声明范围、输入版本和五点输出。现有 Transformer 制品的模型声明及服务端审核规则仍以原三股为限。要正式支持新股票，还需完成新股票的样本外验证、扩展制品及两端验收规则，再登记新版本审核发布。上述最后一条对现有模型不支持的股票会报适配失败。

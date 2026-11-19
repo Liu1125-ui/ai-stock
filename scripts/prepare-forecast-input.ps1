@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
- [string[]]$InstrumentIds=@('SH600030','SH600276','SZ000002'),
+ [ValidateNotNullOrEmpty()][ValidatePattern('^(SH|SZ)[0-9]{6}$')][string[]]$InstrumentIds=@('SH600030','SH600276','SZ000002'),
  [ValidateRange(5,90)][int]$DaysAhead=40,
  [ValidatePattern('^[A-Za-z0-9_-]{1,64}$')][string]$KeyPrefix=('forecast-'+[guid]::NewGuid().ToString('N')),
  [switch]$ReuseSaved
@@ -28,8 +28,8 @@ function Request([string]$method,[string]$url,[object]$body=$null){
 function ReadApiData([object]$response){if($response.code -ne 'OK'){throw "Input API rejected: $($response.code)"};return $response.data}
 function Save([string]$name,[object]$value){$value | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath (Join-Path $outputDirectory $name) -Encoding UTF8}
 try {
- foreach($id in $InstrumentIds){
-  if($id -notmatch '^(SH|SZ)\d{6}$'){throw 'Invalid instrument ID'}
+ foreach($instrumentId in ($InstrumentIds | Select-Object -Unique)){
+  $id=$instrumentId.ToUpperInvariant()
   $daily=ReadApiData (Request Get "$market/internal/v1/market/forecast-raw-window?instrumentId=$id")
   if($daily.state -ne 'AVAILABLE' -or $daily.priceBasis -ne 'RAW' -or $daily.provider -ne 'baostock' -or $daily.bars.Count -lt 60){throw "No compatible RAW window for $id"}
   $selected=@($daily.bars | Select-Object -Last 60)
