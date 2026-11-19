@@ -5,6 +5,9 @@ import {createPinia,setActivePinia} from 'pinia'
 import {useAuthStore} from '../../stores/auth'
 import HistoryPage from './HistoryPage.vue'
 import * as api from '../../api/predictions'
+import {summaries} from '../../api/market'
+vi.mock('../../api/market',()=>({summaries:vi.fn()}))
+beforeEach(()=>{vi.mocked(summaries).mockResolvedValue([])})
 vi.mock('../../api/predictions',()=>({predictionHistory:vi.fn(),prediction:vi.fn(),hidePrediction:vi.fn(),predictionFailure:()=> '未完成'}))
 const routeQuery=vi.hoisted(()=>({predictionId:undefined as string|undefined}));
 vi.mock('vue-router',()=>({useRoute:()=>({query:routeQuery})}));
@@ -30,5 +33,28 @@ it('keeps the open prediction when the list and detail refresh fail',async()=>{
   expect(w.find('details').text()).toContain('fixture-one')
   expect(w.text()).toContain('读取预测记录失败')
   expect(w.text()).toContain('读取预测详情失败')
+ }finally{w.unmount()}
+})
+
+it('shows verified Chinese names for successful and failed history entries',async()=>{
+ vi.mocked(api.predictionHistory).mockResolvedValue({items:[
+  {...record,instrumentId:'SH600519',state:'SUCCEEDED'},
+  {...record,predictionId:'two',instrumentId:'SH600276'},
+  {...record,predictionId:'three',instrumentId:'SH600276'},
+  {...record,predictionId:'four',instrumentId:'SH600030'},
+ ],total:4,page:1,size:20})
+ vi.mocked(summaries).mockResolvedValue([
+  {instrumentId:'SH600519',displayName:'贵州茅台',displayNameVerified:true},
+  {instrumentId:'SH600276',displayName:'恒瑞医药',displayNameVerified:true},
+  {instrumentId:'SH600030',displayName:'SH600030',displayNameVerified:false},
+ ] as Awaited<ReturnType<typeof summaries>>)
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+ try{
+  await flushPromises()
+  expect(summaries).toHaveBeenCalledOnce()
+  expect(summaries).toHaveBeenCalledWith(['SH600519','SH600276','SH600030'])
+  expect(w.findAll('.history-list strong').map(node=>node.text())).toEqual([
+   '贵州茅台 · 5交易日','恒瑞医药 · 5交易日','恒瑞医药 · 5交易日','股票名称暂不可用 · 5交易日',
+  ])
  }finally{w.unmount()}
 })
