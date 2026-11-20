@@ -24,10 +24,22 @@ import org.springframework.transaction.support.TransactionTemplate;
             throw error("REFRESH_RUNNING");
         });
     }
-    public Head head(String id) {
+    public Head currentHead(String id) {
         var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id AND v.instrument_id=h.instrument_id AND v.provider=h.provider AND v.price_basis=h.price_basis JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate()),id);
-        if(rows.isEmpty())throw new BusinessException("REAL_MARKET_VERSION_REQUIRED","该股票尚无可更新的真实行情版本",HttpStatus.UNPROCESSABLE_ENTITY);
-        return rows.get(0);
+        return rows.stream().findFirst().orElse(null);
+    }
+    public Head head(String id) {
+        var current=currentHead(id);
+        if(current==null)throw missingHead();
+        return current;
+    }
+    public boolean canStart(String id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM instrument WHERE instrument_id=? AND demo_only=false AND listing_status='ACTIVE' AND name_verified=true)",
+            Boolean.class,id));
+    }
+    static BusinessException missingHead() {
+        return new BusinessException("REAL_MARKET_VERSION_REQUIRED","该股票尚无可更新的真实行情版本",HttpStatus.UNPROCESSABLE_ENTITY);
     }
     public RefreshResult finish(RefreshResult r,Instant now) {
         return tx.execute(status->{

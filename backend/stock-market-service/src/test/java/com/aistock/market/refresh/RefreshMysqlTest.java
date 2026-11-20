@@ -26,6 +26,27 @@ class RefreshMysqlTest {
     private RefreshService service(MarketDatabaseFixture f, MarketCollector collector) {
         return new RefreshService(new RefreshRepository(f.jdbc()),publisher(f),collector,Clock.systemUTC());
     }
+    @Test void listedStockCanPublishItsFirstRawVersionThroughRefresh() {
+        var f=new MarketDatabaseFixture();
+        f.jdbc().update("insert into instrument(instrument_id,ticker,display_name,demo_only,listing_status,name_verified) values('SH600030','SH600030','中信证券',false,'ACTIVE',true)");
+        var s=service(f,(op,id,a,b)->{
+            assertEquals(b.minusDays(180),a);
+            var calendar=a.datesUntil(b.plusDays(1)).map(day->new TradingDay(day,!day.isBefore(start))).toList();
+            var sample=candidate(op,null,true);
+            var loaded=new MarketCandidate(op,id,id,id,false,"UNKNOWN","baostock","RAW",sample.fetchedAt(),
+                sample.sourceVersionId(),sample.sourcePayloadHash(),sample.bars(),calendar,null);
+            return new MarketCollector.Collected(op,"AVAILABLE",loaded,null);
+        });
+        var result=s.refresh(request("first-listed"));
+        assertEquals("AVAILABLE",result.state());
+        assertEquals("中信证券",f.jdbc().queryForObject("select display_name from instrument where instrument_id='SH600030'",String.class));
+        assertEquals(1,f.jdbc().queryForObject("select revision from instrument_data_head",Integer.class));
+    }
+    @Test void newUnknownStockCannotTriggerSourceReads() {
+        var f=new MarketDatabaseFixture();
+        var s=service(f,(op,id,a,b)->{throw new AssertionError("must not collect unknown stock");});
+        assertEquals("REAL_MARKET_VERSION_REQUIRED",s.refresh(request("first-unknown")).errorCode());
+    }
     @Test void completeCalendarPublishesAndFinishedReceiptReplaysWithoutCollecting() {
         var f=new MarketDatabaseFixture();var old=initial(f);var calls=new AtomicInteger();
         var s=service(f,(op,id,a,b)->{calls.incrementAndGet();return new MarketCollector.Collected(op,"AVAILABLE",candidate(op,null,true),null);});

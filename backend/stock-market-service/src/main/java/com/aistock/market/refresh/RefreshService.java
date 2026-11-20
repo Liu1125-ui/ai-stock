@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 @Service public class RefreshService {
+    private static final int FIRST_HISTORY_DAYS=180;
     private final RefreshRepository repository;
     private final PublicationService publisher;
     private final MarketCollector collector;
@@ -30,16 +31,22 @@ import org.springframework.stereotype.Service;
         validate(r);var replay=repository.begin(r,clock);if(replay!=null)return replay;
         RefreshRepository.Head head=null;
         try {
-            checkLease(r);head=repository.head(r.instrumentId());checkAdminConstraint(r,head);
-            if(r.targetDate().isBefore(head.start()) || java.time.temporal.ChronoUnit.DAYS.between(head.start(),r.targetDate())>1500)throw invalid("REFRESH_RANGE_INVALID");
-            var source=collector.collect(r.operationId(),r.instrumentId(),head.start(),r.targetDate());checkLease(r);
+            checkLease(r);head=repository.currentHead(r.instrumentId());
+            boolean first=head==null;
+            if(first && (r.adminConstraint()!=null || !repository.canStart(r.instrumentId())))throw RefreshRepository.missingHead();
+            checkAdminConstraint(r,head);
+            var from=first ? r.targetDate().minusDays(FIRST_HISTORY_DAYS) : head.start();
+            if(from.isBefore(LocalDate.of(1990,1,1)))from=LocalDate.of(1990,1,1);
+            if(r.targetDate().isBefore(from) || java.time.temporal.ChronoUnit.DAYS.between(from,r.targetDate())>1500)throw invalid("REFRESH_RANGE_INVALID");
+            var source=collector.collect(r.operationId(),r.instrumentId(),from,r.targetDate());checkLease(r);
             if(source==null || !r.operationId().equals(source.operationId()))throw invalid("SOURCE_INVALID");
             if(!"AVAILABLE".equals(source.state())) {
                 if("LEGITIMATE_EMPTY".equals(source.state()))throw invalid("MARKET_DATA_INCOMPLETE");
                 var code=Set.of("SOURCE_TIMEOUT","SOURCE_BUSY","SOURCE_UNAVAILABLE","SOURCE_INVALID").contains(source.state())?source.state():"SOURCE_INVALID";throw invalid(code);
             }
-            var c=source.candidate();complete(c,r,head.start());
-            var guarded=new MarketCandidate(c.operationId(),c.instrumentId(),c.ticker(),c.displayName(),c.displayNameVerified(),c.listingStatus(),c.provider(),c.priceBasis(),c.fetchedAt(),c.sourceVersionId(),c.sourcePayloadHash(),c.bars(),c.calendar(),head.revision());
+            var c=source.candidate();complete(c,r,from,first);
+            var calendar=first ? c.calendar().stream().filter(day->!day.date().isBefore(c.bars().get(0).date())).toList() : c.calendar();
+            var guarded=new MarketCandidate(c.operationId(),c.instrumentId(),c.ticker(),c.displayName(),c.displayNameVerified(),c.listingStatus(),c.provider(),c.priceBasis(),c.fetchedAt(),c.sourceVersionId(),c.sourcePayloadHash(),c.bars(),calendar,first ? 0L : head.revision());
             var publication=publisher.publish(guarded,r.leaseUntil(),clock);
             saveValuation(guarded, publication.versionId(), source.valuation());
             return new RefreshResult(r.operationId(),"AVAILABLE",publication.versionId(),null);
@@ -66,13 +73,14 @@ import org.springframework.stereotype.Service;
             repository.failure(r.instrumentId(),head.revision(),code);
         return result;
     }
-    private void complete(MarketCandidate c,RefreshRequest r,LocalDate start) {
+    private void complete(MarketCandidate c,RefreshRequest r,LocalDate start,boolean first) {
         if(c==null || !r.operationId().equals(c.operationId()) || !r.instrumentId().equals(c.instrumentId()) || !"baostock".equals(c.provider()) || !"RAW".equals(c.priceBasis()) || c.bars()==null || c.bars().isEmpty() || c.calendar()==null)throw invalid("SOURCE_INVALID");
         new CandidateValidator().validate(c);
-        if(!c.bars().get(0).date().equals(start))throw invalid("MARKET_DATA_INCOMPLETE");
+        var firstBar=c.bars().get(0).date();
+        if(!first && !firstBar.equals(start))throw invalid("MARKET_DATA_INCOMPLETE");
         var barDates=new HashSet<LocalDate>();for(var bar:c.bars()){if(bar.date().isBefore(start)||bar.date().isAfter(r.targetDate()))throw invalid("SOURCE_INVALID");barDates.add(bar.date());}
         var expected=start;
-        for(var day:c.calendar()) {if(!day.date().equals(expected) || day.date().isAfter(r.targetDate()))throw invalid("MARKET_DATA_INCOMPLETE");if(day.open()&&!barDates.contains(day.date()))throw invalid("MARKET_DATA_INCOMPLETE");expected=expected.plusDays(1);}
+        for(var day:c.calendar()) {if(!day.date().equals(expected) || day.date().isAfter(r.targetDate()))throw invalid("MARKET_DATA_INCOMPLETE");if(day.open()&&(!first||!day.date().isBefore(firstBar))&&!barDates.contains(day.date()))throw invalid("MARKET_DATA_INCOMPLETE");expected=expected.plusDays(1);}
         if(!expected.equals(r.targetDate().plusDays(1)))throw invalid("MARKET_DATA_INCOMPLETE");
     }
     private void validate(RefreshRequest r) {
