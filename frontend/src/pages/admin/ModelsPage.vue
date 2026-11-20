@@ -59,7 +59,16 @@ onMounted(()=>void load())
     <div class="card-title"><h2>{{version.artifactId}}</h2><el-tag>{{stateLabels[version.state]}}</el-tag></div>
     <p class="model-meta">训练截止 {{version.manifest.trainingCutoff}} · {{version.manifest.config.seq_len}}日窗口 · {{version.manifest.config.enc_in}}列量价 · 未来{{version.manifest.config.pred_len}}交易日</p>
     <p class="model-meta">支持股票：{{version.manifest.instruments.join('、')}}</p>
-    <template v-if="version.evaluation.expansion">
+    <template v-if="version.evaluation.pool">
+      <p class="model-meta">股票池逐股回测 · {{version.evaluation.pool.length}} 只</p>
+      <dl v-for="stock in version.evaluation.pool" :key="stock.instrumentId" class="metric-grid">
+        <div><dt>股票及回测期</dt><dd>{{stock.instrumentId}} · {{stock.from}} 至 {{stock.through}}</dd></div>
+        <div><dt>回测 MAE</dt><dd>{{percent(stock.mae)}}</dd></div>
+        <div><dt>价格不变基线 MAE</dt><dd>{{percent(stock.baselineMae)}}</dd></div>
+        <div><dt>五日窗口数</dt><dd>{{stock.windows}}</dd></div>
+      </dl>
+    </template>
+    <template v-else-if="version.evaluation.expansion">
       <p class="model-meta">扩股回测 {{version.evaluation.expansion.from}} 至 {{version.evaluation.expansion.through}}</p>
       <dl class="metric-grid">
         <div><dt>回测 MAE</dt><dd>{{percent(version.evaluation.expansion.mae)}}</dd></div>
@@ -83,7 +92,7 @@ onMounted(()=>void load())
       </dl>
     </template>
     <dl v-else class="metric-grid"><div><dt>{{version.evaluation.validationYear}}验证MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div><div><dt>同验证期基线MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div><div><dt>2026回顾MAE</dt><dd>{{percent(version.evaluation.mae2026)}}</dd></div><div><dt>2026方向命中率</dt><dd>{{percent(version.evaluation.direction2026,2)}}</dd></div></dl>
-    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest.featureDefinition}}<span v-if="!version.evaluation.rolling && !version.evaluation.expansion">；2025回顾MAE：{{percent(version.evaluation.mae2025)}}</span>；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
+    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest.featureDefinition}}<span v-if="!version.evaluation.rolling && !version.evaluation.expansion && !version.evaluation.pool">；2025回顾MAE：{{percent(version.evaluation.mae2025)}}</span>；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
     <section v-if="version.evaluation.rolling && head.currentModelId && head.currentModelId!==version.modelId" class="holdout-comparison" :aria-busy="comparisonId===version.modelId && comparisonLoading">
       <el-button :disabled="busy||comparisonLoading" :loading="comparisonId===version.modelId && comparisonLoading" @click="compareHoldout(version)">同样本对照</el-button>
       <template v-if="comparisonId===version.modelId">

@@ -3,16 +3,16 @@ import json,os,sys,time
 
 def engine_for(root):
     from .engine import InferenceEngine
-    from .expansion_artifacts import ExpansionArtifactStore
+    from .pool_artifacts import PoolArtifactStore
     engine=InferenceEngine(root)
-    engine.store=ExpansionArtifactStore(root)
+    engine.store=PoolArtifactStore(root)
     return engine
 
 
 def main():
     start=time.monotonic()
     try:
-        from .expansion_artifacts import ExpansionArtifactStore
+        from .pool_artifacts import PoolArtifactStore
         body=json.loads(sys.stdin.read(1048577))
         root=os.environ['MODEL_ARTIFACT_ROOT']
         if 'modelId' in body:
@@ -24,7 +24,7 @@ def main():
         elif 'window' in body:
             result=engine_for(root).validate(body['artifactId'],body['manifestHash'],body['window'])
         else:
-            data,_,_,_=ExpansionArtifactStore(root).load(body['artifactId'],body['manifestHash'])
+            data,_,_,_=PoolArtifactStore(root).load(body['artifactId'],body['manifestHash'])
             result={'inspectionOnly':True,'artifactId':body['artifactId'],'manifestHash':body['manifestHash'],'checkpointHash':data['checkpointHash'],'manifest':data}
         output={'state':'AVAILABLE','result':result,'elapsedMillis':round((time.monotonic()-start)*1000)}
     except Exception as error:
