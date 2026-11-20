@@ -43,3 +43,13 @@ python -m app.training.increment 接收 --base、--base-index、--base-sha256、
     python -m app.training.dlinear_study --source $source --manifest "$source/manifest.json" --dataset-sha256 94017bcf98d368f773d77de2d814abc073937b82abf8140261b09c309fe670fa --artifacts runtime/model-artifacts --artifact-id transformer-s3-2023-seed43-9a96167ecb00234d --manifest-hash 6894c7d52ba9a3968ef1f85cd0923b3d249a376281f79d752a0fe460d09f97d6
 
 本轮两个时期使用同一批 10 只留出股票，与原 Transformer 训练股票无重叠。这些年份此前已用于项目回顾性实验。整体 MAE 按价格不变、DLinear 岭回归、Transformer 顺序，2025 年为 1.8275、1.8502、1.8427 个百分点（478 窗口），2026-01-01 至 2026-11-13 为 2.3750、2.3880、2.3800 个百分点（403 窗口）。两个时期的第五日 MAE 均以价格不变基线最低。逐日误差及方向指标保存于 runtime/dlinear-five-day-study-20261120/report.json。
+
+## 沪深 300 特征消融
+
+保持原六列量价输入、60 日窗口、五个目标日、训练验证切分和训练配置，分别训练六特征模型及八特征模型。八特征组新增沪深 300 同日收盘收益率和截至同日的 20 个交易日收益率标准差。两组按完全相同的窗口和标签训练，每组固定随机种子 42、43、44，均最多训练 6 个周期并按验证集选权重。指数缺少精确日期时停止实验，预测原点后信息不参与特征计算。
+
+    $env:PYTHONPATH = (Resolve-Path backend/algorithm).Path
+    $source = 'runtime/training/weekly-live-20261114/snapshot'
+    python -m app.training.market_feature_study --source $source --manifest "$source/manifest.json" --dataset-sha256 94017bcf98d368f773d77de2d814abc073937b82abf8140261b09c309fe670fa --index runtime/market-ablation-20261120/csi300.json --through 2026-11-13
+
+本轮 1,353 个训练窗口、1,292 个验证窗口、881 个留出窗口。三次重复的平均绝对误差按百分点评价，2025 年六特征、八特征整体 MAE 为 1.8379、1.8659，第 5 日为 2.4028、2.4646。2026 年至 11 月 13 日整体 MAE 为 2.3935、2.4240，第 5 日为 3.1340、3.2180。两期的价格不变基线整体与第 5 日 MAE 均最低。两个新增特征按组合检验，本次不推断两者各自的效果。详细报告及原指数数据位于 runtime/market-ablation-20261120。

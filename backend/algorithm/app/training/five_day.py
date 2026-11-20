@@ -32,7 +32,7 @@ def target_ratios(base, index, horizon):
     return base[index + 1:index + horizon + 1, 3] / base[index, 3]
 
 
-def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=None, horizon=HORIZON):
+def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=None, horizon=HORIZON, enrich_window=None):
     if horizon not in (5, 10, 20):
         raise ValueError("Unsupported horizon")
     with manifest_path.open("rb") as stream:
@@ -106,6 +106,8 @@ def load_samples(root, manifest_path, expected_hash, *, splits=SPLITS, coverage=
                 window = base[index-WINDOW+1:index+1]
                 target = targets[index] if horizon == HORIZON else target_ratios(base,index,horizon)
                 if np.isfinite(window).all() and np.isfinite(target).all() and (window > 0).all() and (target > 0).all():
+                    if enrich_window is not None:
+                        window = enrich_window(window, dates[index-WINDOW+1:index+1])
                     windows.append(window)
                     labels.append(target)
     if counts != {"training_stock": 30, "heldout_stock": 10} or any(not values[0] for values in rows.values()):
