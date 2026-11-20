@@ -12,6 +12,9 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
 aistock:
+  watchlist:
+    market-preparation-enabled: ${WATCHLIST_MARKET_PREPARATION_ENABLED:false}
+    scheduler-url: ${WATCHLIST_SCHEDULER_URL:}
   positions:
     max-items: 100
     max-quantity: 1000000000

@@ -6,6 +6,19 @@ import com.aistock.user.support.AuthDatabaseFixture;import java.time.Instant;imp
  @Test void concurrentDuplicateAddReturnsOriginalCreatedAt()throws Exception{var f=new AuthDatabaseFixture();var a=UUID.randomUUID();user(f,a);var repo=new WatchlistRepository(f.jdbc());var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);try{var x=pool.submit(()->{barrier.await();return repo.add(a,"SH600030",Instant.parse("2026-09-01T00:00:00Z"));});var y=pool.submit(()->{barrier.await();return repo.add(a,"SH600030",Instant.parse("2026-09-02T00:00:00Z"));});assertEquals(x.get(10,TimeUnit.SECONDS),y.get(10,TimeUnit.SECONDS));assertEquals(1,repo.count(a));}finally{pool.shutdownNow();}}
  @Test void listPaginatesOnlyOwner(){var f=new AuthDatabaseFixture();var a=UUID.randomUUID();var b=UUID.randomUUID();user(f,a);user(f,b);var repo=new WatchlistRepository(f.jdbc());repo.add(a,"SH600030",f.clock().instant());repo.add(a,"SZ000002",f.clock().instant());repo.add(b,"SH600276",f.clock().instant());assertEquals(2,repo.list(a,1,1).total());assertEquals(1,repo.list(a,2,1).items().size());assertEquals(1,repo.count(b));}
 
+ @Test void addingSameSymbolForTwoAccountsSharesDailyPreparation(){
+  var f=new AuthDatabaseFixture();var first=UUID.randomUUID();var second=UUID.randomUUID();
+  user(f,first);user(f,second);
+  var repo=new WatchlistRepository(f.jdbc());
+  var now=Instant.parse("2026-11-20T06:00:00Z");
+  repo.addAndQueue(first,"SH600519",now);
+  repo.addAndQueue(second,"SH600519",now);
+  var requests=new WatchlistMarketQueue(f.jdbc()).due(now,10);
+  assertEquals(1,requests.stream().filter(item->item.instrumentId().equals("SH600519")).count());
+  assertEquals(java.time.LocalDate.parse("2026-11-19"),
+    requests.stream().filter(item->item.instrumentId().equals("SH600519")).findFirst().orElseThrow().targetDate());
+  assertEquals(1,repo.count(first));assertEquals(1,repo.count(second));
+ }
  @Test void removingWatchlistEntryKeepsPositionForTheSameStock(){
   var f=new AuthDatabaseFixture();
   var owner=UUID.randomUUID();
