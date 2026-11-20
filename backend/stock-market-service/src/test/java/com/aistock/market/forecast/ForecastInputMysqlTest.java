@@ -32,6 +32,16 @@ class ForecastInputMysqlTest {
  }
  private ForecastInputService service(MarketDatabaseFixture f){return new ForecastInputService(new MarketVersionRepository(f.jdbc()),NOW,20);}
  private void code(String expected,Runnable action){assertEquals(expected,assertThrows(BusinessException.class,action::run).code());}
+ @Test void watchlistReadinessDistinguishesMissingRawAndPreparedInputWithoutWriting(){
+  var f=new MarketDatabaseFixture();var s=service(f);
+  assertEquals("NO_DATA",s.readiness("SH600030"));
+  var v=raw(f,"readiness-raw","10",0L);
+  assertEquals("CHECK_ON_SUBMIT",s.readiness("SH600030"));
+  assertEquals(0,f.jdbc().queryForObject("select count(*) from forecast_input_version",Integer.class));
+  s.publish(candidate("readiness-input",v));
+  assertEquals("READY",s.readiness("SH600030"));
+  assertEquals(1,f.jdbc().queryForObject("select count(*) from forecast_input_version",Integer.class));
+ }
  @Test void sourcePreparationReadsCurrentRawHeadWithExactlySixtyFrozenRows(){
   var f=new MarketDatabaseFixture();var first=raw(f,"raw-1","10",0L);var s=service(f);
   var w=s.rawWindow("SH600030");assertEquals(first,w.versionId());assertEquals(60,w.bars().size());

@@ -44,6 +44,31 @@ public class ForecastInputService {
   if(inputId==null && !"FRESH".equals(fresh))throw ForecastInputValidator.error("FORECAST_INPUT_"+("STALE".equals(fresh)?"STALE":"FRESHNESS_UNKNOWN"));
   return new Window(instrument,id,rawId,(String)raw.get("content_hash"),(String)version.get("content_hash"),(String)version.get("calendar_hash"),(String)version.get("definition_code"),"baostock","RAW",origin.date().toString(),decimal(origin.close()),((LocalDateTime)version.get("fetched_at")).toInstant(ZoneOffset.UTC).toString(),fresh,List.copyOf(input),target);
  });}
+ public String readiness(String instrument){
+  try{
+   window(instrument,null,60,5);
+   return "READY";
+  }catch(com.aistock.common.BusinessException problem){
+   if(!"FORECAST_INPUT_NOT_AVAILABLE".equals(problem.code()))return readinessError(problem.code());
+  }
+  try{
+   var raw=rawWindow(instrument);
+   if(raw.bars().stream().anyMatch(b->new BigDecimal(b.volumeShares()).signum()<=0
+     ||new BigDecimal(b.amountYuan()).signum()<=0))return "INSUFFICIENT_HISTORY";
+   return "CHECK_ON_SUBMIT";
+  }catch(com.aistock.common.BusinessException problem){
+   return readinessError(problem.code());
+  }
+ }
+ private String readinessError(String code){
+  return switch(code){
+   case "RESOURCE_NOT_FOUND" -> "NO_DATA";
+   case "FORECAST_WINDOW_INCOMPLETE","FORECAST_INPUT_INVALID" -> "INSUFFICIENT_HISTORY";
+   case "FORECAST_INPUT_STALE" -> "STALE";
+   case "FORECAST_INPUT_FRESHNESS_UNKNOWN","FORECAST_CALENDAR_INVALID" -> "CALENDAR_UNAVAILABLE";
+   default -> "UNAVAILABLE";
+  };
+ }
  private String freshness(LocalDate origin,List<com.aistock.market.quotation.TradingDay> days){
   var now=ZonedDateTime.now(clock.withZone(ZoneId.of("Asia/Shanghai")));var cutoff=now.getHour()<updateHour?now.toLocalDate().minusDays(1):now.toLocalDate();
   if(days.isEmpty() || cutoff.isBefore(days.get(0).date()) || cutoff.isAfter(days.get(days.size()-1).date()))return "UNKNOWN";

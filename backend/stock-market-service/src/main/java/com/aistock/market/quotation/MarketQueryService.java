@@ -3,27 +3,42 @@ import com.aistock.common.BusinessException;import com.aistock.market.instrument
 import java.time.*;import java.util.*;import org.springframework.http.HttpStatus;import org.springframework.stereotype.Service;import org.springframework.beans.factory.annotation.Value;
 @Service public class MarketQueryService {
  public record Range(String from,String to){}
- public record Summary(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String close,String freshness,String lastUpdateError,String displayName,boolean displayNameVerified,String listingStatus,String dailyChangePercent){
+ public record Summary(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String close,String freshness,String lastUpdateError,String displayName,boolean displayNameVerified,String listingStatus,String dailyChangePercent,String forecastReadiness){
   public Summary(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String close,String freshness,String lastUpdateError){
-   this(instrumentId,state,versionId,provider,priceBasis,lastTradeDate,close,freshness,lastUpdateError,null,false,"UNKNOWN",null);
+   this(instrumentId,state,versionId,provider,priceBasis,lastTradeDate,close,freshness,lastUpdateError,null,false,"UNKNOWN",null,null);
   }
  }
  public record InstrumentDetail(String instrumentId,String ticker,String displayName,boolean displayNameVerified,String listingStatus,String forecastCapability,String forecastReason,Summary summary){}
  public record Page(List<InstrumentDetail> items,int page,int size,long total){}
  public record DailyResponse(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String fetchedAt,String checkedThrough,Range requestedRange,Range actualRange,String quality,String freshness,String lastUpdateError,String formulaVersion,List<String> missingTradingDates,String explanation,List<MarketResponseMapper.DailyPoint> bars){}
- private final MarketVersionRepository repository;private final InstrumentQueryService instruments;private final TechnicalIndicators indicators;private final Clock clock;private final int maxMonths,updateHour;
- public MarketQueryService(MarketVersionRepository repository,InstrumentQueryService instruments,TechnicalIndicators indicators,Clock clock,@Value("${aistock.market.max-query-months:12}")int maxMonths,@Value("${aistock.market.update-hour:20}")int updateHour){this.repository=repository;this.instruments=instruments;this.indicators=indicators;this.clock=clock;this.maxMonths=maxMonths;this.updateHour=updateHour;}
+ private final MarketVersionRepository repository;private final InstrumentQueryService instruments;private final TechnicalIndicators indicators;private final Clock clock;private final int maxMonths,updateHour;private final com.aistock.market.forecast.ForecastInputService forecast;
+ public MarketQueryService(MarketVersionRepository repository,InstrumentQueryService instruments,TechnicalIndicators indicators,Clock clock,int maxMonths,int updateHour){
+  this(repository,instruments,indicators,clock,maxMonths,updateHour,new com.aistock.market.forecast.ForecastInputService(repository,clock,updateHour));
+ }
+ @org.springframework.beans.factory.annotation.Autowired
+ public MarketQueryService(MarketVersionRepository repository,InstrumentQueryService instruments,TechnicalIndicators indicators,Clock clock,
+   @Value("${aistock.market.max-query-months:12}")int maxMonths,@Value("${aistock.market.update-hour:20}")int updateHour,
+   com.aistock.market.forecast.ForecastInputService forecast){
+  this.repository=repository;this.instruments=instruments;this.indicators=indicators;this.clock=clock;
+  this.maxMonths=maxMonths;this.updateHour=updateHour;this.forecast=forecast;
+ }
  public Page search(String q,int page,int size){var p=instruments.search(q,page,size);return new Page(p.items().stream().map(this::detail).toList(),page,size,p.total());}
  public InstrumentDetail instrument(String id){return detail(instruments.get(id));}
  private InstrumentDetail detail(InstrumentQueryService.Instrument i){return new InstrumentDetail(i.instrumentId(),i.ticker(),i.displayName(),i.displayNameVerified(),i.listingStatus(),"NOT_EVALUATED","预测能力以已发布模型目录和输入检查结果为准",summary(i.instrumentId()));}
- public List<Summary> summaries(List<String> ids){if(ids==null||ids.size()>100)throw InstrumentQueryService.invalid();return new LinkedHashSet<>(ids).stream().map(id->{InstrumentQueryService.validateId(id);try{instruments.get(id);return summary(id);}catch(BusinessException e){if(e.status()!=HttpStatus.NOT_FOUND)throw e;return emptySummary(id,"UNAVAILABLE");}}).toList();}
+ public List<Summary> summaries(List<String> ids){if(ids==null||ids.size()>100)throw InstrumentQueryService.invalid();return new LinkedHashSet<>(ids).stream().map(id->{InstrumentQueryService.validateId(id);try{return summaryWithForecastReadiness(id);}catch(BusinessException e){if(e.status()!=HttpStatus.NOT_FOUND)throw e;return emptySummary(id,"UNAVAILABLE");}}).toList();}
+ private Summary summaryWithForecastReadiness(String id){
+  var s=summary(id);
+  var readiness="AVAILABLE".equals(s.state())?forecast.readiness(id):s.state();
+  return new Summary(s.instrumentId(),s.state(),s.versionId(),s.provider(),s.priceBasis(),s.lastTradeDate(),s.close(),
+      s.freshness(),s.lastUpdateError(),s.displayName(),s.displayNameVerified(),s.listingStatus(),s.dailyChangePercent(),readiness);
+ }
  private Summary emptySummary(String id,String state){return new Summary(id,state,null,null,"RAW",null,null,"UNKNOWN",null);}
  private Map<String,Object> head(String id){return repository.jdbc().queryForList("SELECT v.*,h.last_error_code FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW'",id).stream().findFirst().orElse(null);}
  private Summary summary(String id){
   var i=instruments.get(id);var s=priceSummary(id);
-  return new Summary(s.instrumentId(),s.state(),s.versionId(),s.provider(),s.priceBasis(),s.lastTradeDate(),s.close(),s.freshness(),s.lastUpdateError(),i.displayName(),i.displayNameVerified(),i.listingStatus(),s.dailyChangePercent());
+  return new Summary(s.instrumentId(),s.state(),s.versionId(),s.provider(),s.priceBasis(),s.lastTradeDate(),s.close(),s.freshness(),s.lastUpdateError(),i.displayName(),i.displayNameVerified(),i.listingStatus(),s.dailyChangePercent(),null);
  }
- private Summary priceSummary(String id){var v=head(id);if(v==null)return emptySummary(id,"NO_DATA");String version=(String)v.get("version_id");if(!"AVAILABLE".equals(v.get("status")))return emptySummary(id,"UNAVAILABLE");var bars=repository.bars(version);if(bars.isEmpty())return emptySummary(id,"NO_DATA");var last=bars.get(bars.size()-1);var calendar=repository.calendar(version);return new Summary(id,"AVAILABLE",version,(String)v.get("provider"),"RAW",last.date().toString(),MarketResponseMapper.decimal(last.close()),freshness(bars,calendar).state(),(String)v.get("last_error_code"),null,false,"UNKNOWN",dailyChange(bars,calendar));}
+ private Summary priceSummary(String id){var v=head(id);if(v==null)return emptySummary(id,"NO_DATA");String version=(String)v.get("version_id");if(!"AVAILABLE".equals(v.get("status")))return emptySummary(id,"UNAVAILABLE");var bars=repository.bars(version);if(bars.isEmpty())return emptySummary(id,"NO_DATA");var last=bars.get(bars.size()-1);var calendar=repository.calendar(version);return new Summary(id,"AVAILABLE",version,(String)v.get("provider"),"RAW",last.date().toString(),MarketResponseMapper.decimal(last.close()),freshness(bars,calendar).state(),(String)v.get("last_error_code"),null,false,"UNKNOWN",dailyChange(bars,calendar),null);}
  static String dailyChange(List<RawBar> bars,List<TradingDay> calendar) {
   if(bars.size()<2)return null;
   var current=bars.get(bars.size()-1);var previous=bars.get(bars.size()-2);

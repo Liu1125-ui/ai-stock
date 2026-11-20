@@ -7,12 +7,13 @@ import {createPinia} from 'pinia'
 import {useAuthStore} from '../../stores/auth'
 import PredictionPage from '../../pages/prediction/PredictionPage.vue'
 import {publishedModels,createPrediction,latestStockPredictions,type PublishedModel} from '../../api/predictions'
+import type {Summary} from '../../api/market'
 vi.mock('../../api/predictions',async importOriginal=>({...await importOriginal<typeof import('../../api/predictions')>(),publishedModels:vi.fn(),createPrediction:vi.fn(),latestStockPredictions:vi.fn(async()=>[])}))
 const items=[{instrumentId:'SH600030',createdAt:'2026-10-02T12:00:00Z'}]
 const base={instrumentId:'SH600030',state:'AVAILABLE' as const,versionId:'version',provider:'baostock',priceBasis:'RAW' as const,lastTradeDate:'2026-09-30',close:'25.86',freshness:'FRESH' as 'FRESH'|'STALE'|'UNKNOWN',lastUpdateError:null}
 const model:PublishedModel={modelId:'33333333-3333-3333-3333-333333333333',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(publishedModels).mockResolvedValue({items:[],headRevision:0})})
-async function render(quotes:Record<string,typeof base & {dailyChangePercent?:string}>={SH600030:base},pinia=createPinia()){
+async function render(quotes:Record<string,Summary>={SH600030:base},pinia=createPinia()){
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/alerts',component:{template:'<div/>'}},{path:'/predictions',component:{template:'<div/>'}},{path:'/market/:id',component:{template:'<div/>'}},{path:'/market/:id/predict',component:{template:'<div>预测表单</div>'}}]})
  await router.push('/');await router.isReady()
  const wrapper=mount(WatchlistCards,{props:{items,summaries:quotes},global:{plugins:[router,ElementPlus,pinia]}})
@@ -107,5 +108,18 @@ it('shows the verified daily change and links to the current owners latest predi
   await flushPromises()
   expect(wrapper.find('a[href*="original-record"]').exists()).toBe(false)
   expect(wrapper.text()).toContain('暂无本人预测')
+ }finally{wrapper.unmount()}
+})
+
+it('uses the preparation report before showing a prediction link',async()=>{
+ vi.mocked(publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ const {wrapper}=await render({SH600030:{...base,forecastReadiness:'INSUFFICIENT_HISTORY'}})
+ try{
+  await flushPromises()
+  expect(wrapper.find('a[href$="/predict"]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('有效日线不足 60 个交易日')
+  await wrapper.setProps({summaries:{SH600030:{...base,forecastReadiness:'READY'}}})
+  expect(wrapper.find('a[href$="/predict"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('五日预测输入已就绪')
  }finally{wrapper.unmount()}
 })
