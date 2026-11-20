@@ -33,3 +33,13 @@ python -m app.training.increment 接收 --base、--base-index、--base-sha256、
 `python -m app.training.collect_increment --base <旧归档> --index <旧索引> --index-sha256 <指纹> --start YYYY-MM-DD --through YYYY-MM-DD --output <新目录>` 使用一次 Baostock 会话读取日历和现有股票池的不复权、后复权日线。起始日应覆盖旧归档结尾至少三个有有效成交的交易日，结束日期不得晚于上海时间已完成的行情截止日。单次支持 121 个自然日。
 
 输出包含 `index.json`、`calendar.json` 和逐股 CSV，可直接传给 `app.training.increment`。每只纳入的股票须通过日期、量价和复权重叠复核。有缺口的股票列入 `omittedStocks`，合并保留其原档。两种复权口径对不上、重叠发生冲突或上游请求失败时，不发布本批。用输出的日历截止日期和最新开市日分别核对周扫描与训练样本。
+
+## 五日 DLinear 对照
+
+运行 app.training.dlinear_study，使用与已发布 Transformer 相同的六列量价特征、60 日输入和五个交易日相对原点收盘价标签。线性对照采用 DLinear 的趋势与残差分解，六列特征共同进入带岭惩罚的五输出回归。训练归一化只使用 2023 年训练股票，岭惩罚只按 2024 年验证 MAE 选择。价格不变基线的输出固定为 1。DLinear 方法来自 https://github.com/cure-lab/LTSF-Linear。
+
+    $env:PYTHONPATH = (Resolve-Path backend/algorithm).Path
+    $source = 'runtime/training/weekly-live-20261114/snapshot'
+    python -m app.training.dlinear_study --source $source --manifest "$source/manifest.json" --dataset-sha256 94017bcf98d368f773d77de2d814abc073937b82abf8140261b09c309fe670fa --artifacts runtime/model-artifacts --artifact-id transformer-s3-2023-seed43-9a96167ecb00234d --manifest-hash 6894c7d52ba9a3968ef1f85cd0923b3d249a376281f79d752a0fe460d09f97d6
+
+本轮两个时期使用同一批 10 只留出股票，与原 Transformer 训练股票无重叠。这些年份此前已用于项目回顾性实验。整体 MAE 按价格不变、DLinear 岭回归、Transformer 顺序，2025 年为 1.8275、1.8502、1.8427 个百分点（478 窗口），2026-01-01 至 2026-11-13 为 2.3750、2.3880、2.3800 个百分点（403 窗口）。两个时期的第五日 MAE 均以价格不变基线最低。逐日误差及方向指标保存于 runtime/dlinear-five-day-study-20261120/report.json。
