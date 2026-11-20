@@ -137,7 +137,22 @@ def evaluate(model, inputs, labels, *, config=CONFIG):
     }
 
 
-def train(rows, seed, epochs, *, cutoff="2023-12-31", config=CONFIG):
+def loss_weights(values, horizon):
+    weights = torch.as_tensor(values, dtype=torch.float64)
+    if weights.shape != (horizon,) or not torch.isfinite(weights).all() or not (weights > 0).all():
+        raise ValueError("One positive finite loss weight is required per forecast day")
+    scaled = weights / weights.max()
+    return (scaled / scaled.mean()).float()
+
+
+def forecast_loss(predicted, actual, weights):
+    if weights is None:
+        return torch.nn.functional.mse_loss(predicted, actual)
+    return ((predicted - actual).square() * weights).mean()
+
+
+def train(rows, seed, epochs, *, cutoff="2023-12-31", config=CONFIG, horizon_weights=None):
+    weights = None if horizon_weights is None else loss_weights(horizon_weights, config["pred_len"])
     torch.set_num_threads(2)
     torch.manual_seed(seed)
     raw = rows["train"][0]
@@ -156,7 +171,7 @@ def train(rows, seed, epochs, *, cutoff="2023-12-31", config=CONFIG):
         total = 0.0
         for x, y in batches:
             optimizer.zero_grad()
-            loss = torch.nn.functional.mse_loss(forecast(model, x, config=config), y)
+            loss = forecast_loss(forecast(model, x, config=config), y, weights)
             if not math.isfinite(float(loss.detach())):
                 raise ValueError("Nonfinite training loss")
             loss.backward()

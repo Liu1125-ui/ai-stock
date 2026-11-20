@@ -53,3 +53,15 @@ python -m app.training.increment 接收 --base、--base-index、--base-sha256、
     python -m app.training.market_feature_study --source $source --manifest "$source/manifest.json" --dataset-sha256 94017bcf98d368f773d77de2d814abc073937b82abf8140261b09c309fe670fa --index runtime/market-ablation-20261120/csi300.json --through 2026-11-13
 
 本轮 1,353 个训练窗口、1,292 个验证窗口、881 个留出窗口。三次重复的平均绝对误差按百分点评价，2025 年六特征、八特征整体 MAE 为 1.8379、1.8659，第 5 日为 2.4028、2.4646。2026 年至 11 月 13 日整体 MAE 为 2.3935、2.4240，第 5 日为 3.1340、3.2180。两期的价格不变基线整体与第 5 日 MAE 均最低。两个新增特征按组合检验，本次不推断两者各自的效果。详细报告及原指数数据位于 runtime/market-ablation-20261120。
+
+## 第五日损失加权对照
+
+在原六特征 Transformer 上比较等权训练与第 5 日权重加倍。权重由 1、1、1、1、2 归一化为均值 1，避免单纯增大损失尺度。两组使用相同的三组随机种子、模型结构、数据及优化配置，均按验证集五日整体 RMSE 选择权重。逐日计算留出集 MAE，并报告前四日整体变化。该参数仅在离线实验显式传入，现有训练调用默认保持等权。
+
+    $env:PYTHONPATH = (Resolve-Path backend/algorithm).Path
+    $source = 'runtime/training/weekly-live-20261114/snapshot'
+    python -m app.training.horizon_weight_study --source $source --manifest "$source/manifest.json" --dataset-sha256 94017bcf98d368f773d77de2d814abc073937b82abf8140261b09c309fe670fa --through 2026-11-13
+
+详细报告保存在 runtime/horizon-weight-study-20261120/report.json。
+
+真实数据结果按百分点计，2025 年等权与加权整体 MAE 为 1.8379、1.8349，第 5 日为 2.4028、2.4002。2026 年至 11 月 13 日整体为 2.3935、2.3908，第 5 日为 3.1340、3.1302。两组前四日平均误差没有因加权增加。两个时期价格不变基线在整体和第 5 日上的误差仍更低。结果来自项目曾用于历史对照的留出区间，模型参数未部署。

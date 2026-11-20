@@ -42,8 +42,8 @@ def window_with_market(features, raw, days):
     return np.concatenate((raw, market), axis=1)
 
 
-def evaluate_run(rows, seed, config):
-    checkpoint, _, _ = train(rows, seed, EPOCHS, config=config)
+def evaluate_run(rows, seed, config, *, horizon_weights=None):
+    checkpoint, _, _ = train(rows, seed, EPOCHS, config=config, horizon_weights=horizon_weights)
     model = Model(SimpleNamespace(**config))
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
