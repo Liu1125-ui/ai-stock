@@ -37,4 +37,23 @@ class HongKongPilotMysqlTest {
         assertEquals("NO_DATA", queries.summaries(List.of("HK00700")).get(0).state());
         assertTrue(queries.daily("HK00700", null, null, "RAW", null).bars().isEmpty());
     }
+
+    @Test void expandedCatalogueSeparatesMarketsAndTypesBeforePagination() {
+        var jdbc = new MarketDatabaseFixture().jdbc();
+        var seed = new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V23__expanded_market_catalogue.sql"));
+        seed.setSqlScriptEncoding("UTF-8");
+        seed.execute(jdbc.getDataSource());
+        var queries = new MarketQueryService(new MarketVersionRepository(jdbc), new InstrumentQueryService(jdbc),
+                new TechnicalIndicators(), Clock.systemUTC(), 12, 20);
+        assertEquals("HK09988", queries.search("09988.HK", 1, 1).items().get(0).instrumentId());
+        assertEquals(2, queries.search("", 1, 1, null, "ETF").total());
+        assertEquals("SZE159919", queries.search("", 1, 1, "SZ", "ETF").items().get(0).instrumentId());
+        assertEquals(0, queries.search("510300", 1, 1, "SZ", null).total());
+        var index = queries.search("000300", 1, 1, "SH", "INDEX").items().get(0);
+        assertEquals("SHI000300", index.instrumentId());
+        assertEquals("INDEX", index.category());
+        assertEquals("UNAVAILABLE", index.forecastCapability());
+        assertTrue(queries.daily(index.instrumentId(), null, null, "RAW", null).bars().isEmpty());
+    }
 }

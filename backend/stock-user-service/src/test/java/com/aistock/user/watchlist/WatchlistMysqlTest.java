@@ -49,4 +49,22 @@ import com.aistock.user.support.AuthDatabaseFixture;import java.time.Instant;imp
   new WatchlistMarketDispatch(queue,scheduler,java.time.Clock.fixed(dayAfter,java.time.ZoneOffset.UTC),"test",true).dispatch();
   assertTrue(queue.due(dayAfter,5).isEmpty());
  }
+ @Test void automaticQueueIgnoresHongKongStocksAndKeepsExistingWatchlist(){
+  var fixture=new AuthDatabaseFixture();
+  var owner=UUID.randomUUID();
+  user(fixture,owner);
+  var now=Instant.parse("2026-11-26T12:05:00Z");
+  var repository=new WatchlistRepository(fixture.jdbc());
+  var queue=new WatchlistMarketQueue(fixture.jdbc());
+  repository.add(owner,"HK00700",now);
+  repository.add(owner,"SH600036",now);
+  fixture.jdbc().update("INSERT INTO watchlist_market_queue(instrument_id,target_date,next_attempt_at) VALUES (?,?,?)",
+      "HK00700",java.time.LocalDate.parse("2026-11-25"),java.sql.Timestamp.from(now));
+  queue.enqueueActive(now,5);
+  assertEquals(java.util.List.of("SH600036"),queue.due(now,5).stream()
+      .map(WatchlistMarketQueue.Request::instrumentId).toList());
+  assertEquals(java.time.LocalDate.parse("2026-11-25"),fixture.jdbc().queryForObject(
+      "SELECT target_date FROM watchlist_market_queue WHERE instrument_id='HK00700'",java.time.LocalDate.class));
+  assertEquals(2,repository.count(owner));
+ }
 }

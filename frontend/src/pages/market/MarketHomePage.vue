@@ -2,9 +2,10 @@
 import PageState from '../../components/PageState.vue'
 import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
-import {contextPath,searchQuery,stockRoute} from '../../router/listContext'
+import {contextPath,marketFilters,searchQuery,stockRoute} from '../../router/listContext'
 import {useListScroll} from '../../router/listScroll'
 import {searchInstruments,summaries,type Instrument,type Summary} from '../../api/market'
+import {prepareViewedDaily} from '../../api/watchlist'
 import {useWatchlistStore} from '../../stores/watchlist'
 import {provideHomePredictionCatalog,quoteAvailability} from '../../components/market/predictionCatalog'
 import MarketOverview from '../../components/market/MarketOverview.vue'
@@ -14,6 +15,11 @@ import RecentMessages from '../messages/RecentMessages.vue'
 const route=useRoute(),router=useRouter(),restoreListScroll=useListScroll()
 const watchlist=useWatchlistStore(),query=ref(searchQuery(route.query.q)),results=ref<Instrument[]>([]),quotes=ref<Record<string,Summary>>({}),searchError=ref(''),marketError=ref(''),listError=ref(''),searching=ref(false),listLoaded=ref(false),busyId=ref('')
 const catalog=provideHomePredictionCatalog()
+const initialFilters=marketFilters(route.query.market,route.query.category)
+const market=ref(initialFilters.market||''),category=ref(initialFilters.category||'')
+const filters=()=>marketFilters(market.value,category.value)
+const searchParams=(q:string)=>q?{q,...filters()}:filters()
+const categoryLabel:Record<string,string>={STOCK:'股票',ETF:'ETF',INDEX:'指数'}
 const popupRequested=ref(false),activeIndex=ref(-1),composing=ref(false)
 const suggestions=computed(()=>!searching.value&&searchQuery(query.value)?results.value.slice(0,6):[])
 const popupOpen=computed(()=>popupRequested.value&&!composing.value&&suggestions.value.length>0)
@@ -22,20 +28,93 @@ let timer:ReturnType<typeof setTimeout>|undefined,sequence=0
 let requestedValue:string|null=null
 const pendingRoutes=new Set<string>()
 
+const dailyPreparation=ref<{id:string;state:'WAITING'|'FAILED'|'UNCONFIRMED'}|null>(null)
+let dailyTimer:ReturnType<typeof setTimeout>|undefined
+let preparationTurn=0
+
+function clearDailyPreparation(){
+ clearTimeout(dailyTimer)
+ preparationTurn++
+ dailyPreparation.value=null
+}
+
+function exactMissingDaily(items:Instrument[],value:string){
+ if(!value)return
+ const key=value.toUpperCase()
+ const exact=items.filter(item=>[item.instrumentId,item.code,item.displayName].some(field=>field?.toUpperCase()===key))
+ const item=exact.length===1?exact[0]:undefined
+ if(item&&/^(SH|SZ)[0-9]{6}$/.test(item.instrumentId)&&item.category==='STOCK'&&
+   item.listingStatus==='ACTIVE'&&item.displayNameVerified&&item.summary.state==='NO_DATA')return item
+}
+
+function pollPublishedDaily(id:string,turn:number,remaining=15){
+ dailyTimer=setTimeout(async()=>{
+  if(turn!==preparationTurn)return
+  try{
+   const updated=(await summaries([id])).find(quote=>quote.instrumentId===id&&quote.state==='AVAILABLE'&&quote.lastTradeDate)
+   if(turn!==preparationTurn)return
+   if(updated){
+    results.value=results.value.map(item=>item.instrumentId===id?{...item,summary:updated}:item)
+    dailyPreparation.value=null
+    return
+   }
+  }catch{
+   if(turn!==preparationTurn)return
+  }
+  if(remaining>1)pollPublishedDaily(id,turn,remaining-1)
+  else dailyPreparation.value={id,state:'UNCONFIRMED'}
+ },4000)
+}
+
+async function prepareSearchDaily(item:Instrument){
+ const id=item.instrumentId
+ clearDailyPreparation()
+ const turn=preparationTurn
+ dailyPreparation.value={id,state:'WAITING'}
+ try{
+  const {state}=await prepareViewedDaily(id)
+  if(turn!==preparationTurn)return
+  if(state==='PREPARING'||state==='RETRYING'||state==='COMPLETED'){
+   pollPublishedDaily(id,turn)
+  }else{
+   dailyPreparation.value={id,state:'FAILED'}
+  }
+ }catch{
+  if(turn===preparationTurn)dailyPreparation.value={id,state:'UNCONFIRMED'}
+ }
+}
+
+function resultDailyLabel(item:Instrument){
+ if(item.instrumentId==='HK00700'&&item.summary.state!=='AVAILABLE')return '盘中报价试点 · 可查看连接状态'
+ if(dailyPreparation.value?.id===item.instrumentId&&item.summary.state==='NO_DATA'){
+  if(dailyPreparation.value.state==='WAITING')return '日线准备中，发布后将自动显示'
+  if(dailyPreparation.value.state==='FAILED')return '暂未获取到日线，可刷新行情状态'
+  return '尚未确认日线已发布，可刷新行情状态'
+ }
+ return quoteAvailability(item.summary)
+}
 async function loadSearch(value:string,force=false){
- if(!force&&value===requestedValue)return
- requestedValue=value
+ const key=contextPath({path:'/',query:searchParams(value)})
+ if(!force&&key===requestedValue)return
+ clearDailyPreparation()
+ requestedValue=key
  const turn=++sequence
  searching.value=true
  searchError.value=''
  try{
-  const page=await searchInstruments(value)
-  if(turn===sequence)results.value=page.items
+  const selectedFilters=filters()
+  const page=await (Object.keys(selectedFilters).length?searchInstruments(value,1,20,selectedFilters):searchInstruments(value))
+  if(turn===sequence){
+   results.value=page.items
+   const item=exactMissingDaily(page.items,value)
+   if(item)void prepareSearchDaily(item)
+  }
  }catch(e){
   if(turn===sequence){results.value=[];searchError.value=(e as Error).message||'请稍后重试'}
  }finally{if(turn===sequence)searching.value=false}
 }
 function invalidateSearch(){
+ clearDailyPreparation()
  clearTimeout(timer)
  sequence++
  requestedValue=null
@@ -49,17 +128,27 @@ function search(force=false){
  clearTimeout(timer)
  if(composing.value)return
  const value=searchQuery(query.value)
- if(value!==searchQuery(route.query.q)&&!pendingRoutes.has(value)){
-  pendingRoutes.add(value)
-  void router.replace({path:'/',query:value?{q:value}:{}}).finally(()=>pendingRoutes.delete(value))
+ const params=searchParams(value)
+ const key=contextPath({path:'/',query:params})
+ const routeFilters=marketFilters(route.query.market,route.query.category)
+ if((value!==searchQuery(route.query.q)||market.value!==(routeFilters.market||'')||category.value!==(routeFilters.category||''))&&!pendingRoutes.has(key)){
+  pendingRoutes.add(key)
+  void router.replace({path:'/',query:params}).finally(()=>pendingRoutes.delete(key))
  }
  void loadSearch(value,force)
 }
-watch(()=>searchQuery(route.query.q),value=>{
- if(pendingRoutes.has(value))return
- if(value!==query.value){query.value=value;invalidateSearch();closeSuggestions()}
+watch(()=>[route.query.q,route.query.market,route.query.category],([q,nextMarket,nextCategory])=>{
+ const value=searchQuery(q)
+ const selected=marketFilters(nextMarket,nextCategory)
+ const key=contextPath({path:'/',query:value?{q:value,...selected}:selected})
+ if(pendingRoutes.has(key))return
+ if(value!==query.value||market.value!==(selected.market||'')||category.value!==(selected.category||'')){
+  query.value=value;market.value=selected.market||'';category.value=selected.category||''
+  invalidateSearch();closeSuggestions()
+ }
  void loadSearch(value)
-},{flush:'sync'})
+})
+function changeFilters(){invalidateSearch();closeSuggestions();search()}
 function clearSearch(){query.value='';invalidateSearch();closeSuggestions();search()}
 function queueSearch(){
  if(composing.value)return
@@ -76,7 +165,7 @@ function endComposition(event:CompositionEvent){
 function openSuggestion(item:Instrument){
  if(!popupOpen.value||!suggestions.value.includes(item))return
  closeSuggestions()
- const from=contextPath({path:'/',query:{q:searchQuery(query.value)}})
+ const from=contextPath({path:'/',query:searchParams(searchQuery(query.value))})
  void router.push(stockRoute('/market/'+item.instrumentId,from))
 }
 function searchKey(event:KeyboardEvent){
@@ -108,7 +197,7 @@ async function remove(id:string){busyId.value=id;listError.value='';try{await wa
 onMounted(()=>{
  const path=route.fullPath
  void Promise.all([loadSearch(query.value),loadWatchlist()]).then(()=>restoreListScroll(path))
-});onUnmounted(()=>{clearTimeout(timer);sequence++})
+});onUnmounted(()=>{clearTimeout(timer);clearDailyPreparation();sequence++})
 </script>
 <template>
   <main class="market-page">
@@ -116,7 +205,7 @@ onMounted(()=>{
     <div class="market-layout">
       <div class="market-main">
         <MarketOverview/>
-        <section class="market-panel" aria-labelledby="home-search-heading"><div class="section-head"><h2 id="home-search-heading">搜索股票</h2><span>A 股日线 · 五个交易日预测</span></div><label class="search-label" for="stock-query">代码或名称</label><div class="search-controls">
+        <section class="market-panel" aria-labelledby="home-search-heading"><div class="section-head"><h2 id="home-search-heading">搜索证券</h2><span>股票、ETF 与指数</span></div><label class="search-label" for="stock-query">代码或名称</label><div class="catalogue-filters"><label>市场 <select v-model="market" @change="changeFilters"><option value="">全部市场</option><option value="SH">沪市</option><option value="SZ">深市</option><option value="HK">港股</option></select></label><label>品类 <select v-model="category" @change="changeFilters"><option value="">全部品类</option><option value="STOCK">股票</option><option value="ETF">ETF</option><option value="INDEX">指数</option></select></label></div><div class="search-controls">
           <div class="search-field">
             <input id="stock-query" v-model="query" type="text" placeholder="例如 茅台或 600519"
               role="combobox" aria-autocomplete="list" autocomplete="off" :aria-expanded="popupOpen"
@@ -128,14 +217,14 @@ onMounted(()=>{
               <li v-for="(item,index) in suggestions" :key="item.instrumentId" role="presentation">
                 <button :id="optionId(index)" type="button" role="option" tabindex="-1"
                   :aria-selected="index===activeIndex" @mousedown.prevent @click="openSuggestion(item)">
-                  <strong>{{item.displayName}}</strong><span> · {{item.instrumentId.slice(2)}} · {{marketName(item.instrumentId)}}</span>
+                  <strong>{{item.displayName}}</strong><span> · {{item.instrumentId.slice(2)}} · {{marketName(item.instrumentId)}}<template v-if="item.category"> · {{categoryLabel[item.category]}}</template></span>
                 </button>
               </li>
             </ul>
           </div>
           <button v-if="query" type="button" class="search-action" @click="clearSearch">清空</button>
           <button type="button" class="search-action" @click="closeSuggestions();search()">搜索</button>
-        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><article v-for="item in results" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}}</strong><span>{{item.ticker}} · {{item.displayNameVerified?'名称已核验':'名称待核验'}}</span><small>{{item.instrumentId==='HK00700'?'盘中报价试点 · 可查看连接状态':quoteAvailability(item.summary)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small>{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}</small></div><div class="row-actions"><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':'查看分析'}}</router-link><router-link v-if="item.forecastCapability!=='UNAVAILABLE'&&catalog.canSubmit(item.instrumentId,item.summary)" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的股票，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
+        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><article v-for="item in results" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}}</strong><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small>{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}</small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="item.forecastCapability!=='UNAVAILABLE'&&catalog.canSubmit(item.instrumentId,item.summary)" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
         <section class="market-panel" aria-labelledby="home-watchlist-heading">
           <div class="section-head">
             <h2 id="home-watchlist-heading">我的自选股</h2>
@@ -163,6 +252,7 @@ onMounted(()=>{
 </template>
 <style scoped>.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}</style>
 <style scoped>
+.catalogue-filters{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px}.catalogue-filters select{min-height:36px;margin-left:4px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:white;color:inherit;font:inherit}
 .search-controls{display:flex;gap:8px;align-items:flex-start}
 .search-field{position:relative;flex:1;min-width:0}
 .search-field input,.search-action{box-sizing:border-box;min-height:44px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font:inherit;padding:8px 12px}

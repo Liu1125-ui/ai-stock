@@ -12,10 +12,13 @@ def engine_for(root):
 def main():
     start=time.monotonic()
     try:
-        from .pool_artifacts import PoolArtifactStore
+        from .akshare_review_artifacts import ReviewArtifactStore
         body=json.loads(sys.stdin.read(1048577))
         root=os.environ['MODEL_ARTIFACT_ROOT']
-        if 'modelId' in body:
+        if 'akshareCandidateVersionId' in body:
+            from .akshare_fixed_input import infer_published_akshare
+            result=infer_published_akshare(root,os.environ['MARKET_INPUT_AUTHORITY_URL'],body)
+        elif 'modelId' in body:
             from .publication import fetch_publication,fetch_window,PublicationFailure
             publication=fetch_publication(body);window=fetch_window(body)
             result=engine_for(root).validate(body['artifactId'],body['manifestHash'],window)
@@ -24,7 +27,7 @@ def main():
         elif 'window' in body:
             result=engine_for(root).validate(body['artifactId'],body['manifestHash'],body['window'])
         else:
-            data,_,_,_=PoolArtifactStore(root).load(body['artifactId'],body['manifestHash'])
+            data,_,_,_=ReviewArtifactStore(root).load(body['artifactId'],body['manifestHash'])
             result={'inspectionOnly':True,'artifactId':body['artifactId'],'manifestHash':body['manifestHash'],'checkpointHash':data['checkpointHash'],'manifest':data}
         output={'state':'AVAILABLE','result':result,'elapsedMillis':round((time.monotonic()-start)*1000)}
     except Exception as error:

@@ -163,9 +163,30 @@ onMounted(()=>{timer=window.setInterval(()=>{
 },5000)})
 onUnmounted(()=>{generation++;if(timer!==undefined)window.clearInterval(timer)})
 const configurationLabel=(id:string)=>{
-  if(id==='five-day')return '五日 Transformer · 种子 42'
-  if(id==='five-day-seed-43')return '五日 Transformer · 种子 43'
-  return id
+  if(id==='five-day-rolling')return '五日 Transformer · 周期更新'
+  const seed=/^five-day-(?:heldout-)?seed-(\d+)$/.exec(id)?.[1]??(id==='five-day'?'42':null)
+  return seed?`五日 Transformer · 种子 ${seed}`:id
+}
+const stateHints:Partial<Record<TrainingStatus['state'],string>>={
+  AWAITING_DISPATCH:'任务已保存，调度器接收后开始排队。',
+  QUEUED:'等待可用训练资源。',
+  RUNNING:'页面会自动更新状态。',
+  STATUS_UNAVAILABLE:'可刷新状态，继续查询原任务。',
+}
+const holdoutRows=computed(()=>{
+  const value=report.value
+  if(!value)return []
+  if(value.holdout)return [{period:`${value.holdout.from} 至 ${value.holdout.through}`,...value.holdout}]
+  return [
+    ...(value.heldout2025?[{period:'2025 年',...value.heldout2025}]:[]),
+    ...(value.heldout2026?[{period:'2026 年',...value.heldout2026}]:[]),
+  ]
+})
+function baselineDifference(mae:number, baseline:number){
+  const points=(mae-baseline)*100
+  const amount=Math.abs(points).toFixed(2)
+  if(amount==='0.00')return points===0?'与基线相同':'与基线相差不足 0.01 个百分点'
+  return `比基线${points>0?'高':'低'} ${amount} 个百分点`
 }
 const date=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})
 const loss=(value:number)=>value.toPrecision(5)
@@ -178,12 +199,13 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
     <section class="training-card" aria-labelledby="training-submit">
       <h2 id="training-submit">提交训练</h2>
       <form v-if="canSubmit&&(options.length||pending)" class="training-form" @submit.prevent="submit">
+        <p class="training-hint">预设使用已归档的历史快照。随机种子用于复现实验，同一快照与配置适合验证训练能否复现。</p>
         <fieldset :disabled="submitting||Boolean(pending)">
           <legend>训练配置，最多选 3 项</legend>
           <label v-for="item in options" :key="item">
             <input v-model="selectedOptions" type="checkbox" :value="item"
               :disabled="selectedOptions.length>=3&&!selectedOptions.includes(item)">
-            {{configurationLabel(item)}}
+            <span>{{configurationLabel(item)}}</span>
           </label>
         </fieldset>
         <button type="submit" :disabled="submitting||loading||(!pending&&!selectedOptions.length)">
@@ -213,7 +235,7 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
 
       <section class="training-card" aria-labelledby="training-status" :aria-busy="statusBusy||metricsBusy">
         <h2 id="training-status">任务状态</h2>
-        <p v-if="!selected">选择一条训练记录查看详情。</p>
+        <p v-if="!selected">在「我的训练记录」中选择一条任务，查看进度和训练指标。</p>
         <template v-else>
           <button type="button" :disabled="statusBusy" @click="refreshStatus">刷新状态</button>
           <p v-if="statusBusy&&!tasks.length" role="status">正在查询任务…</p>
@@ -221,31 +243,40 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
           <p v-if="metricsError" role="alert">{{metricsError}}</p>
           <article v-for="task in tasks" :key="task.taskId" class="training-task">
             <h3>{{configurationLabel(task.configurationId)}}</h3>
-            <p><strong>{{labels[task.state]}}</strong><span v-if="task.modelId"> · 已登记模型版本</span></p>
+            <p class="task-state" role="status"><strong>{{labels[task.state]}}</strong><span v-if="task.modelId"> · 已登记模型版本</span></p>
+            <p v-if="stateHints[task.state]" class="training-hint">{{stateHints[task.state]}}</p>
             <p v-if="task.startedAt">开始于 {{date(task.startedAt)}}</p>
             <p v-if="task.finishedAt">结束于 {{date(task.finishedAt)}}</p>
-            <p v-if="task.state==='SUCCEEDED'&&!task.modelId">等待模型登记</p>
+            <p v-if="task.state==='SUCCEEDED'&&!task.modelId" class="training-hint">训练指标可查看，模型正在等待登记。</p>
             <p v-if="task.modelId">模型编号 {{task.modelId}}</p>
             <button v-if="task.state==='SUCCEEDED'" type="button" :disabled="metricsBusy"
               @click="viewMetrics(task.taskId)">查看训练指标</button>
             <div v-if="report&&reportTask===task.taskId">
               <p>{{report.trainingSamples}} 个训练窗口 · 种子 {{report.seed}} · 选中第 {{report.selectedEpoch}} 轮 · 耗时 {{report.elapsedSeconds.toFixed(1)}} 秒</p>
-              <LossChart v-if="report.epochHistory.length>1" :history="report.epochHistory"/>
-              <table><caption>逐轮训练指标</caption>
-                <thead><tr><th scope="col">轮次</th><th scope="col">训练 MSE</th><th scope="col">验证 MAE</th></tr></thead>
-                <tbody><tr v-for="row in report.epochHistory" :key="row.epoch"><td>{{row.epoch}}</td><td>{{loss(row.trainingMse)}}</td><td>{{percent(row.validation.mae)}}</td></tr></tbody>
-              </table>
-              <table><caption>留出样本相对 MAE</caption>
-                <thead><tr><th scope="col">年份</th><th scope="col">模型</th><th scope="col">朴素基线</th></tr></thead>
-                <tbody v-if="report.holdout">
-                  <tr><td>{{report.holdout.from}} 至 {{report.holdout.through}}</td>
-                    <td>{{percent(report.holdout.mae)}}</td><td>{{percent(report.holdout.baselineMae)}}</td></tr>
-                </tbody>
-                <tbody v-else-if="report.heldout2025&&report.heldout2026">
-                  <tr><td>2025</td><td>{{percent(report.heldout2025.mae)}}</td><td>{{percent(report.heldout2025.baselineMae)}}</td></tr>
-                  <tr><td>2026</td><td>{{percent(report.heldout2026.mae)}}</td><td>{{percent(report.heldout2026.baselineMae)}}</td></tr>
-                </tbody>
-              </table>
+              <div v-if="holdoutRows.length" class="training-table" role="region" aria-label="留出样本对照" tabindex="0">
+                <table class="holdout-table">
+                  <caption>留出样本 MAE 对照</caption>
+                  <thead><tr><th scope="col">测试区间</th><th scope="col">窗口数</th><th scope="col">模型</th><th scope="col">价格不变基线</th><th scope="col">误差差距</th></tr></thead>
+                  <tbody>
+                    <tr v-for="row in holdoutRows" :key="row.period">
+                      <th scope="row">{{row.period}}</th><td>{{row.samples}}</td>
+                      <td>{{percent(row.mae)}}</td><td>{{percent(row.baselineMae)}}</td>
+                      <td>{{baselineDifference(row.mae,row.baselineMae)}}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-if="holdoutRows.length" class="training-hint">MAE 越低，表示这批测试样本的平均误差越小。价格不变基线使用预测原点的收盘价。</p>
+              <details class="epoch-details">
+                <summary>逐轮训练指标</summary>
+                <LossChart v-if="report.epochHistory.length>1" :history="report.epochHistory"/>
+                <div class="training-table" role="region" aria-label="逐轮训练指标表" tabindex="0">
+                  <table>
+                    <thead><tr><th scope="col">轮次</th><th scope="col">训练 MSE</th><th scope="col">验证 MAE</th></tr></thead>
+                    <tbody><tr v-for="row in report.epochHistory" :key="row.epoch"><td>{{row.epoch}}</td><td>{{loss(row.trainingMse)}}</td><td>{{percent(row.validation.mae)}}</td></tr></tbody>
+                  </table>
+                </div>
+              </details>
             </div>
           </article>
         </template>
@@ -269,5 +300,16 @@ button{min-height:44px;padding:6px 12px;font:inherit}
 table{width:100%;margin-top:16px;border-collapse:collapse;text-align:left}
 caption{text-align:left;font-weight:700}
 td,th{padding:6px;border-bottom:1px solid var(--border)}
+.training-hint{color:var(--muted);line-height:1.6;margin:0 0 8px}
+.training-form>.training-hint{flex:0 0 100%}
+.training-form fieldset{display:flex;flex-wrap:wrap;gap:0 16px}
+.training-form label{gap:8px;min-height:44px;cursor:pointer}
+.training-form label:has(:focus-visible),.training-table:focus-visible,.epoch-details summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.task-state{margin-bottom:6px}
+.training-table{max-width:100%;overflow-x:auto}
+.holdout-table td,.holdout-table th{min-width:4em}
+.holdout-table th:first-child{min-width:8em}
+.epoch-details{margin-top:12px}
+.epoch-details summary{cursor:pointer;min-height:44px}
 @media(max-width:690px){.training-layout{grid-template-columns:minmax(0,1fr)}}
 </style>

@@ -4,6 +4,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home appuser
 COPY requirements-inference.txt .
 RUN pip install --no-cache-dir -r requirements-inference.txt && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.0+cpu
+ARG INSTALL_AKSHARE=false
+COPY requirements-akshare.txt .
+RUN if [ "$INSTALL_AKSHARE" = true ]; then pip install --no-cache-dir -r requirements-akshare.txt; fi
 COPY app ./app
 COPY tests ./tests
 RUN install -d -o 10001 -g 10001 /training-state/jobs

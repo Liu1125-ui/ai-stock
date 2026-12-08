@@ -11,6 +11,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class RegistrationConfiguration {
     @Bean Clock authClock() { return Clock.systemUTC(); }
     @Bean RegistrationPayloadCodec registrationPayloadCodec(Environment env) { return new RegistrationPayloadCodec(HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.payload-key"))); }
+    @Bean RateLimitService rateLimitService(JdbcTemplate jdbc, Environment env) {
+        return new RateLimitService(jdbc, HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")));
+    }
     @Bean RegistrationService registrationService(JdbcTemplate jdbc,Environment env,Clock authClock,MailDeliveryClient client) {
         return new RegistrationService(jdbc,HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")),HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.payload-key")),authClock,client,env.getRequiredProperty("aistock.internal.token"));
     }

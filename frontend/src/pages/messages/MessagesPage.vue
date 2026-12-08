@@ -14,21 +14,166 @@ function select(id:string,event:Event){const checked=(event.target as HTMLInputE
 async function read(ids:string[],batch=false){if(busy.value||loading.value||!auth.profile||!ids.length)return;const generation=epoch;busy.value=true;error.value='';sequence++;try{const changed=batch?(await markBatchRead(ids)).items:[await markRead(ids[0]!)];if(generation!==epoch)return;const updates=new Map(changed.map(x=>[x.id,x]));let newly=0;rows.value=rows.value.map(x=>{const update=updates.get(x.id);if(update&&!x.readAt&&update.readAt)newly++;return update||x});unread.value=Math.max(0,unread.value-newly);selected.value=[];if(unreadOnly.value){rows.value=rows.value.filter(x=>!x.readAt);total.value=Math.max(0,total.value-newly);await load(total.value>0?Math.min(page.value,Math.ceil(total.value/20)):1)}void inbox.refresh()}catch(e){if(generation===epoch)error.value=(e as Error).message}finally{if(generation===epoch)busy.value=false}}
 watch(()=>auth.profile?.userId,owner=>{epoch++;sequence++;rows.value=[];selected.value=[];page.value=1;total.value=0;unread.value=0;unreadOnly.value=false;loading.value=false;busy.value=false;error.value='';if(owner)void load(1)},{immediate:true,flush:'sync'})
 onUnmounted(()=>{epoch++;sequence++})
+const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+function formatMessageTime(value: string) {
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) ? messageTimeFormatter.format(timestamp) : '时间暂缺'
+}
 </script>
 <template>
- <main class="account-wrap"><section class="account-card wide">
-  <p class="eyebrow">站内提醒</p><div class="message-heading"><div><h1>消息中心</h1><p class="hint">查看预警触发时的行情与条件。记录保留当时的依据，不随最新行情变化。</p></div><el-button data-testid="refresh" :disabled="busy||loading" @click="load()">刷新消息</el-button></div>
-  <PageState v-if="error" kind="error" :message="error"/>
-  <div class="message-tools"><div role="group" aria-label="消息筛选"><el-button :aria-pressed="!unreadOnly" :type="!unreadOnly?'primary':'default'" :disabled="busy" @click="filter(false)">全部消息</el-button><el-button data-testid="unread-filter" :aria-pressed="unreadOnly" :type="unreadOnly?'primary':'default'" :disabled="busy" @click="filter(true)">未读消息（{{unread}}）</el-button></div><el-button data-testid="batch-read" :disabled="!selected.length||busy||loading" :loading="busy" @click="read([...selected],true)">选中标为已读（{{selected.length}} / 50）</el-button></div>
-  <PageState v-if="loading" kind="loading" message="正在读取消息…"/><PageState v-else-if="!error&&!rows.length" kind="empty" :message="unreadOnly?'当前没有未读消息。':'暂无触发消息。可以前往预警规则设置条件。'"/>
-  <div :aria-busy="loading" class="message-list"><article v-for="item in rows" :key="item.id" class="message-item" :class="{unread:!item.readAt}">
-   <div class="message-heading"><label class="message-select"><input type="checkbox" :aria-label="'选择消息 '+item.instrumentId+' '+item.tradeDate" :checked="selected.includes(item.id)" :disabled="busy||loading||(!selected.includes(item.id)&&selected.length>=50)" @change="select(item.id,$event)"/><strong>{{item.instrumentId}}</strong></label><span class="read-status">站内提醒 · {{item.readAt?'已读':'未读'}}</span></div>
-   <MessageEvidence :message="item"/>
-   <div class="message-actions"><router-link data-testid="history-link" :to="{path:'/alerts',query:{ruleId:item.ruleId}}">查看规则触发历史</router-link><router-link :to="'/market/'+item.instrumentId">查看股票</router-link><el-button data-testid="single-read" :disabled="!!item.readAt||busy||loading" @click="read([item.id])">{{item.readAt?'已读':'标为已读'}}</el-button></div>
-  </article></div>
-  <el-pagination v-if="total>20" :current-page="page" :page-size="20" :total="total" layout="prev,pager,next" :disabled="busy||loading" @current-change="load"/>
- </section></main>
+  <main class="account-wrap">
+    <section class="account-card wide inbox-shell" aria-labelledby="inbox-title">
+      <header class="inbox-header">
+        <div>
+          <h1 id="inbox-title">消息中心</h1>
+          <p class="hint">查看触发的预警及当时的行情依据。</p>
+        </div>
+        <el-button data-testid="refresh" :disabled="busy || loading" @click="load()">刷新消息</el-button>
+      </header>
+
+      <PageState v-if="error" kind="error" :message="error" />
+      <div class="message-tools">
+        <div class="message-filters" role="group" aria-label="消息筛选">
+          <el-button :aria-pressed="!unreadOnly" :type="!unreadOnly ? 'primary' : 'default'" :disabled="busy" @click="filter(false)">
+            全部消息
+          </el-button>
+          <el-button data-testid="unread-filter" :aria-pressed="unreadOnly" :type="unreadOnly ? 'primary' : 'default'" :disabled="busy" @click="filter(true)">
+            未读消息 <span class="unread-count">{{ unread }}</span>
+          </el-button>
+        </div>
+        <el-button data-testid="batch-read" :disabled="!selected.length || busy || loading" :loading="busy" @click="read([...selected], true)">
+          选中标为已读（{{ selected.length }} / 50）
+        </el-button>
+      </div>
+
+      <PageState v-if="loading" kind="loading" message="正在读取消息…" />
+      <section v-else-if="!error && !rows.length" class="empty-inbox">
+        <h2>{{ unreadOnly ? '没有未读消息' : '暂无触发消息' }}</h2>
+        <p>{{ unreadOnly ? '切换到全部消息，可查看已有提醒。' : '预警满足触发条件后，提醒会出现在这里。' }}</p>
+        <button v-if="unreadOnly" type="button" class="empty-action" @click="filter(false)">查看全部消息</button>
+        <router-link v-else data-testid="empty-alerts" class="empty-action" to="/alerts">查看预警规则</router-link>
+      </section>
+
+      <div v-if="rows.length" :aria-busy="loading" class="message-list">
+        <article v-for="item in rows" :key="item.id" class="message-item" :class="{ 'is-unread': !item.readAt }">
+          <header class="message-header">
+            <input
+              type="checkbox"
+              class="message-checkbox"
+              :aria-label="'选择消息 ' + item.instrumentId + ' ' + item.tradeDate + ' ' + formatMessageTime(item.createdAt)"
+              :checked="selected.includes(item.id)"
+              :disabled="busy || loading || (!selected.includes(item.id) && selected.length >= 50)"
+              @change="select(item.id, $event)"
+            />
+            <div class="message-identity">
+              <h2>{{ item.instrumentId }}</h2>
+              <span class="read-status">{{ item.readAt ? '已读' : '未读' }}</span>
+            </div>
+            <p class="message-date">消息时间 <time class="message-time" :datetime="item.createdAt">{{ formatMessageTime(item.createdAt) }}</time></p>
+          </header>
+
+          <MessageEvidence :message="item" />
+
+          <footer class="message-actions">
+            <router-link data-testid="history-link" :to="{ path: '/alerts', query: { ruleId: item.ruleId } }">查看规则触发历史</router-link>
+            <router-link :to="'/market/' + item.instrumentId">查看股票</router-link>
+            <el-button data-testid="single-read" :disabled="!!item.readAt || busy || loading" @click="read([item.id])">
+              {{ item.readAt ? '已读' : '标为已读' }}
+            </el-button>
+          </footer>
+        </article>
+      </div>
+
+      <el-pagination v-if="total > 20" :current-page="page" :page-size="20" :total="total" :pager-count="5" layout="prev,pager,next" :disabled="busy || loading" @current-change="load" />
+    </section>
+  </main>
 </template>
+
 <style scoped>
-.message-heading,.message-tools,.message-actions{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.message-heading .hint{margin:0 0 16px}.message-tools{border-block:1px solid var(--border);padding:20px 0;margin:16px 0}.message-list{display:grid;gap:16px;margin-top:20px}.message-item{border:1px solid var(--border);border-radius:12px;padding:22px;background:var(--surface)}.message-item.unread{border-left:4px solid var(--accent)}.message-select{display:flex;align-items:center;gap:12px;min-height:44px}.message-select input{width:20px;height:20px;accent-color:var(--accent)}.read-status{font-size:14px;color:var(--muted)}.message-actions{justify-content:flex-start;border-top:1px solid var(--border);padding-top:14px;margin-top:16px}.message-actions a{padding:8px 0}.message-actions button{margin-left:auto}@media(max-width:600px){.message-item{padding:16px}.message-tools{align-items:stretch}.message-actions button{margin-left:0}}
+.inbox-shell { max-width: 980px }
+.inbox-header, .message-tools, .message-filters, .message-identity, .message-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.inbox-header, .message-tools { justify-content: space-between }
+.inbox-header .hint { margin: 0; line-height: 1.6 }
+.message-tools {
+  margin: 24px 0 20px;
+  padding-block: 12px;
+  border-block: 1px solid var(--border);
+}
+.message-tools .el-button { margin: 0 }
+.unread-count {
+  margin-inline-start: 6px;
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.message-list { display: grid; gap: 14px }
+.message-item {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-inline-start-width: 4px;
+  border-radius: 12px;
+  min-width: 0;
+}
+.message-item.is-unread { border-inline-start-color: var(--accent) }
+.message-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+.message-checkbox { width: 22px; height: 22px; margin: 0; accent-color: var(--accent) }
+.message-identity { gap: 8px }
+.message-identity h2 { margin: 0; overflow-wrap: anywhere }
+.read-status {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.is-unread .read-status { background: #eaf0ff; color: var(--accent); font-weight: 600 }
+.message-date { margin: 0; color: var(--muted); font-size: 13px }
+.message-time { font-variant-numeric: tabular-nums }
+.message-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border) }
+.message-actions a, .empty-action { display: inline-flex; align-items: center; min-height: 44px }
+.message-actions .el-button { margin-inline-start: auto }
+.empty-inbox { padding: 32px 16px; border-radius: 10px; background: var(--canvas); text-align: center }
+.empty-inbox h2 { margin-bottom: 8px }
+.empty-inbox p { margin: 0 0 8px; color: var(--muted); line-height: 1.6 }
+.empty-action {
+  padding-inline: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.message-checkbox:focus-visible, .empty-action:focus-visible, .message-actions a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .message-header { grid-template-columns: auto minmax(0, 1fr) }
+  .message-date { grid-column: 2 }
+  .message-item { padding: 14px 12px }
+  .message-actions .el-button { margin-inline-start: 0 }
+}
 </style>

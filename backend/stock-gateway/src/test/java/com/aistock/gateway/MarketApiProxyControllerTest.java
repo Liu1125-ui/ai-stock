@@ -21,6 +21,9 @@ class MarketApiProxyControllerTest {
   assertFalse(ProxyHeaderPolicy.allowed("POST","/api/v1/instruments/HK00700/realtime"));
   assertTrue(ProxyHeaderPolicy.allowed("DELETE","/api/v1/users/me/watchlist/HK00700"));
   assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/HK00700/valuation"));
-  assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/HK00941"));
+  assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/HK09988/daily"));
+  assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/SHE510300/daily"));
+  assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/HK09988/realtime"));
+  assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/instruments/SHE510300/valuation"));
  }
 }

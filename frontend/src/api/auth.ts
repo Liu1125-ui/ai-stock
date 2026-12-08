@@ -1,4 +1,4 @@
-export interface Profile {userId:string;email:string;nickname:string;role:'USER'|'ADMIN';status:'ENABLED'|'DISABLED';emailVerified:boolean;experimentAllowed:boolean;revision:number;avatarStyle?:string|null}
+export interface Profile {userId:string;email:string;nickname:string;role:'USER'|'ADMIN';status:'ENABLED'|'DISABLED';emailVerified:boolean;experimentAllowed:boolean;revision:number;avatarStyle?:string|null;avatarImage?:string|null}
 export interface Challenge {challengeId:string;expiresAt:string;resendAfter:string;state:'PENDING'|'ACCEPTED'|'SENT'|'FAILED'|'EXPIRED'}
 export class ApiError extends Error {constructor(public code:string,message:string,public status:number,public data?:unknown){super(message)}}
 let authenticationGeneration=0
@@ -44,7 +44,7 @@ export const challengeStatus=(id:string)=>request<Challenge>('/auth/registration
 export const register=(form:{registrationRequestId:string;challengeId:string;email:string;code:string;password:string;nickname:string})=>request<{userId:string;replayed:boolean}>('/auth/register','POST',form)
 export async function login(email:string,password:string){invalidateAuthenticatedRequests(false);const result=await request('/auth/login','POST',{email,password});invalidateAuthenticatedRequests();await refreshCsrf();return result}
 export async function logout(){invalidateAuthenticatedRequests(false);await request('/auth/logout','POST');invalidateAuthenticatedRequests();await refreshCsrf()}
-export const rename=(nickname:string,revision:number,avatarStyle?:string)=>request<Profile>('/users/me','PATCH',{nickname,revision,avatarStyle})
+export const rename=(nickname:string,revision:number,avatarStyle?:string,avatarImage?:string)=>request<Profile>('/users/me','PATCH',{nickname,revision,avatarStyle,avatarImage})
 export async function changePassword(currentPassword:string,newPassword:string){invalidateAuthenticatedRequests(false);await request('/users/me/password','PUT',{currentPassword,newPassword});invalidateAuthenticatedRequests();await refreshCsrf()}
 
 /** Admin task transport only: no CSRF refresh or automatic retry; server enforces Origin + action header. */

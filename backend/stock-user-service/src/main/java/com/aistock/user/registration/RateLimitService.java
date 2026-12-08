@@ -75,6 +75,10 @@ public final class RateLimitService {
     public void limitRegistrationSubmission(String source,Instant now){
         requireSource(source);reserve(List.of(limit("REGISTER_SUBMIT",source,30,60,0)),now);
     }
+    public void reserveMarketPreparation(String owner, Instant now) {
+        reserve(List.of(limit("MARKET_VIEW_OWNER",owner,15,3600,0),
+                limit("MARKET_VIEW_ALL","global",60,3600,0)),now);
+    }
     private Limit limit(String scope, String subject, int max, long window, long cooldown) { return new Limit(digests.scope(scope, subject), scope, max, window, cooldown); }
     private String normalizeOrCountSource(String email, String source, Instant now, String scope, int max, long window) {
         try { return EmailAddress.normalize(email); }

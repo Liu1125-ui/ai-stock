@@ -72,6 +72,7 @@ aistock:
   internal:
     token: ${SERVICE_TOKEN:}
   scheduler:
+    akshare-watchlist-pilot-enabled: ${SCHEDULER_AKSHARE_WATCHLIST_PILOT_ENABLED:false}
     worker-enabled: ${MARKET_WORKER_ENABLED:false}
     revision-plan-enabled: ${PREDICTION_REVISION_PLAN_ENABLED:false}
     verification-plan-enabled: ${PREDICTION_VERIFY_PLAN_ENABLED:false}

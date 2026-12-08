@@ -20,3 +20,29 @@ it('marks only selected messages and prevents duplicate single reads',async()=>{
 it('keeps rows and selection on failed writes and failed refresh',async()=>{vi.mocked(api.markBatchRead).mockRejectedValue(new Error('保存失败'));const w=await setup();await flushPromises();await w.get('input[type="checkbox"]').setValue(true);await w.get('[data-testid="batch-read"]').trigger('click');await flushPromises();expect(w.text()).toContain('保存失败');expect(w.get('[data-testid="batch-read"]').attributes('disabled')).toBeUndefined();vi.mocked(api.listMessages).mockRejectedValue(new Error('读取失败'));await w.get('[data-testid="refresh"]').trigger('click');await flushPromises();expect(w.text()).toContain('SH600030');expect(w.text()).toContain('读取失败');w.unmount()})
 it('does not apply an old filter response or former owner response',async()=>{let finish!:(v:typeof result)=>void;vi.mocked(api.listMessages).mockReturnValueOnce(new Promise(r=>finish=r)).mockResolvedValue({...result,items:[],total:0});const w=await setup();await flushPromises();await w.get('[data-testid="unread-filter"]').trigger('click');await flushPromises();finish(result);await flushPromises();expect(w.text()).not.toContain('SH600030');auth.profile={userId:'owner-b'};await flushPromises();expect(w.text()).not.toContain('SH600030');w.unmount()})
 it('selects no more than fifty unique visible messages',async()=>{vi.mocked(api.listMessages).mockResolvedValue({...result,items:Array.from({length:51},(_,i)=>({...message,id:'m'+i})),total:51});const w=await setup();await flushPromises();for(const input of w.findAll('input[type="checkbox"]'))await input.setValue(true);await w.get('[data-testid="batch-read"]').trigger('click');await flushPromises();expect(vi.mocked(api.markBatchRead).mock.calls[0]![0]).toHaveLength(50);w.unmount()})
+
+it('provides a direct route to alert rules when the inbox is empty', async()=>{
+  vi.mocked(api.listMessages).mockResolvedValue({...result,items:[],total:0,unreadCount:0})
+  const w=await setup()
+  try{
+    await flushPromises()
+    expect(w.get('[data-testid="empty-alerts"]').attributes('href')).toBe('/alerts')
+    expect(w.text()).toContain('暂无触发消息')
+    await w.get('[data-testid="unread-filter"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('没有未读消息')
+    expect(w.find('[data-testid="empty-alerts"]').exists()).toBe(false)
+  }finally{w.unmount()}
+})
+
+it('shows the message time separately from the trading date', async()=>{
+  const w=await setup()
+  try{
+    await flushPromises()
+    const stamp=w.get('time.message-time')
+    expect(stamp.attributes('datetime')).toBe(message.createdAt)
+    expect(stamp.text()).toContain('09:00')
+    expect(w.get('article').text()).toContain(message.tradeDate)
+    expect(w.get('article h2').text()).toBe(message.instrumentId)
+  }finally{w.unmount()}
+})

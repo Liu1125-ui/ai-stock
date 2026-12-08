@@ -76,3 +76,41 @@ it('reuses the original request number after an interrupted response',async()=>{
     expect(wrapper.text()).toContain('排队中')
   } finally {wrapper.unmount()}
 })
+
+it('explains the current held-out preset and distinguishes waiting for scheduling',async()=>{
+  const preset='five-day-heldout-seed-42'
+  vi.mocked(api.trainingOptions).mockResolvedValue([preset])
+  vi.mocked(api.trainingStatus).mockResolvedValue([{...baseTask,configurationId:preset,state:'AWAITING_DISPATCH'}])
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    expect(wrapper.get('fieldset').text()).toContain('五日 Transformer · 种子 42')
+    expect(wrapper.text()).toContain('已归档的历史快照')
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('任务已保存，调度器接收后开始排队。')
+    expect(wrapper.find('.training-task button').exists()).toBe(false)
+  } finally {wrapper.unmount()}
+})
+
+it('shows holdout sample count and whether the model beats the shown baseline',async()=>{
+  vi.mocked(api.trainingStatus).mockResolvedValue([{...baseTask,state:'SUCCEEDED',modelId:'candidate-id'}])
+  vi.mocked(api.trainingMetrics).mockResolvedValue({
+    seed:42,selectedEpoch:1,trainingSamples:15,elapsedSeconds:2.5,
+    epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation}],
+    holdout:{...evaluation,from:'2026-07-01',through:'2026-11-13',samples:173},
+  })
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.training-task button').trigger('click')
+    await flushPromises()
+    const table=wrapper.get('.holdout-table')
+    expect(table.text()).toContain('173')
+    expect(table.text()).toContain('比基线高 0.07 个百分点')
+    expect(wrapper.text()).toContain('2026-07-01 至 2026-11-13')
+    expect(wrapper.text()).toContain('价格不变基线')
+  } finally {wrapper.unmount()}
+})

@@ -45,8 +45,48 @@ public final class ForecastRepository {
         row.getString(3),row.getInt(4),row.getTimestamp(5).toInstant()),parameters.toArray());
  }
  public Record hide(UUID user,UUID id){return tx.execute(s->{guard(user);find(user,id);jdbc.update("update forecast_request set hidden=true where user_id=? and prediction_id=?",user.toString(),id.toString());return find(user,id);});}
+ public AkshareInputReference bindAkshareInput(UUID user, UUID id, long generation, AkshareInputReference reference) {
+  if (reference == null || !ForecastService.uuid(reference.versionId()) || reference.sourcePayloadHash() == null
+    || !reference.sourcePayloadHash().matches("[a-f0-9]{64}")) {
+   throw error("MODEL_INPUT_INCOMPATIBLE", HttpStatus.CONFLICT);
+  }
+  return tx.execute(status -> {
+   guard(user);
+   var row = checked(user, id, generation);
+   if (!"RUNNING".equals(row.get("state"))) {
+    throw error("PREDICTION_REQUEST_CONFLICT", HttpStatus.CONFLICT);
+   }
+   var pinned = akshareReference(row);
+   if (pinned == null) {
+    jdbc.update("""
+        update forecast_request set akshare_candidate_version_id=?,akshare_source_payload_hash=?
+        where prediction_id=? and execution_generation=?
+        """, reference.versionId(), reference.sourcePayloadHash(), id.toString(), generation);
+    return reference;
+   }
+   if (!pinned.equals(reference)) throw error("PREDICTION_REQUEST_CONFLICT", HttpStatus.CONFLICT);
+   return pinned;
+  });
+ }
+
+ private static AkshareInputReference akshareReference(Map<String,Object> row) {
+  var version = (String) row.get("akshare_candidate_version_id");
+  return version == null ? null : new AkshareInputReference(version, (String) row.get("akshare_source_payload_hash"));
+ }
+
+ private static void verifyAkshareReference(Map<String,Object> row, JsonNode snapshot) {
+  var pinned = akshareReference(row);
+  var input = snapshot.path("input");
+  if (pinned == null && !"akshare-sina".equals(input.path("provider").asText())) return;
+  if (pinned == null || !"akshare-sina".equals(input.path("provider").asText())
+    || !pinned.equals(new AkshareInputReference(input.path("akshareCandidateVersionId").asText(),
+                                              input.path("sourcePayloadHash").asText()))) {
+   throw error("PREDICTION_REQUEST_CONFLICT", HttpStatus.CONFLICT);
+  }
+ }
+
  public boolean succeed(UUID user,UUID id,JsonNode snapshot){return succeed(user,id,1,snapshot);}
- public boolean succeed(UUID user,UUID id,long generation,JsonNode snapshot){return tx.execute(s->{guard(user);checked(user,id,generation);return jdbc.update("update forecast_request set state='SUCCEEDED',snapshot_json=?,error_code=null,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING' and snapshot_json is null and expires_at>?",json(snapshot),Timestamp.from(clock.instant()),user.toString(),id.toString(),generation,Timestamp.from(clock.instant()))==1;});}
+ public boolean succeed(UUID user,UUID id,long generation,JsonNode snapshot){return tx.execute(s->{guard(user);var row=checked(user,id,generation);verifyAkshareReference(row,snapshot);return jdbc.update("update forecast_request set state='SUCCEEDED',snapshot_json=?,error_code=null,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING' and snapshot_json is null and expires_at>?",json(snapshot),Timestamp.from(clock.instant()),user.toString(),id.toString(),generation,Timestamp.from(clock.instant()))==1;});}
  public void fail(UUID user,UUID id,String code){fail(user,id,1,code);}
  public void fail(UUID user,UUID id,long generation,String code){tx.executeWithoutResult(s->{guard(user);checked(user,id,generation);jdbc.update("update forecast_request set state='FAILED',error_code=?,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING'",code,Timestamp.from(clock.instant()),user.toString(),id.toString(),generation);});}
  private Map<String,Object> checked(UUID user,UUID id,long generation){var rows=jdbc.queryForList("select * from forecast_request where user_id=? and prediction_id=? for update",user.toString(),id.toString());if(rows.size()!=1||generation<1||((Number)rows.get(0).get("execution_generation")).longValue()!=generation)throw error("PREDICTION_REQUEST_CONFLICT",HttpStatus.CONFLICT);return rows.get(0);}

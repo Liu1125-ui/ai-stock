@@ -1,6 +1,20 @@
 import {inject, onBeforeUnmount, onMounted, provide, ref, type InjectionKey} from 'vue'
 import {publishedModels, supportsFiveDayPrediction, type PublishedModel} from '../../api/predictions'
 import type {Summary} from '../../api/market'
+import type {MarketPreparation} from '../../api/watchlist'
+
+const preparationLabels: Record<MarketPreparation,string> = {
+  MODEL_UNAVAILABLE:'AKShare 预测数据已备好，暂缺适用模型',
+  INSUFFICIENT_HISTORY:'可用历史数据不足 60 个交易日',
+  CALENDAR_UNAVAILABLE:'未来交易日待核验',
+  UNSCHEDULED:'等待后台安排日线，稍后刷新行情状态',
+  PREPARING:'后台正在准备日线，稍后刷新行情状态',
+  RETRYING:'取数暂未成功，系统将自动重试',
+  SOURCE_UNAVAILABLE:'数据源暂不可用，请稍后刷新行情状态',
+  FAILED:'日线准备未完成，请稍后刷新行情状态',
+  COMPLETED:'行情任务已完成，等待可用日线或核对更新状态',
+  STATUS_UNAVAILABLE:'暂无法查询准备进度，请稍后刷新行情状态',
+}
 
 const forecastReadiness = {
   READY:'五日预测输入已就绪',
@@ -39,10 +53,17 @@ function createCatalog() {
     if (!supports(id) || quote?.state !== 'AVAILABLE') return false
     return !quote.forecastReadiness || quote.forecastReadiness === 'READY' || quote.forecastReadiness === 'CHECK_ON_SUBMIT'
   }
-  function reason(id: string, quote?: Summary) {
+  function reason(id: string, quote?: Summary, preparation?: MarketPreparation) {
+    const pilotStatus=preparation==='MODEL_UNAVAILABLE'||preparation==='INSUFFICIENT_HISTORY'||preparation==='CALENDAR_UNAVAILABLE'
+    if(pilotStatus&&quote?.state!=='AVAILABLE')return preparationLabels[preparation]
     if (loading.value) return '正在检查预测能力'
     if (failed.value) return '暂无法确认预测模型'
     if (!supports(id)) return '暂无支持该股票的已发布五日模型'
+    const readiness = quote?.forecastReadiness ?? quote?.state
+    if (preparation && !pilotStatus && (!readiness || readiness === 'NO_DATA' || readiness === 'STALE')) {
+      const label = preparationLabels[preparation]
+      if (label) return label
+    }
     if (quote?.forecastReadiness) return forecastReadiness[quote.forecastReadiness]
     if (quote?.state !== 'AVAILABLE') return '暂缺已发布日线'
     return '支持五日预测，提交前核验行情'

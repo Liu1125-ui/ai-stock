@@ -71,7 +71,10 @@ class ForecastSource:
                 for r in days:
                     if r[0]!=expected.isoformat() or r[1] not in ('0','1') or expected>through:raise ValueError('Calendar incomplete')
                     calendar.append({'date':r[0],'open':r[1]=='1'});expected+=timedelta(days=1)
-                if expected!=through+timedelta(days=1):raise ValueError('Calendar incomplete')
+                # A provider can end its calendar before the requested upper bound, especially at year end.
+                # Keep the continuous prefix only when it proves all five target trading dates.
+                future_sessions=sum(day['open'] and day['date']>req['end'] for day in calendar)
+                if future_sessions<5:raise ValueError('Fewer than five future trading days')
                 open_days={r['date'] for r in calendar if r['open']}
                 if any(r[0] not in open_days for r in raw):raise ValueError('Closed date has bar')
                 bars=[]

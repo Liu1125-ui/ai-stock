@@ -17,6 +17,8 @@ public final class ModelRecords {
     private static final String ROLLING_ID="transformer-s3-rolling-[0-9]{8}-seed(42|43|44)-[a-f0-9]{16}";
     private static final String EXPANSION_ID="transformer-s3-expansion-(?:sh|sz)[0-9]{6}-[a-f0-9]{16}";
     private static final String POOL_ID="transformer-s3-pool-[a-f0-9]{16}";
+    private static final String AKSHARE_REVIEW_ID="transformer-s3-akshare-review-[a-f0-9]{16}";
+    public static boolean akshareReview(String id) { return id != null && id.matches(AKSHARE_REVIEW_ID); }
     public record ExpansionEvaluation(String instrumentId,String from,String through,int windows,
                                       String mae,String baselineMae,String directionAccuracy){}
     public record RollingEvaluation(String datasetHash,String holdoutMae,String holdoutBaselineMae,String holdoutDirection,int holdoutWindows){}
@@ -55,6 +57,13 @@ public final class ModelRecords {
         if(r==null||r.artifactId()==null||!hash(r.manifestHash())||r.evaluation()==null)throw invalid();
         var e=r.evaluation();
         if(!hash(e.sourceHash())||!Set.of(42,43,44).contains(e.seed()))throw invalid();
+        if(akshareReview(r.artifactId())){
+            if(!"AKSHARE_SOURCE_REVIEW".equals(e.scope()) || e.pool()==null || e.expansion()!=null || e.rolling()!=null
+                || e.validationYear()!=null || e.validationMae()!=null || e.validationBaselineMae()!=null
+                || e.mae2025()!=null || e.mae2026()!=null || e.direction2026()!=null) throw invalid();
+            validateCoverage(e.pool(),1);
+            return;
+        }
         if(r.artifactId().matches(POOL_ID)){
             if(!"STOCK_POOL".equals(e.scope())||e.pool()==null||e.expansion()!=null||e.rolling()!=null
                 ||e.validationYear()!=null||e.validationMae()!=null||e.validationBaselineMae()!=null
@@ -88,7 +97,10 @@ public final class ModelRecords {
         }
     }
     private static void validatePool(List<ExpansionEvaluation> pool){
-        if(pool.size()<2||pool.size()>50)throw incompatible();
+        validateCoverage(pool,2);
+    }
+    private static void validateCoverage(List<ExpansionEvaluation> pool,int minimum){
+        if(pool.size()<minimum||pool.size()>50)throw incompatible();
         String previous="";
         for(var item:pool){
             validateExpansion(null,item);
@@ -113,15 +125,26 @@ public final class ModelRecords {
     }
     public static boolean hash(String h){return h!=null&&h.matches("[a-f0-9]{64}");}
     public static void checkManifest(String id,JsonNode m){
+        boolean review=akshareReview(id);
         boolean expansion=id.matches(EXPANSION_ID);
         boolean pool=id.matches(POOL_ID);
         var expected=expansion&&m!=null
             ?new ObjectMapper().valueToTree(List.of(m.path("expansion").path("instrumentId").asText()))
             :new ObjectMapper().valueToTree(List.of("SH600030","SH600276","SZ000002"));
         var features=new ObjectMapper().valueToTree(List.of("open","high","low","close","vwap","volume"));
-        boolean valid=m!=null&&m.isObject()&&id.equals(m.path("artifactId").asText())&&"CANDIDATE".equals(m.path("status").asText())&&hash(m.path("checkpointHash").asText())&&m.path("config").path("seq_len").asInt()==60&&m.path("config").path("label_len").asInt()==30&&m.path("config").path("pred_len").asInt()==5&&m.path("config").path("enc_in").asInt()==6&&m.path("config").path("dec_in").asInt()==6&&m.path("config").path("c_out").asInt()==1&&(pool||expected.equals(m.path("instruments")))&&features.equals(m.path("features"))&&"baostock-six-price-volume-v1".equals(m.path("featureDefinition").asText())&&"baostock-backward-close-over-raw-v1".equals(m.path("sourceDefinition").asText())&&"adjusted-close-relative-origin-v1".equals(m.path("targetDefinition").asText());
+        boolean valid=m!=null&&m.isObject()&&id.equals(m.path("artifactId").asText())&&"CANDIDATE".equals(m.path("status").asText())&&hash(m.path("checkpointHash").asText())&&m.path("config").path("seq_len").asInt()==60&&m.path("config").path("label_len").asInt()==30&&m.path("config").path("pred_len").asInt()==5&&m.path("config").path("enc_in").asInt()==6&&m.path("config").path("dec_in").asInt()==6&&m.path("config").path("c_out").asInt()==1&&(pool||review||expected.equals(m.path("instruments")))&&features.equals(m.path("features"))&&(review?"akshare-sina-six-price-volume-v1":"baostock-six-price-volume-v1").equals(m.path("featureDefinition").asText())&&(review?"akshare-sina-backward-close-over-raw-v1":"baostock-backward-close-over-raw-v1").equals(m.path("sourceDefinition").asText())&&"adjusted-close-relative-origin-v1".equals(m.path("targetDefinition").asText());
         if(!valid)throw incompatible();
-        if(pool){
+        if(review){
+            var binding=m.path("akshareReview");
+            var parent=binding.path("parentArtifactId").asText();
+            var reviewHash=binding.path("reviewHash").asText();
+            if(m.path("schemaVersion").asInt()!=5 || !binding.isObject() || binding.size()!=5
+                || !hash(binding.path("parentManifestHash").asText()) || !hash(binding.path("evidenceHash").asText())
+                || !hash(reviewHash) || !id.endsWith(reviewHash.substring(0,16))
+                || !(parent.matches(ID)||parent.matches(ROLLING_ID))) throw incompatible();
+            var coverage=reviewMetrics(binding).stream().map(ExpansionEvaluation::instrumentId).toList();
+            if(!new ObjectMapper().valueToTree(coverage).equals(m.path("instruments"))) throw incompatible();
+        }else if(pool){
             checkPoolManifest(id,m);
         }else if(expansion){
             var binding=m.path("expansion");var parent=binding.path("parentArtifactId").asText();
@@ -137,6 +160,13 @@ public final class ModelRecords {
     }
     static void checkEvaluationBinding(Registration input,JsonNode manifest) {
         var evaluation=input.evaluation();
+        if(akshareReview(input.artifactId())){
+            var binding=manifest.path("akshareReview");
+            if(!evaluation.sourceHash().equals(binding.path("evidenceHash").asText())
+                || !binding.path("parentArtifactId").asText().contains("-seed"+evaluation.seed())
+                || !evaluation.pool().equals(reviewMetrics(binding))) throw incompatible();
+            return;
+        }
         if(evaluation.pool()!=null){
             var binding=manifest.path("pool");
             if(!evaluation.sourceHash().equals(binding.path("evidenceHash").asText())
@@ -156,6 +186,19 @@ public final class ModelRecords {
         if(!evaluation.rolling().datasetHash().equals(data.path("datasetHash").textValue())
             ||evaluation.seed()!=data.path("seed").intValue())throw incompatible();
     }
+    private static List<ExpansionEvaluation> reviewMetrics(JsonNode binding){
+        var stocks=binding.path("stocks");
+        if(!stocks.isArray() || stocks.isEmpty() || stocks.size()>50) throw incompatible();
+        var metrics=new ArrayList<ExpansionEvaluation>(stocks.size());
+        for(var stock:stocks){
+            if(!stock.isObject() || stock.size()!=7 || !stock.path("windows").isIntegralNumber()
+                || !stock.path("windows").canConvertToInt()) throw incompatible();
+            metrics.add(expansionMetrics(stock));
+        }
+        validateCoverage(metrics,1);
+        return metrics;
+    }
+
     private static List<ExpansionEvaluation> poolMetrics(JsonNode binding){
         var stocks=binding.path("stocks");
         if(!stocks.isArray()||stocks.size()<2||stocks.size()>50)throw incompatible();

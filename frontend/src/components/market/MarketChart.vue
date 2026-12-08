@@ -14,5 +14,5 @@ onMounted(()=>{if(!root.value)return;chart=echarts.init(root.value);chart.setOpt
 watch(()=>props.response,response=>chart?.setOption(buildMarketChartOption(response),true))
 onUnmounted(()=>{observer?.disconnect();chart?.dispose();chart=undefined})
 </script>
-<template><div ref="root" class="market-chart" role="img" :aria-label="`${response.instrumentId} 历史K线、成交量、MACD和RSI图；明细可在下方查看`"/></template>
+<template><div ref="root" class="market-chart" role="img" :aria-label="`${response.instrumentId} 历史K线、MACD和RSI图；明细可在下方查看`"/></template>
 <style scoped>.market-chart{width:100%;height:650px;min-height:500px;overflow:hidden}@media(max-width:700px){.market-chart{height:540px}}</style>

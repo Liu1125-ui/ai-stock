@@ -3,11 +3,13 @@ import {createPinia} from 'pinia'
 import {createMemoryHistory,createRouter,useRoute} from 'vue-router'
 import ElementPlus from 'element-plus'
 import {expect,it,vi} from 'vitest'
-import {searchInstruments,type Instrument} from '../../api/market'
+import {searchInstruments,summaries,type Instrument} from '../../api/market'
+import {prepareViewedDaily} from '../../api/watchlist'
 import {listReturn} from '../../router/listContext'
 import MarketHomePage from './MarketHomePage.vue'
 
 vi.mock('../../api/market',()=>({searchInstruments:vi.fn(),summaries:vi.fn(async()=>[])}))
+vi.mock('../../api/watchlist',()=>({prepareViewedDaily:vi.fn()}))
 vi.mock('../../api/predictions',()=>({publishedModels:vi.fn(async()=>({items:[]})),supportsFiveDayPrediction:vi.fn(()=>false)}))
 vi.mock('../../stores/watchlist',()=>({useWatchlistStore:()=>({items:[],load:vi.fn(async()=>{})})}))
 
@@ -142,10 +144,50 @@ it('distinguishes quote-only, daily and unavailable instruments in search result
  try{
   await flushPromises()
   const [hk,daily,missing]=w.findAll('.result-row')
+  expect(hk.get('strong').text()).toBeTruthy()
+  expect(daily.get('div > span').text()).toBe('600030')
+  expect(w.text()).not.toMatch(/名称(?:已|待)核验/)
   expect(hk!.text()).toContain('盘中报价试点')
   expect(hk!.get('a').text()).toBe('查看盘中报价')
   expect(hk!.text()).toContain('暂不支持五日预测')
   expect(daily!.text()).toContain('可看日线')
   expect(missing!.text()).toContain('暂缺已发布日线')
  }finally{w.unmount()}
+})
+
+it('prepares only an exact active A-share match and updates the result with published daily data',async()=>{
+ const id='SH600016'
+ const summary:Instrument['summary']={instrumentId:id,state:'NO_DATA',versionId:null,provider:null,
+  priceBasis:'RAW',lastTradeDate:null,close:null,freshness:'UNKNOWN',lastUpdateError:null}
+ const item:Instrument={instrumentId:id,ticker:'600016',code:'600016',displayName:'民生银行',
+  displayNameVerified:true,listingStatus:'ACTIVE',category:'STOCK',forecastCapability:'NOT_EVALUATED',
+  forecastReason:'',summary}
+ vi.mocked(searchInstruments).mockResolvedValue({items:[item],page:1,size:20,total:1})
+ vi.mocked(prepareViewedDaily).mockResolvedValue({state:'PREPARING'})
+ vi.mocked(summaries).mockResolvedValue([{...summary,state:'AVAILABLE',lastTradeDate:'2026-12-03'}])
+ const router=createRouter({history:createMemoryHistory(),routes:[
+  {path:'/',component:MarketHomePage},{path:'/market/:id',component:{template:'<div/>'}},
+  ...['/watchlist','/diagnostics'].map(path=>({path,component:{template:'<div/>'}})),
+ ]})
+ await router.push('/?q=民生')
+ const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{
+  MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
+ }}})
+ vi.useFakeTimers()
+ try{
+  await flushPromises()
+  expect(prepareViewedDaily).not.toHaveBeenCalled()
+  const input=w.get('#stock-query')
+  await input.setValue('民生银行')
+  await input.trigger('keydown',{key:'Enter'})
+  await flushPromises()
+  expect(prepareViewedDaily).toHaveBeenCalledExactlyOnceWith(id)
+  expect(w.get('.result-row').text()).toContain('日线准备中')
+  await vi.advanceTimersByTimeAsync(4000)
+  await flushPromises()
+  expect(w.get('.result-row').text()).toContain('2026-12-03')
+  expect(w.get('.result-row a').text()).toBe('查看日线')
+  expect(w.get('.result-row a').attributes('href')).toContain('/market/SH600016')
+  expect(router.currentRoute.value.query.q).toBe('民生银行')
+ }finally{w.unmount();vi.useRealTimers();vi.clearAllMocks()}
 })

@@ -14,6 +14,8 @@ public final class UserRepository {
     public record Account(UUID userId, String email, String nickname, String role,
                           String status, long credentialVersion, long revision, String avatarStyle) { }
 
+    record SelfProfile(Account account, byte[] avatarImage) { }
+
     private static final String COLUMNS = "user_id,email_normalized,nickname,role_code,status,credential_version,revision,avatar_uri";
     private static final RowMapper<Account> MAPPER = (row, index) -> new Account(
             UUID.fromString(row.getString("user_id")), row.getString("email_normalized"),
@@ -43,6 +45,16 @@ public final class UserRepository {
     public Optional<Account> findById(UUID id) {
         return jdbc.query("select " + COLUMNS + " from user_account where user_id=?",
                 MAPPER, id.toString()).stream().findFirst();
+    }
+
+    Optional<SelfProfile> findEnabledProfile(UUID id) {
+        return jdbc.query("select " + COLUMNS + ",avatar_image from user_account where user_id=? and status='ENABLED'",
+                (row, index) -> new SelfProfile(MAPPER.mapRow(row, index), row.getBytes("avatar_image")),
+                id.toString()).stream().findFirst();
+    }
+
+    void updateAvatarImage(UUID id, byte[] image) {
+        jdbc.update("update user_account set avatar_image=? where user_id=?", image, id.toString());
     }
 
     public Optional<Account> lockById(UUID id) {

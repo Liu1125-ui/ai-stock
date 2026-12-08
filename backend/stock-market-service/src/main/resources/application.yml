@@ -34,6 +34,8 @@ aistock:
       protocol-enabled: ${MARKET_VERSION_USE_PROTOCOL_ENABLED:false}
       reconcile-enabled: ${MARKET_VERSION_USE_RECONCILE_ENABLED:false}
       enforced: ${MARKET_VERSION_USE_ENFORCED:false}
+    akshare-forecast-pilot-stocks: ${MARKET_AKSHARE_FORECAST_PILOT_STOCKS:}
+    expanded-daily-refresh-enabled: ${MARKET_EXPANDED_DAILY_REFRESH_ENABLED:false}
     index-refresh-enabled: ${MARKET_INDEX_REFRESH_ENABLED:false}
     calendar-ttl-days: ${CALENDAR_TTL_DAYS:7}
   algorithm:

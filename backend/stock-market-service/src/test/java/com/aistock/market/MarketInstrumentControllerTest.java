@@ -26,4 +26,18 @@ class MarketInstrumentControllerTest {
         assertEquals("stock-market-service", response.data().sourceService());
         assertEquals("trace-1234", response.traceId());
     }
+
+    @Test void rejectsUnauthenticatedOrUnboundedCatalogueReads() {
+        assertEquals("INTERNAL_AUTH_REQUIRED", assertThrows(BusinessException.class,
+                () -> controller.missingDaily("", 6, null, "trace-1234")).code());
+        assertEquals("VALIDATION_FAILED", assertThrows(BusinessException.class,
+                () -> controller.missingDaily("SH600021", 101, "service-secret", "trace-1234")).code());
+        verifyNoInteractions(repository);
+    }
+
+    @Test void readsAnOrderedPageAfterTheGivenStock() {
+        var expected = java.util.List.of("SH600022", "SH600023");
+        when(repository.missingDaily("SH600021", 2)).thenReturn(expected);
+        assertEquals(expected, controller.missingDaily("SH600021", 2, "service-secret", "trace-1234").data());
+    }
 }

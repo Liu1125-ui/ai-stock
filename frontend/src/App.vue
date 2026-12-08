@@ -31,7 +31,10 @@ async function logout(){try{await auth.signOut();watchlist.clear();await router.
       <div class="account-links" aria-label="账户操作">
         <template v-if="auth.profile">
           <router-link to="/profile" class="profile-link">
-            <span class="profile-avatar" :data-style="auth.profile.avatarStyle" aria-hidden="true">{{ Array.from(auth.profile.nickname)[0] || '我' }}</span>
+            <span class="profile-avatar" :data-style="auth.profile.avatarStyle" aria-hidden="true">
+              <img v-if="auth.profile.avatarImage" :src="'data:image/jpeg;base64,' + auth.profile.avatarImage" alt="" />
+              <template v-else>{{ Array.from(auth.profile.nickname)[0] || '我' }}</template>
+            </span>
             个人中心
           </router-link>
           <el-button text @click="logout">退出登录</el-button>
@@ -71,7 +74,7 @@ async function logout(){try{await auth.signOut();watchlist.clear();await router.
   <router-view/>
 </template>
 <style>
-.profile-link{display:inline-flex;align-items:center;gap:6px;min-height:44px}.profile-avatar{width:28px;height:28px;display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#e3ebf7;color:#213c67;font-weight:700}.profile-avatar[data-style=ocean]{background:#d7ebff;color:#123d66}.profile-avatar[data-style=jade]{background:#d7f3e4;color:#154b36}.profile-avatar[data-style=plum]{background:#eee2f6;color:#532a66}.profile-avatar[data-style=amber]{background:#fff0cc;color:#5f3a0a}
+.profile-link{display:inline-flex;align-items:center;gap:6px;min-height:44px}.profile-avatar{width:28px;height:28px;display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#e3ebf7;color:#213c67;font-weight:700}.profile-avatar{overflow:hidden}.profile-avatar img{width:100%;height:100%;object-fit:cover}.profile-avatar[data-style=ocean]{background:#d7ebff;color:#123d66}.profile-avatar[data-style=jade]{background:#d7f3e4;color:#154b36}.profile-avatar[data-style=plum]{background:#eee2f6;color:#532a66}.profile-avatar[data-style=amber]{background:#fff0cc;color:#5f3a0a}
 .unread-badge{display:inline-block;background:var(--accent);color:#fff;font-size:12px;line-height:20px;min-width:20px;text-align:center;border-radius:10px;padding:0 5px;margin-left:6px}
 :root{--surface:#fff;--canvas:#f4f7fb;--ink:#17253d;--muted:#526179;--border:#dbe3ed;--accent:#315ed0;--el-color-primary:var(--accent)}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}a{color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}

@@ -8,6 +8,12 @@ export function searchQuery(value: unknown) {
   if (typeof value !== 'string') return ''
   return Array.from(value.replace(/[\u0000-\u001f\u007f]/g,'').trim()).slice(0,64).join('')
 }
+export function marketFilters(market: unknown, category: unknown): Record<string,string> {
+  const filters:Record<string,string>={}
+  if(typeof market==='string'&&['SH','SZ','HK'].includes(market))filters.market=market
+  if(typeof category==='string'&&['STOCK','ETF','INDEX'].includes(category))filters.category=category
+  return filters
+}
 export function watchlistPage(value: unknown) {
   if (typeof value !== 'string' || !/^(?:[1-9][0-9]{0,3}|10000)$/.test(value)) return 1
   return Number(value)
@@ -29,9 +35,11 @@ export function listReturn(value: unknown): Target|null {
   const route = parts(value)
   if (!route) return null
   const {path,query} = route
-  if (path === '/' && onlyKeys(query,['q'])) {
+  if (path === '/' && onlyKeys(query,['q','market','category'])) {
     const q = searchQuery(query.get('q'))
-    return q ? {path,query:{q}} : {path}
+    const filters=marketFilters(query.get('market'),query.get('category'))
+    const parameters=q?{q,...filters}:filters
+    return Object.keys(parameters).length?{path,query:parameters}:{path}
   }
   if (path === '/watchlist' && onlyKeys(query,['page'])) {
     const input = query.get('page')

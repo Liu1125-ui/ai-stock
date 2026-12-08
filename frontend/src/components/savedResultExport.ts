@@ -4,7 +4,7 @@ import type {PortfolioAnalysis} from '../api/portfolioAnalyses'
 import type {PredictionRecord} from '../api/predictions'
 
 type Cell=string|number|null|undefined
-type Row=readonly Cell[]
+type Row=readonly [Cell,Cell,Cell,Cell,Cell,Cell?,Cell?]
 export type ExportRecord=ComparisonResult|PortfolioAnalysis|PredictionRecord
 const header:Row=['类别','股票','日期','字段','数值','单位','状态或说明']
 
@@ -15,7 +15,7 @@ export function toCsv(rows:readonly Row[]){
   const neutralized=mayBeFormula&&!/^-\d+(?:\.\d+)?$/.test(text)?"'"+text:text
   return '"'+neutralized.replaceAll('"','""')+'"'
  }
- return '\uFEFF'+rows.map(row=>row.map(encode).join(',')).join('\r\n')+'\r\n'
+ return '\uFEFF'+rows.map(row=>Array.from({length:header.length},(_,index)=>encode(row[index])).join(',')).join('\r\n')+'\r\n'
 }
 
 function metadata(id:string,savedAt:string,label:string,timeLabel='保存时间'):Row[]{

@@ -4,6 +4,8 @@ import {useRouter} from 'vue-router'
 import {useAuthStore} from '../../stores/auth'
 import {confirmEmailChange,emailChangeStatus,requestEmailChange,type Challenge} from '../../api/auth'
 
+defineProps<{ emailVerified: boolean }>()
+
 const auth=useAuthStore(),router=useRouter()
 const open=ref(false),email=ref(''),password=ref(''),code=ref(''),target=ref('')
 const challenge=ref<Challenge|null>(null),busy=ref(false),error=ref('')
@@ -45,10 +47,15 @@ function close(){reset();open.value=false;email.value='';target.value=''}
 
 <template>
   <section class="email-change" aria-labelledby="email-change-title">
-    <h2 id="email-change-title">更换邮箱</h2>
-    <p class="hint small">新邮箱验证成功后才会替换当前邮箱。成功后，请使用新邮箱重新登录。</p>
-    <el-button v-if="!open" @click="open=true">更换邮箱</el-button>
-    <template v-else>
+    <div class="email-heading">
+      <div>
+        <h3 id="email-change-title">登录邮箱</h3>
+        <span class="email-state" :class="{ 'is-verified': emailVerified }">{{ emailVerified ? '邮箱已验证' : '邮箱未验证' }}</span>
+      </div>
+      <el-button v-if="!open" @click="open=true">更换邮箱</el-button>
+    </div>
+    <template v-if="open">
+      <p class="hint small">验证新邮箱后完成更换，请使用新邮箱重新登录。</p>
       <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert"/>
       <el-form v-if="!challenge" label-position="top" @submit.prevent="send">
         <el-form-item label="新邮箱">
@@ -78,7 +85,11 @@ function close(){reset();open.value=false;email.value='';target.value=''}
 </template>
 
 <style scoped>
-.email-change{margin-top:24px;padding-top:16px;border-top:1px solid var(--border)}
+.email-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px }
+.email-heading h3 { margin: 0 0 5px; font-size: 16px }
+.email-state { color: var(--muted); font-size: 14px }
+.email-state.is-verified { color: #236348 }
+.email-change .hint { margin: 12px 0 16px }
 .email-change :deep(.el-form){max-width:460px}
 .email-actions{display:flex;flex-wrap:wrap;gap:8px}
 .email-actions :deep(.el-button){margin-left:0}

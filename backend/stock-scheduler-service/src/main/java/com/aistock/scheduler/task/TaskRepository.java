@@ -32,6 +32,42 @@ import org.springframework.transaction.support.TransactionTemplate;
             return result;
         });
     }
+    String automaticPreparationKey(Claim claim) {
+        String expected="daily-"+claim.instrumentId()+"-"+claim.targetDate();
+        return jdbc.queryForList("select idempotency_key from scheduled_task where task_id=? and task_type='MARKET_REFRESH' and current_attempt=? and idempotency_key=?",
+                String.class,claim.taskId(),claim.attemptId(),expected).stream().findFirst().orElse(null);
+    }
+    public Map<String,String> dailyPreparation(String ids, Instant now) {
+        var requested = ids == null ? new String[0] : ids.split(",", -1);
+        if (requested.length == 0 || requested.length > 100 ||
+            Arrays.stream(requested).anyMatch(id -> !id.matches("(SH|SZ)[0-9]{6}"))) {
+            throw error("TASK_REQUEST_INVALID", HttpStatus.BAD_REQUEST);
+        }
+        var local = now.atZone(ZoneId.of("Asia/Shanghai"));
+        var target = local.toLocalDate().minusDays(local.getHour() < 20 ? 1 : 0);
+        var keys = Arrays.stream(requested).distinct().map(id -> "daily-" + id + "-" + target).toList();
+        var placeholders = String.join(",", Collections.nCopies(keys.size(), "?"));
+        var result = new HashMap<String,String>();
+        jdbc.query("SELECT instrument_id,state,error_code FROM scheduled_task WHERE task_type='MARKET_REFRESH' "
+            + "AND idempotency_key IN (" + placeholders + ")", row -> {
+            String state = switch (row.getString("state")) {
+                case "QUEUED", "RUNNING", "RECONCILING" -> "PREPARING";
+                case "RETRY_WAIT" -> "RETRYING";
+                case "SUCCEEDED", "EMPTY" -> "COMPLETED";
+                case "FAILED" -> switch (Objects.toString(row.getString("error_code"), "")) {
+                    case "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "SOURCE_TIMEOUT" -> "SOURCE_UNAVAILABLE";
+                    case "AKSHARE_FORECAST_MODEL_UNAVAILABLE" -> "MODEL_UNAVAILABLE";
+                    case "FORECAST_WINDOW_INCOMPLETE" -> "INSUFFICIENT_HISTORY";
+                    case "FORECAST_CALENDAR_INVALID" -> "CALENDAR_UNAVAILABLE";
+                    default -> "FAILED";
+                };
+                default -> "FAILED";
+            };
+            result.put(row.getString("instrument_id"), state);
+        }, keys.toArray());
+        return Map.copyOf(result);
+    }
+
     public Task createAdminRefresh(String stock,LocalDate target,UUID operation,com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint c,Instant now) {
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("admin refresh requires caller transaction");
         String id=UUID.randomUUID().toString();

@@ -15,8 +15,14 @@ import org.springframework.stereotype.Component;
     private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     public AlgorithmCollectorClient(@Value("${aistock.algorithm.url:http://127.0.0.1:18090}")String url,@Value("${aistock.internal.token:}")String token){this.url=url;this.token=token;}
     public Collected collect(String operationId,String instrumentId,LocalDate start,LocalDate end) {
+        return collectFrom(operationId,instrumentId,start,end,"baostock");
+    }
+    public Collected collectExpanded(String operationId,String instrumentId,LocalDate start,LocalDate end) {
+        return collectFrom(operationId,instrumentId,start,end,"akshare-sina");
+    }
+    private Collected collectFrom(String operationId,String instrumentId,LocalDate start,LocalDate end,String provider) {
         try {
-            var payload=mapper.writeValueAsString(Map.of("operationId",operationId,"provider","baostock","instrumentId",instrumentId,"start",start.toString(),"end",end.toString()));
+            var payload=mapper.writeValueAsString(Map.of("operationId",operationId,"provider",provider,"instrumentId",instrumentId,"start",start.toString(),"end",end.toString()));
             var request=HttpRequest.newBuilder(URI.create(url+"/internal/v1/market/collect")).timeout(Duration.ofSeconds(30)).header("Content-Type","application/json").header("X-Service-Token",token).POST(HttpRequest.BodyPublishers.ofString(payload)).build();
             var response=client.send(request,info->new LimitedBody(2097152));
             if(response.statusCode()!=200)return new Collected(operationId,"SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");

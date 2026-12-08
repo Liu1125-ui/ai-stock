@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import PageState from '../../components/PageState.vue'
-import {onMounted,watch,ref,computed} from 'vue'
+import {onMounted,onBeforeUnmount,watch,ref,computed} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import {analysisReturn,contextPath,listReturn,stockRoute} from '../../router/listContext'
 import {daily,instrument,type DailyResponse,type Instrument} from '../../api/market'
+import {prepareViewedDaily} from '../../api/watchlist'
 import {useWatchlistStore} from '../../stores/watchlist'
 import StockValuationPanel from '../../components/market/StockValuationPanel.vue'
 import MarketChart from '../../components/market/MarketChart.vue'
@@ -12,6 +13,8 @@ import StockAiAnalysisPanel from './StockAiAnalysisPanel.vue'
 import {formatDecimal} from '../../components/market/format'
 const route=useRoute(),router=useRouter(),stock=ref<Instrument|null>(null),history=ref<DailyResponse|null>(null),error=ref(''),actionError=ref(''),busy=ref(false),actionBusy=ref(false),watchlist=useWatchlistStore()
 const id=computed(()=>String(route.params.id||''))
+const aShare=computed(()=>/^(SH|SZ)[0-9]{6}$/.test(id.value))
+const priceUnit=computed(()=>stock.value?.priceUnit==='HKD'?'港元':stock.value?.priceUnit==='POINTS'?'点':stock.value?.priceUnit==='CNY'?'人民币':'')
 const returnList=computed(()=>listReturn(route.query.from))
 const analysisContext=computed(()=>{
  const target=analysisReturn(route.fullPath.split('#')[0],id.value)
@@ -41,9 +44,84 @@ function indicatorValue(value:string|null,places:number,tradeStatus:number){
 }
 let sequence=0
 function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
-async function load(){const turn=++sequence;if(stock.value?.instrumentId!==id.value){stock.value=null;history.value=null}busy.value=true;error.value='';try{const [info,prices]=await Promise.all([instrument(id.value),daily(id.value,range())]);if(turn===sequence){stock.value=info;history.value=prices}}catch(e){if(turn===sequence){error.value=(e as Error).message;history.value=null}}finally{if(turn===sequence)busy.value=false}}
+const preparationNote=ref('')
+let requestedStock=''
+let pollTimer:ReturnType<typeof setTimeout>|undefined
+let view=0
+
+function resetPreparation(){
+ view++
+ if(pollTimer!==undefined)clearTimeout(pollTimer)
+ pollTimer=undefined
+ requestedStock=''
+ preparationNote.value=''
+}
+
+function pollDaily(target:string, currentView:number, attempts=5){
+ pollTimer=setTimeout(async()=>{
+  if(id.value!==target||view!==currentView)return
+  const currentPeriod=period.value
+  const currentLoad=sequence
+  try{
+   const updated=await daily(target,range())
+   if(id.value!==target||view!==currentView)return
+   if(sequence===currentLoad&&period.value===currentPeriod&&updated.instrumentId===target&&updated.bars.length){
+    history.value=updated
+    preparationNote.value=''
+    return
+   }
+  }catch{
+   if(id.value!==target||view!==currentView)return
+  }
+  if(attempts>1)pollDaily(target,currentView,attempts-1)
+  else preparationNote.value='后台任务仍可能在处理，可稍后刷新查看。'
+ },4000)
+}
+
+async function prepareMissingDaily(info:Instrument,prices:DailyResponse){
+ const target=info.instrumentId
+ if(!aShare.value||target!==id.value||prices.instrumentId!==target||
+   info.listingStatus!=='ACTIVE'||!info.displayNameVerified||
+   prices.state!=='NO_DATA'||requestedStock===target)return
+ requestedStock=target
+ const currentView=view
+ try{
+  const reply=await prepareViewedDaily(target)
+  if(id.value!==target||view!==currentView)return
+  if(reply.state==='PREPARING'||reply.state==='RETRYING'||reply.state==='COMPLETED'){
+   preparationNote.value='后台正在准备日线，行情发布后页面会自动刷新。'
+   pollDaily(target,currentView)
+  }else{
+   preparationNote.value='暂未补齐日线，可稍后刷新查看。'
+  }
+ }catch(e){
+  if(id.value===target&&view===currentView)preparationNote.value=(e as Error).message||'日线准备暂不可用'
+ }
+}
+
+async function load(){
+ const turn=++sequence
+ const target=id.value
+ if(stock.value?.instrumentId!==target){stock.value=null;history.value=null}
+ busy.value=true
+ error.value=''
+ try{
+  const [info,prices]=await Promise.all([instrument(target),daily(target,range())])
+  if(turn===sequence){
+   stock.value=info
+   history.value=prices
+   if(prices.bars.length)preparationNote.value=''
+   void prepareMissingDaily(info,prices)
+  }
+ }catch(e){
+  if(turn===sequence){error.value=(e as Error).message;history.value=null}
+ }finally{
+  if(turn===sequence)busy.value=false
+ }
+}
 async function toggle(){const target=id.value;actionBusy.value=true;actionError.value='';try{if(watchlist.items.some(x=>x.instrumentId===id.value))await watchlist.remove(id.value);else await watchlist.add(id.value)}catch(e){if(id.value===target)actionError.value=(e as Error).message}finally{actionBusy.value=false}}
-onMounted(()=>{void load();void watchlist.load(1).catch(()=>{})});watch(id,()=>{actionError.value=''})
+onMounted(()=>{void load();void watchlist.load(1).catch(()=>{})});watch(id,()=>{actionError.value='';resetPreparation()})
+onBeforeUnmount(()=>{sequence++;resetPreparation()})
 watch([id,period],()=>void load())
 </script>
 <template>
@@ -52,27 +130,29 @@ watch([id,period],()=>void load())
       <div>
         <router-link :to="returnList || '/'">{{ returnList?.path==='/watchlist'?'← 返回自选股':'← 返回行情' }}</router-link>
         <h1>{{ stock?.displayName || id }}</h1>
-        <p class="stock-meta">{{ id }} · {{ stock?.displayNameVerified?'名称已核验':'名称待核验' }} · {{ stock?.listingStatus==='UNKNOWN'?'状态待核验':stock?.listingStatus||'状态待核验' }}</p>
+        <p class="stock-meta">{{ stock?.code || id }}<template v-if="priceUnit"> · {{ priceUnit }}</template> · {{ stock?.listingStatus==='UNKNOWN'?'状态待核验':stock?.listingStatus||'状态待核验' }}</p>
       </div>
       <div class="head-actions">
-        <router-link v-if="id!=='HK00700'" class="stock-action" :to="{path:'/comparisons',query:{ids:id}}">加入对比</router-link>
-        <router-link v-if="id!=='HK00700'" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
-        <el-button :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
-        <router-link v-if="id!=='HK00700'" class="stock-action primary" :to="stockRoute('/market/'+id+'/predict',analysisContext)">发起预测</router-link>
+        <router-link v-if="aShare" class="stock-action" :to="{path:'/comparisons',query:{ids:id}}">加入对比</router-link>
+        <router-link v-if="aShare" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
+        <el-button v-if="aShare||id==='HK00700'" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
+        <router-link v-if="aShare" class="stock-action primary" :to="stockRoute('/market/'+id+'/predict',analysisContext)">发起预测</router-link>
       </div>
     </header>
     <PageState v-if="actionError" kind="error" :message="'未能确认自选股操作。'+actionError"/>
 
     <section class="analysis-panel status-panel" aria-labelledby="market-status-heading">
-      <h2 id="market-status-heading">行情状态</h2><PilotLiveQuote v-if="id==='HK00700'"/><p v-if="id==='HK00700'">港股试点，暂无日线，暂不支持五日预测。</p>
+      <h2 id="market-status-heading">行情状态</h2><PilotLiveQuote v-if="id==='HK00700'"/><p v-if="stock?.forecastCapability==='UNAVAILABLE'">{{stock.forecastReason}}</p>
       <PageState v-if="busy" kind="loading" message="正在加载已发布行情…"/>
       <PageState v-else-if="error" kind="error" :message="'读取股票资料或日线失败。'+error" action-label="重新读取行情" @action="load"/>
       <template v-else-if="history">
         <dl class="market-meta">
           <div><dt>更新核验</dt><dd>{{ marketStatus }}</dd></div>
           <div><dt>行情截止日</dt><dd>{{ history.lastTradeDate || '暂无' }}</dd></div>
-          <div><dt>数据来源</dt><dd>{{ history.provider || '暂无' }}</dd></div>
+          <div><dt>数据来源</dt><dd>{{ history.provider==='akshare-sina'?'新浪行情（AKShare）':history.provider || '暂无' }}</dd></div>
         </dl>
+        <p v-if="preparationNote" role="status" class="data-note">{{ preparationNote }}</p>
+        <el-button v-if="preparationNote" size="small" @click="load">查看最新日线</el-button>
         <el-alert v-if="history.lastUpdateError" :title="'最近更新未完成。'+history.lastUpdateError" type="warning" :closable="false"/>
       </template>
     </section>
@@ -84,7 +164,7 @@ watch([id,period],()=>void load())
       </div>
       <template v-if="!busy&&history">
         <MarketChart v-if="history.bars.length" :response="history"/>
-        <PageState v-else kind="empty" message="此范围没有已发布的日线，可切换时间范围。"/>
+        <PageState v-else kind="empty" :message="history.state==='NO_DATA'?'暂无已发布日线。':'所选期间没有日线，可切换时间范围。'"/>
       </template>
       <dl class="indicator-guide" aria-label="技术指标说明">
         <div>
@@ -102,7 +182,7 @@ watch([id,period],()=>void load())
       </dl>
     </section>
 
-    <StockAiAnalysisPanel v-if="id!=='HK00700'&&history&&!busy" :instrument-id="id" :range-from="history.requestedRange.from" :range-to="history.requestedRange.to" :market-version-id="history.versionId" :has-bars="history.bars.some(x=>x.tradeStatus===1)"/>
+    <StockAiAnalysisPanel v-if="aShare&&history&&!busy" :instrument-id="id" :range-from="history.requestedRange.from" :range-to="history.requestedRange.to" :market-version-id="history.versionId" :has-bars="history.bars.some(x=>x.tradeStatus===1)"/>
 
     <section v-if="history&&!busy" class="analysis-panel" aria-labelledby="market-basis-heading">
       <h2 id="market-basis-heading">行情数据依据</h2>
@@ -142,7 +222,7 @@ watch([id,period],()=>void load())
       </details>
     </section>
 
-    <StockValuationPanel v-if="history?.versionId" :key="history.versionId" :instrument-id="id" :version-id="history.versionId"/>
+    <StockValuationPanel v-if="aShare&&history?.versionId" :key="history.versionId" :instrument-id="id" :version-id="history.versionId"/>
   </main>
 </template>
 <style scoped>

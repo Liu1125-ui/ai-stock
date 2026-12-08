@@ -21,15 +21,27 @@ public class PublicationService {
         return publish(c,null,java.time.Clock.systemUTC());
     }
     public Publication publish(MarketCandidate c,java.time.Instant deadline,java.time.Clock clock) {
-        var requestHash=hash(json(c));
+        return publish(c, deadline, clock, null);
+    }
+    public Publication publish(MarketCandidate c, java.time.Instant deadline, java.time.Clock clock, String baseVersionId) {
+        var requestHash=hash(baseVersionId == null ? json(c) : json(List.of(baseVersionId, c)));
         try {
             validator.validate(c);
-            return repository.publish(c,requestHash,contentHash(c),deadline,clock);
+            return repository.publish(c,requestHash,contentHash(c),deadline,clock,baseVersionId);
         } catch(BusinessException error) {
             if(deadline==null && !error.code().equals("MARKET_OPERATION_CONFLICT") && !error.code().equals("MARKET_OPERATION_REJECTED")) repository.reject(c,requestHash,error.code());
             throw error;
         }
     }
+    /** Closing batches remain retryable after a local publication failure. */
+    public Publication publishTushareClose(MarketCandidate candidate) {
+        validator.validate(candidate);
+        if (!"tushare".equals(candidate.provider()) || candidate.expectedRevision() == null) {
+            throw new IllegalArgumentException("Tushare close requires an expected Tushare revision");
+        }
+        return repository.publish(candidate, hash(json(candidate)), contentHash(candidate));
+    }
+
     private String contentHash(MarketCandidate c) {
         var content=new LinkedHashMap<String,Object>();
         content.put("instrument",c.instrumentId());content.put("provider",c.provider());content.put("basis",c.priceBasis());

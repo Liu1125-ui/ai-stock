@@ -98,6 +98,48 @@ import static org.junit.jupiter.api.Assertions.*;
         assertNull(repository.claim(recoveryTime.plusSeconds(3600)));
     }
 
+    @Test void dailyPreparationReportsOnlyCurrentAutomaticTasksAndSanitizesFailures() {
+        var repository = repo();
+        var key = "daily-SH600030-" + date;
+        var task = repository.create("SH600030", date, key, now);
+        repository.create("SZ000002", date, "manual-task", now);
+        assertEquals(Map.of("SH600030", "PREPARING"), repository.dailyPreparation("SH600030,SZ000002,SH600030", now));
+        assertTrue(repository.dailyPreparation("SH600030", now.minusSeconds(120)).isEmpty());
+        assertThrows(BusinessException.class, () -> repository.dailyPreparation("HK00700", now));
+        jdbc.update("UPDATE scheduled_task SET state='RETRY_WAIT',error_code='SOURCE_TIMEOUT' WHERE task_id=?", task.taskId());
+        assertEquals("RETRYING", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET state='FAILED',error_code='SOURCE_UNAVAILABLE' WHERE task_id=?", task.taskId());
+        assertEquals("SOURCE_UNAVAILABLE", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET error_code='MARKET_DATA_INCOMPLETE' WHERE task_id=?", task.taskId());
+        assertEquals("FAILED", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET state='SUCCEEDED' WHERE task_id=?", task.taskId());
+        assertEquals("COMPLETED", repository.dailyPreparation("SH600030", now).get("SH600030"));
+    }
+
+    @Test void watchlistWorkerCarriesDailyKeyAndReportsPreparedWithoutModel() {
+        var repository=repo();
+        var instrument="SH600030";
+        var key="daily-"+instrument+"-"+date;
+        var task=repository.create(instrument,date,key,now);
+        var market=org.mockito.Mockito.mock(MarketRefreshClient.class);
+        org.mockito.Mockito.when(market.refresh(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("fixture")))
+                .thenAnswer(call->{
+                    var request=call.getArgument(0,MarketRefreshClient.Request.class);
+                    assertEquals(key,request.preparationKey());
+                    assertNull(request.adminConstraint());
+                    return com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(
+                            request.operationId(),"FAILED",null,"AKSHARE_FORECAST_MODEL_UNAVAILABLE"),"fixture");
+                });
+        var clock=java.time.Clock.fixed(now,java.time.ZoneOffset.UTC);
+        var worker=new TaskWorker(repository,market,null,null,null,clock,"fixture",true,false,true);
+        worker.runOnce();
+        assertEquals("MODEL_UNAVAILABLE",repository.dailyPreparation(instrument,now).get(instrument));
+        assertNull(repository.get(task.taskId()).versionId());
+        worker.runOnce();
+        org.mockito.Mockito.verify(market,org.mockito.Mockito.times(1)).refresh(
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("fixture"));
+    }
+
     @Test void dailyPlanDoesNotDuplicateAndCatchesLatestOnly() {
         var r=repo();var ids=List.of("SH600030","SZ000002");
         r.enqueueDaily(ids,now.minusSeconds(3600));assertEquals(2,r.list().size());
