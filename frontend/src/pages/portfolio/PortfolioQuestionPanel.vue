@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ReadingPanel from '../../components/ReadingPanel.vue'
+
 import {computed,onUnmounted,ref,watch} from 'vue'
 import {useAuthStore} from '../../stores/auth'
 import type {PortfolioAnalysis} from '../../api/portfolioAnalyses'
@@ -31,7 +33,27 @@ function failureMessage(code:string|null){
  return reason+'原估值和已有回答保留。原因：'+(code||'AI_UNAVAILABLE')
 }
 async function accept(result:api.QuestionReceipt,e:number){if(!validAccount(e))return;if(result.analysisId!==props.analysis.analysisId||result.operationId!==requestId.value)throw new ApiError('INVALID_RESPONSE','原请求与当前估值不一致',422);operation.value=result;missingOperation.value=false;frozenQuestion.value=result.question;if(result.state==='SUCCEEDED'&&result.answerId){error.value='';await loadAnswer(result.answerId,e)}else if(result.state==='FAILED'){error.value=failureMessage(result.errorCode)}}
-async function recover(e=epoch){if(!validAccount(e)||!requestId.value)return;try{const result=await api.getQuestionOperation(requestId.value);if(!validAccount(e))return;question.value=result.question;await accept(result,e)}catch(x){if(validAccount(e)){missingOperation.value=x instanceof ApiError&&x.status===404;if(missingOperation.value&&knownInputRejection.value){try{sessionStorage.removeItem(storageKey(owner.value,props.analysis.analysisId));requestId.value=null;operation.value=null;frozenQuestion.value='';missingOperation.value=false;knownInputRejection.value=false;error.value='问题已被服务端拒绝，且未创建问答记录。请修改问题后再发送。'}catch{storageBlocked.value=true;error.value='无法清理原请求恢复信息，请先恢复本机存储，本次不再发送。'}}else error.value='原请求状态暂未确认，请查询原请求，不要重复发送。'+message(x)}}}
+async function recover(e=epoch){if(!validAccount(e)||!requestId.value)return;try{const result=await api.getQuestionOperation(requestId.value);if(!validAccount(e))return;question.value=result.question;await accept(result,e);if(validAccount(e)&&result.state==='SUCCEEDED')await loadHistory(false,e)}catch(x){if(validAccount(e)){missingOperation.value=x instanceof ApiError&&x.status===404;if(missingOperation.value&&knownInputRejection.value){try{sessionStorage.removeItem(storageKey(owner.value,props.analysis.analysisId));requestId.value=null;operation.value=null;frozenQuestion.value='';missingOperation.value=false;knownInputRejection.value=false;error.value='问题已被服务端拒绝，且未创建问答记录。请修改问题后再发送。'}catch{storageBlocked.value=true;error.value='无法清理原请求恢复信息，请先恢复本机存储，本次不再发送。'}}else error.value='原请求状态暂未确认，请查询原请求，不要重复发送。'+message(x)}}}
+const polling=ref(false)
+watch([requestId,pending,busy,initializing,missingOperation],([id,waiting,sending,starting,missing],_,onCleanup)=>{
+ if(!id||!waiting||sending||starting||missing)return
+ const account=epoch
+ let stopped=false
+ let remaining=15
+ polling.value=true
+ let timer=setTimeout(check,3000)
+ async function check(){
+  if(stopped)return
+  await recover(account)
+  if(stopped||!validAccount(account)||requestId.value!==id)return
+  if(pending.value&&--remaining>0){
+   timer=setTimeout(check,3000)
+  }else{
+   polling.value=false
+  }
+ }
+ onCleanup(()=>{stopped=true;clearTimeout(timer);polling.value=false})
+})
 async function queryOperation(){if(busy.value)return;const e=epoch;busy.value=true;try{await recover(e)}finally{if(validAccount(e))busy.value=false}}
 async function send(){if(!canSend.value)return;const e=epoch,id=crypto.randomUUID(),text=question.value.normalize('NFC').trim();if(!remember(id))return;requestId.value=id;operation.value=null;missingOperation.value=false;frozenQuestion.value=text;knownInputRejection.value=false;error.value='';busy.value=true;try{const result=await api.createQuestion({operationId:id,analysisId:props.analysis.analysisId,question:text,disclosureAccepted:true});if(!validAccount(e))return;await accept(result,e);await loadHistory(false,e)}catch(x){if(!validAccount(e))return;knownInputRejection.value=x instanceof ApiError&&x.status===400&&x.code==='AI_REQUEST_INVALID';error.value=message(x);await recover(e)}finally{if(validAccount(e))busy.value=false}}
 async function restoreOriginal(){if(!canRestore.value||!requestId.value)return;const e=epoch,id=requestId.value,text=frozenQuestion.value||question.value.normalize('NFC').trim();knownInputRejection.value=false;busy.value=true;try{const result=await api.createQuestion({operationId:id,analysisId:props.analysis.analysisId,question:text,disclosureAccepted:true});if(validAccount(e)){await accept(result,e);await loadHistory(false,e)}}catch(x){if(validAccount(e)){knownInputRejection.value=x instanceof ApiError&&x.status===400&&x.code==='AI_REQUEST_INVALID';error.value=message(x);await recover(e)}}finally{if(validAccount(e))busy.value=false}}
@@ -41,7 +63,7 @@ watch(()=>[owner.value,props.analysis.analysisId],()=>{epoch++;answerSequence++;
 onUnmounted(()=>{epoch++;answerSequence++;ruleSequence++;historySequence++})
 </script>
 <template>
-<section class="portfolio-question" aria-labelledby="portfolio-question-title">
+<section class="portfolio-question" aria-labelledby="portfolio-question-title"><ReadingPanel/>
  <h3 id="portfolio-question-title">读懂这份持仓估值</h3>
  <p class="hint">依据保存于 {{analysis.createdAt}} 的估值，截止日 {{analysis.asOfDate}}。实际价格日期以估值各行为准，回答不会自动变成最新行情。</p>
  <p v-if="currentBookRevision===null" class="notice">暂无法核对当前持仓版本。</p><p v-else-if="currentBookRevision!==analysis.bookRevision" class="notice">持仓已修改，这里的说明仍基于所选旧估值。</p>
@@ -57,9 +79,16 @@ onUnmounted(()=>{epoch++;answerSequence++;ruleSequence++;historySequence++})
  <p v-if="inputError" id="portfolio-question-input-error" role="alert" class="notice">{{inputError}}</p>
  <p id="portfolio-question-help" class="hint">每次独立回答，仅使用所选估值。请勿填写邮箱、密码或密钥。{{count}} / 300字</p>
  <label class="disclosure"><input v-model="disclosure" data-test="pq-disclosure" type="checkbox" :disabled="busy" /><span>我确认将本次问题及股票、持仓金额、收益率、占比和日期发送至华为云模型用于解释。不发送原始数量、平均成本或账号身份；金额仍是私人信息，也可能被推算。</span></label>
- <div class="actions"><button class="primary" data-test="pq-ask" :disabled="!canSend" @click="send">{{busy?'正在处理…':'发送问题'}}</button><button v-if="requestId" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
+ <div id="question-send-help" role="status">
+  <template v-if="configured&&analysis.valuedCount>0&&!pending&&!busy&&!initializing&&!storageBlocked&&!inputError">
+   <span v-if="reading">正在读取回答，请稍候。</span>
+   <span v-else-if="!count">请选择预设问题或输入你的问题。</span>
+   <span v-else-if="!disclosure">请先阅读并勾选上方数据使用说明，才能发送问题。</span>
+  </template>
+ </div>
+ <div class="actions"><button aria-describedby="question-send-help" class="primary" data-test="pq-ask"  :disabled="!canSend" @click="send">{{busy?'正在处理…':'发送问题'}}</button><button v-if="requestId" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
  <p v-if="missingOperation" class="notice">原请求暂未查到。可填写原问题并确认告知后恢复同一请求；恢复不会更换编号。</p><button v-if="missingOperation" data-test="pq-restore" :disabled="!canRestore" @click="restoreOriginal">恢复原请求</button>
- <p v-if="pending" role="status">原请求状态尚未确认，请先查询；刷新不会重新发送问题。</p><p v-if="initializing||reading" role="status">正在读取已保存问答…</p><p v-if="error" role="alert" class="notice">{{error}}</p>
+ <p v-if="pending&&busy" role="status">正在处理本次请求，请稍候。</p><p v-else-if="polling" role="status">正在自动查询原请求，回答生成后会在这里显示。</p><p v-else-if="pending" role="status">原请求状态尚未确认，请先查询；刷新不会重新发送问题。</p><p v-if="initializing||reading" role="status">正在读取已保存问答…</p><p v-if="error" role="alert" class="notice">{{error}}</p>
  <article v-if="answer" class="answer-block"><strong>AI回答</strong><p class="asked">{{answer.question}}</p><p v-if="answer.status==='OUT_OF_SCOPE'">当前保存的估值不足以回答这个问题，可询问盈亏口径、持仓占比或数据限制。</p><p v-for="(part,i) in answer.paragraphs" :key="i">{{part.text}}</p><div class="hint"><p v-for="key in ['COVERAGE_LIMIT','DATE_LIMIT','FRESHNESS_LIMIT','BASIS_LIMIT']" :key="key">{{answer.context.facts[key]}}</p></div><details><summary>查看回答依据</summary><p>估值截止 {{answer.context.facts.AS_OF}} · 回答保存于 {{answer.createdAt}}</p><p>依据估值 {{answer.analysisId}} · {{answer.context.promptVersion}} · {{answer.context.providerModel}}</p><dl><template v-for="key in [...new Set(answer.paragraphs.flatMap(p=>p.refs))]" :key="key"><dt>{{key}}</dt><dd>{{answer.context.facts[key]}}</dd></template></dl></details></article>
  <div class="actions"><h4>这份估值的问答记录</h4><button :disabled="historyBusy||busy" @click="loadHistory(false)">刷新回答记录</button></div><p v-if="!history.length&&!historyBusy" class="hint">还没有这份估值的问答记录。</p><ul class="history"><li v-for="item in history" :key="item.answerId"><button data-test="pq-history" :disabled="reading||busy" @click="loadAnswer(item.answerId)">{{item.question}} · {{item.createdAt}}</button></li></ul><button v-if="nextBefore" :disabled="historyBusy||busy" @click="loadHistory(true)">加载更多</button>
 </section>

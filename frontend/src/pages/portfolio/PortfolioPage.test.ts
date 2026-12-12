@@ -6,10 +6,10 @@ import {createMemoryHistory,createRouter} from 'vue-router'
 import {useAuthStore} from '../../stores/auth'
 import {ApiError} from '../../api/auth'
 import * as api from '../../api/positions'
-import {searchInstruments} from '../../api/market'
+import {summaries,searchInstruments} from '../../api/market'
 import PortfolioPage from './PortfolioPage.vue'
 vi.mock('../../api/positions',()=>({listPositions:vi.fn(),createPosition:vi.fn(),updatePosition:vi.fn(),deletePosition:vi.fn(),positionOperation:vi.fn()}))
-vi.mock('../../api/market',()=>({searchInstruments:vi.fn()}))
+vi.mock('../../api/market',()=>({summaries:vi.fn(),searchInstruments:vi.fn()}))
 vi.mock('../../api/predictions',async original=>({...await original<typeof import('../../api/predictions')>(),publishedModels:vi.fn(async()=>({items:[],headRevision:0}))}))
 const row={positionId:'33333333-3333-3333-3333-333333333333',instrumentId:'SH600030',quantity:'1',averageCost:'123.456789',revision:'1',createdAt:'2026-10-18T00:00:00Z',updatedAt:'2026-10-18T00:00:00Z'}
 const receipt={requestId:'req',action:'CREATE',state:'CREATED',httpStatus:201,code:'OK',message:'操作已保存',positionId:row.positionId,bookRevision:'1',position:row}
@@ -88,4 +88,15 @@ it('labels Tencent as quote-only and keeps it out of the selectable holdings',as
   expect(tencent.text()).toContain('暂不支持持仓')
   expect(w.get('option[value="SH600030"]').attributes('disabled')).toBeUndefined()
  }finally{w.unmount()}
+})
+
+it('uses the Chinese name above the position code even outside search results',async()=>{
+ vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'1',items:[row]})
+ vi.mocked(searchInstruments).mockResolvedValue({items:[]} as never)
+ vi.mocked(summaries).mockResolvedValue([{instrumentId:row.instrumentId,displayName:'中信证券',displayNameVerified:true}] as never)
+ const w=mountPage()
+ await flushPromises()
+ expect(w.get('.position-row strong').text()).toBe('中信证券')
+ expect(w.get('.position-row strong + .hint').text()).toBe(row.instrumentId)
+ w.unmount()
 })

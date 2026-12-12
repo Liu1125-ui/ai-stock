@@ -14,7 +14,11 @@ const answer={answerId:aid,analysisId:id,question:'解释盈亏',status:'ANSWERE
 function panel(){return mount(Panel,{props:{analysis,currentBookRevision:'2'}})}
 beforeEach(()=>{vi.resetAllMocks();sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'owner',role:'USER'} as never;vi.mocked(api.listQuestions).mockResolvedValue({items:[],upper:null,nextBefore:null,latestAttempt:null,configured:true});vi.mocked(api.getPortfolioRule).mockResolvedValue({source:'RULE',ruleVersion:'portfolio-rules-v1',analysisId:id,topic:'PROFIT_FORMULA',asOfDate:'2026-10-16',text:'浮动盈亏使用保存的金额计算。',limits:['仅供参考'],facts:{}});vi.mocked(api.createQuestion).mockImplementation(async req=>({...receipt,operationId:req.operationId}));vi.mocked(api.getQuestionOperation).mockImplementation(async oid=>({...receipt,operationId:oid}));vi.mocked(api.getQuestionAnswer).mockResolvedValue(answer)})
 it('opens and uses free rules without any paid generation',async()=>{const w=panel();await flushPromises();expect(api.createQuestion).not.toHaveBeenCalled();await w.get('[data-test="pq-rule-PROFIT_FORMULA"]').trigger('click');await flushPromises();expect(w.text()).toContain('规则说明');expect(w.text()).toContain('浮动盈亏使用保存的金额计算');expect(api.createQuestion).not.toHaveBeenCalled();w.unmount()})
-it('quick questions only fill input and disclosure is mandatory for explicit sending',async()=>{const w=panel();await flushPromises();await w.findAll('[data-test="pq-quick"]')[0].trigger('click');expect((w.get('[data-test="pq-input"]').element as HTMLTextAreaElement).value).not.toBe('');expect(api.createQuestion).not.toHaveBeenCalled();expect(w.get('[data-test="pq-ask"]').attributes('disabled')).toBeDefined();await w.get('[data-test="pq-disclosure"]').setValue(true);await w.get('[data-test="pq-ask"]').trigger('click');await flushPromises();expect(api.createQuestion).toHaveBeenCalledTimes(1);expect(w.text()).toContain('这是已核验的解释');const req=vi.mocked(api.createQuestion).mock.calls[0][0];expect(req.disclosureAccepted).toBe(true);const stored=Object.values(sessionStorage).join('');expect(stored).not.toContain(req.question);expect(stored).not.toContain('2000');w.unmount()})
+it('quick questions only fill input and disclosure is mandatory for explicit sending',async()=>{const w=panel();await flushPromises();await w.findAll('[data-test="pq-quick"]')[0].trigger('click');expect((w.get('[data-test="pq-input"]').element as HTMLTextAreaElement).value).not.toBe('');expect(api.createQuestion).not.toHaveBeenCalled();expect(w.get('[data-test="pq-ask"]').attributes('disabled')).toBeDefined();expect(w.text()).toContain('请先阅读并勾选')
+await w.get('[data-test="pq-disclosure"]').setValue(true)
+expect(w.text()).not.toContain('请先阅读并勾选')
+expect(w.get('[data-test="pq-ask"]').attributes('disabled')).toBeUndefined()
+await w.get('[data-test="pq-ask"]').trigger('click');await flushPromises();expect(api.createQuestion).toHaveBeenCalledTimes(1);expect(w.text()).toContain('这是已核验的解释');const req=vi.mocked(api.createQuestion).mock.calls[0][0];expect(req.disclosureAccepted).toBe(true);const stored=Object.values(sessionStorage).join('');expect(stored).not.toContain(req.question);expect(stored).not.toContain('2000');w.unmount()})
 it('refresh restores only the original operation and never resends',async()=>{sessionStorage.setItem('aistock:portfolio-question:owner:'+id,JSON.stringify({operationId:op,analysisId:id}));const w=panel();await flushPromises();expect(api.getQuestionOperation).toHaveBeenCalledWith(op);expect(w.text()).toContain('这是已核验的解释');expect(api.createQuestion).not.toHaveBeenCalled();expect((w.get('[data-test="pq-disclosure"]').element as HTMLInputElement).checked).toBe(false);w.unmount()})
 it('closed ai and empty valuations still allow free rules',async()=>{vi.mocked(api.listQuestions).mockResolvedValue({items:[],upper:null,nextBefore:null,latestAttempt:null,configured:false});const w=panel();await flushPromises();expect(w.text()).toContain('尚未启用');await w.get('[data-test="pq-rule-PROFIT_FORMULA"]').trigger('click');await flushPromises();expect(api.getPortfolioRule).toHaveBeenCalledTimes(1);await w.setProps({analysis:{...analysis,state:'EMPTY',positionCount:0,valuedCount:0}});expect(w.get('[data-test="pq-ask"]').attributes('disabled')).toBeDefined();w.unmount()})
 it('an unknown submission queries the same operation without silently resending',async()=>{vi.mocked(api.createQuestion).mockRejectedValue(new ApiError('NETWORK_UNAVAILABLE','连接失败',0));vi.mocked(api.getQuestionOperation).mockImplementation(async oid=>({...receipt,operationId:oid,state:'RUNNING',answerId:null}));const w=panel();await flushPromises();await w.get('[data-test="pq-input"]').setValue('解释盈亏');await w.get('[data-test="pq-disclosure"]').setValue(true);await w.get('[data-test="pq-ask"]').trigger('click');await flushPromises();const req=vi.mocked(api.createQuestion).mock.calls[0][0];expect(api.getQuestionOperation).toHaveBeenCalledWith(req.operationId);expect(api.createQuestion).toHaveBeenCalledTimes(1);expect(w.get('[data-test="pq-ask"]').attributes('disabled')).toBeDefined();w.unmount()})
@@ -36,4 +40,21 @@ it('explains a terminal timeout clearly and never automatically submits again',a
  vi.mocked(api.createQuestion).mockImplementation(async req=>({...receipt,operationId:req.operationId,state:'FAILED',answerId:null,errorCode:'AI_TIMEOUT'}));
  const w=panel();await flushPromises();await w.get('[data-test="pq-input"]').setValue('解释盈亏');await w.get('[data-test="pq-disclosure"]').setValue(true);await w.get('[data-test="pq-ask"]').trigger('click');await flushPromises();
  expect(w.text()).toContain('等待超时');expect(w.text()).toContain('本次已结束');expect(w.text()).toContain('未自动重试');expect(api.createQuestion).toHaveBeenCalledTimes(1);w.unmount();
+})
+it('polls a running request and displays the saved answer without another submission',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
+ vi.mocked(api.createQuestion).mockImplementation(async req=>({...receipt,operationId:req.operationId,state:'RUNNING',answerId:null}))
+ const w=panel()
+ try{
+  await flushPromises()
+  await w.get('[data-test="pq-input"]').setValue('test question')
+  await w.get('[data-test="pq-disclosure"]').setValue(true)
+  await w.get('[data-test="pq-ask"]').trigger('click')
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(3000)
+  await flushPromises()
+  expect(api.getQuestionOperation).toHaveBeenCalledTimes(1)
+  expect(w.text()).toContain(answer.paragraphs[0].text)
+  expect(api.createQuestion).toHaveBeenCalledTimes(1)
+ }finally{w.unmount();vi.useRealTimers()}
 })
