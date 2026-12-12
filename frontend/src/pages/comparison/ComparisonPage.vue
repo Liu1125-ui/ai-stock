@@ -10,6 +10,8 @@ import {searchInstruments} from '../../api/market'
 import {listWatchlist} from '../../api/watchlist'
 import {listPositions} from '../../api/positions'
 import * as api from '../../api/comparisons'
+import {request} from '../../api/auth'
+import {prepareViewedDaily} from '../../api/watchlist'
 import {validateSelection,savePending,readPending,clearPending,reasonText} from './comparisonState'
 import ComparisonResult from './ComparisonResult.vue'
 import ComparisonHistory from './ComparisonHistory.vue'
@@ -71,7 +73,11 @@ const allChoices=computed(()=>{const map=new Map(choices.value.map(c=>[c.instrum
 const canStart=computed(()=>!busy.value&&!loadingOptions.value&&!pending.value&&validateSelection(selected.value)&&options.value?.available===true)
 const canResume=computed(()=>checked.value&&(!operation.value||(operation.value.state==='RUNNING'&&operation.value.expired)))
 const staleResult=computed(()=>result.value&&(result.value.stocks.map(s=>s.instrumentId).join(',')!==selected.value.join(',')||result.value.requestedRange.from!==options.value?.from||result.value.requestedRange.to!==options.value?.to))
-async function search(q:string){const seq=++searchSequence;searching.value=true;try{const data=await searchInstruments(q,1,20);if(alive&&seq===searchSequence)choices.value=data.items.filter(s=>validStock(s.instrumentId)&&s.listingStatus!=='DELISTED').map(s=>({instrumentId:s.instrumentId,displayName:s.displayName}))}catch(e){if(alive&&seq===searchSequence)optionsError.value=(e as Error).message}finally{if(alive&&seq===searchSequence)searching.value=false}}
+async function search(q:string){const seq=++searchSequence;searching.value=true;try{const data=await searchInstruments(q,1,20);if(alive&&seq===searchSequence){
+ const matches=data.items.filter(s=>validStock(s.instrumentId)&&s.listingStatus!=='DELISTED').map(s=>({instrumentId:s.instrumentId,displayName:s.displayName}))
+ const retained=choices.value.filter(c=>selected.value.includes(c.instrumentId)&&!matches.some(m=>m.instrumentId===c.instrumentId))
+ choices.value=[...matches,...retained]
+ }}catch(e){if(alive&&seq===searchSequence)optionsError.value=(e as Error).message}finally{if(alive&&seq===searchSequence)searching.value=false}}
 async function loadOptions(){const seq=++optionSequence;options.value=null;optionsError.value='';if(!validateSelection(selected.value)){loadingOptions.value=false;return}loadingOptions.value=true;try{const data=await api.comparisonOptions([...selected.value],period.value);if(alive&&seq===optionSequence)options.value=data}catch(e){if(alive&&seq===optionSequence)optionsError.value=(e as Error).message}finally{if(alive&&seq===optionSequence)loadingOptions.value=false}}
 async function loadSaved(id:string){const seq=++detailSequence;loadingDetail.value=true;error.value='';try{const data=await api.comparisonResult(id);if(alive&&seq===detailSequence)result.value=data}catch(e){if(alive&&seq===detailSequence)error.value=(e as Error).message}finally{if(alive&&seq===detailSequence)loadingDetail.value=false}}
 async function finish(op:api.Operation,seq:number,requestOwner:string){if(!alive||seq!==detailSequence||requestOwner!==owner())return;operation.value=op;checked.value=true;if(op.state==='SUCCEEDED'&&op.comparisonId){const data=await api.comparisonResult(op.comparisonId);if(!alive||seq!==detailSequence||requestOwner!==owner())return;result.value=data;clearPending(requestOwner);pending.value=null;historyRevision.value++;await router.replace({path:'/comparisons',query:{comparisonId:op.comparisonId}})}else if(op.state==='FAILED'){error.value=`上次对比未完成（${op.errorCode||'未知原因'}）。原结果保留，可重新计算。`}}
@@ -92,14 +98,60 @@ function prepareNewComparison(){
  formHeading.value?.focus()
 }
 function openHistory(id:string){if(busy.value)return;void router.push({path:'/comparisons',query:{comparisonId:id}})}
-watch([selected,period],()=>void loadOptions(),{deep:true})
+const preparation=ref(''), preparing=ref(false)
+let timer:ReturnType<typeof setTimeout>|undefined
+const hints:Record<string,string>={
+ MANAGED:'行情由后台统一维护，请稍后刷新。',BUSY:'准备队列已满，请稍后重试。',
+ CHECK_WINDOW:'缺少共同交易区间，请尝试缩短周期。',
+ WINDOW_UNAVAILABLE:'数据未通过区间校验，请检查行情或缩短周期。',
+ SOURCE_FAILED:'行情服务暂时不可用，请稍后重试。'
+}
+function resetPreparation(){
+ clearTimeout(timer)
+ preparing.value=false
+ preparation.value=''
+}
+async function prepare(seq=optionSequence,attempt=0){
+ if(!alive||seq!==optionSequence)return
+ if(!options.value||pending.value||busy.value){resetPreparation();return}
+ const ids=[...selected.value]
+ preparing.value=true
+ preparation.value='正在准备共同区间的行情，不会自动开始对比。'
+ try{
+  const {state}=await request<{state:string}>('/comparisons/prepare','POST',{ids,period:period.value})
+  if(!alive||seq!==optionSequence)return
+  if(state==='MISSING_RAW'&&!attempt){
+   await Promise.all(options.value.stocks.filter(s=>!s.rawHeadDate).map(s=>prepareViewedDaily(s.instrumentId)))
+   if(!alive||seq!==optionSequence)return
+  }
+  if(['PREPARING','MISSING_RAW'].includes(state)&&attempt<12){
+   timer=setTimeout(()=>void prepare(seq,attempt+1),4000)
+   return
+  }
+  preparing.value=false
+  preparation.value=state==='READY'?'':hints[state]??'暂未准备完成，请稍后重新核对。'
+  await loadOptions()
+ }catch{
+  if(alive&&seq===optionSequence){preparing.value=false;preparation.value='准备行情失败，已保存对比不受影响。请稍后重试。'}
+ }
+}
+watch([selected,period],()=>{
+ resetPreparation()
+ const loading=loadOptions()
+ const seq=optionSequence
+ void loading.then(()=>{
+  if(alive&&seq===optionSequence&&options.value&&(!options.value.available||options.value.stocks.every(s=>s.rawHeadDate&&options.value?.to&&s.rawHeadDate>options.value.to)))
+   timer=setTimeout(()=>void prepare(seq),600)
+ })
+},{deep:true})
+onUnmounted(resetPreparation)
 watch(()=>route.query.comparisonId,id=>{if(typeof id==='string'&&result.value?.comparisonId!==id)void loadSaved(id)})
 watch(()=>route.query.source,openLinkedSource)
-watch(()=>auth.profile?.userId,()=>{sourceSequence++;selectionSource.value=null;sourceIds.value=[];sourcePage.value=1;sourceHasMore.value=false;sourceLoading.value=false;sourceError.value='';selected.value=[];optionSequence++;searchSequence++;detailSequence++;busy.value=false;loadingDetail.value=false;loadingOptions.value=false;searching.value=false;result.value=null;options.value=null;pending.value=null;operation.value=null})
+watch(()=>auth.profile?.userId,()=>{choices.value=[];sourceSequence++;selectionSource.value=null;sourceIds.value=[];sourcePage.value=1;sourceHasMore.value=false;sourceLoading.value=false;sourceError.value='';selected.value=[];optionSequence++;searchSequence++;detailSequence++;busy.value=false;loadingDetail.value=false;loadingOptions.value=false;searching.value=false;result.value=null;options.value=null;pending.value=null;operation.value=null})
 onMounted(()=>{openLinkedSource(route.query.source);void search('');const id=route.query.comparisonId;if(typeof id==='string')void loadSaved(id);try{pending.value=readPending(owner());if(pending.value){selected.value=[...pending.value.instrumentIds];void checkStatus()}else if(validateSelection(selected.value))void loadOptions()}catch(e){error.value=(e as Error).message}})
 onUnmounted(()=>{alive=false;optionSequence++;searchSequence++;detailSequence++})
 </script>
-<template><main class="comparison-page"><p class="eyebrow">同口径历史研究</p><h1>股票对比</h1><p class="hint">选择2—3只股票，查看相同区间内的走势与风险差异。点击开始仅计算指标。</p><section class="panel" :aria-busy="loadingOptions||busy"><h2 ref="formHeading" tabindex="-1">准备对比</h2><div class="selection-grid"><div><label for="comparison-stocks">对比股票（2—3只）</label><el-select id="comparison-stocks" v-model="selected" multiple :multiple-limit="3" filterable remote :remote-method="search" :loading="searching" :disabled="busy" placeholder="搜索并选择股票" aria-label="对比股票"><el-option v-for="stock in allChoices" :key="stock.instrumentId" :label="stock.displayName+' · '+stock.instrumentId" :value="stock.instrumentId"/></el-select></div><div><label for="comparison-period">比较周期</label><el-select id="comparison-period" v-model="period" :disabled="busy" aria-label="比较周期"><el-option label="近三个月" value="3M"/><el-option label="近半年" value="6M"/><el-option label="近一年" value="1Y"/></el-select></div><el-button data-test="compare-start" type="primary" :disabled="!canStart" :loading="busy" @click="start">开始对比</el-button></div>
+<template><main class="comparison-page"><p class="eyebrow">同口径历史研究</p><h1>股票对比</h1><p class="hint">选择2—3只股票，查看相同区间内的走势与风险差异。点击开始仅计算指标。</p><section class="panel" :aria-busy="loadingOptions||busy"><h2 ref="formHeading" tabindex="-1">准备对比</h2><div class="selection-grid"><div><label for="comparison-stocks">对比股票（2—3只）</label><el-select id="comparison-stocks" v-model="selected" multiple :multiple-limit="3" filterable remote :remote-method="search" :loading="searching" :disabled="busy" placeholder="搜索并选择股票" aria-label="对比股票"><el-option v-for="stock in allChoices" :key="stock.instrumentId" :label="stock.displayName&&stock.displayName!==stock.instrumentId?stock.displayName+' · '+stock.instrumentId:stock.instrumentId" :value="stock.instrumentId"/></el-select></div><div><label for="comparison-period">比较周期</label><el-select id="comparison-period" v-model="period" :disabled="busy" aria-label="比较周期"><el-option label="近三个月" value="3M"/><el-option label="近半年" value="6M"/><el-option label="近一年" value="1Y"/></el-select></div><el-button data-test="compare-start" type="primary" :disabled="!canStart" :loading="busy" @click="start">开始对比</el-button></div>
 <p class="muted">目前支持有已发布日线的沪深股票。港股盘中报价可在行情分析页查看。</p><div class="source-picker" aria-label="从本人列表选股" role="group">
  <div class="source-actions">
   <button v-for="source in (['watchlist','portfolio'] as const)" :key="source" type="button" :data-source="source" :aria-pressed="selectionSource===source" @click="loadSource(source)">从{{sourceLabels[source]}}选股</button>
@@ -117,6 +169,8 @@ onUnmounted(()=>{alive=false;optionSequence++;searchSequence++;detailSequence++}
   </div>
  </template>
 </div>
-<p v-if="!validateSelection(selected)" class="muted">请选择2—3只不同的股票。</p><PageState v-if="loadingOptions" kind="loading" message="正在核对已发布数据的覆盖范围…"/><PageState v-if="optionsError" kind="error" :message="optionsError" action-label="重新核对" @action="loadOptions"/><div v-if="options" class="source-note"><p v-if="options.from&&options.to">拟比较区间：{{options.from}} — {{options.to}} · 历史数据，实际共同有效区间以结果为准。</p><p v-for="stock in options.stocks" :key="stock.instrumentId">{{stock.instrumentId}}：<template v-if="stock.reason">{{reasonText(stock.reason)}}</template><template v-else>证据截至 {{stock.sourceTo}} · 采集 {{stock.capturedAt}}<span v-if="stock.rawHeadDate&&stock.sourceTo&&stock.rawHeadDate>stock.sourceTo"> · 当前原始行情已到 {{stock.rawHeadDate}}，对比证据尚未同步</span></template></p></div></section><PageState v-if="error" :kind="pending&&!operation?'pending':'error'" :message="error"/><section v-if="pending" class="panel recovery"><h2>原请求恢复</h2><p>{{pending.instrumentIds.join(' / ')}} · {{pending.from}} — {{pending.to}}</p><p>请求 {{pending.requestId}}<span v-if="operation"> · {{operation.state==='RUNNING'?(operation.expired?'处理超时，可恢复':'处理中'):operation.state==='FAILED'?'未完成':'已完成'}}</span></p><el-button :disabled="busy" @click="checkStatus">查询原请求状态</el-button><el-button v-if="canResume" :disabled="busy" @click="resume">{{operation?.expired?'恢复原请求':'重试原请求'}}</el-button><el-button v-if="operation?.state==='FAILED'" :disabled="busy" @click="newAfterFailure">准备重新计算</el-button></section><PageState v-if="loadingDetail" kind="loading" message="正在读取已保存结果…"/><section v-if="result" class="panel"><p v-if="staleResult" class="muted">以下为已保存结果，尚未按当前选择重新计算。</p><el-button data-test="comparison-prepare-new" :disabled="busy||!!pending" @click="prepareNewComparison">用当前数据准备新对比</el-button><ComparisonResult :result="result"/><SavedResultChanges :owner="auth.profile?.userId" :snapshot="comparisonChanges(result)"/><ComparisonAiPanel :key="result.comparisonId" :comparison-id="result.comparisonId"/></section><div class="panel"><ComparisonHistory :key="historyRevision" @open="openHistory"/></div></main></template>
+<p v-if="!validateSelection(selected)" class="muted">请选择2—3只不同的股票。</p><PageState v-if="loadingOptions" kind="loading" message="正在核对已发布数据的覆盖范围…"/><PageState v-if="optionsError" kind="error" :message="optionsError" action-label="重新核对" @action="loadOptions"/><p role="status" v-if="preparation">{{preparation}}</p>
+<el-button v-if="options&&!preparing&&!pending&&!busy" @click="resetPreparation();prepare()">准备并核对行情</el-button>
+<div v-if="options" class="source-note"><p v-if="options.from&&options.to">拟比较区间：{{options.from}} — {{options.to}} · 历史数据，实际共同有效区间以结果为准。</p><p v-for="stock in options.stocks" :key="stock.instrumentId">{{allChoices.find(c=>c.instrumentId===stock.instrumentId)?.displayName||stock.instrumentId}}：<template v-if="stock.reason">{{reasonText(stock.reason)}}</template><template v-else>证据截至 {{stock.sourceTo}} · 采集 {{stock.capturedAt}}<span v-if="stock.rawHeadDate&&stock.sourceTo&&stock.rawHeadDate>stock.sourceTo"> · 当前原始行情已到 {{stock.rawHeadDate}}，对比证据尚未同步</span></template></p></div></section><PageState v-if="error" :kind="pending&&!operation?'pending':'error'" :message="error"/><section v-if="pending" class="panel recovery"><h2>原请求恢复</h2><p>{{pending.instrumentIds.join(' / ')}} · {{pending.from}} — {{pending.to}}</p><p>请求 {{pending.requestId}}<span v-if="operation"> · {{operation.state==='RUNNING'?(operation.expired?'处理超时，可恢复':'处理中'):operation.state==='FAILED'?'未完成':'已完成'}}</span></p><el-button :disabled="busy" @click="checkStatus">查询原请求状态</el-button><el-button v-if="canResume" :disabled="busy" @click="resume">{{operation?.expired?'恢复原请求':'重试原请求'}}</el-button><el-button v-if="operation?.state==='FAILED'" :disabled="busy" @click="newAfterFailure">准备重新计算</el-button></section><PageState v-if="loadingDetail" kind="loading" message="正在读取已保存结果…"/><section v-if="result" class="panel"><p v-if="staleResult" class="muted">以下为已保存结果，尚未按当前选择重新计算。</p><el-button data-test="comparison-prepare-new" :disabled="busy||!!pending" @click="prepareNewComparison">用当前数据准备新对比</el-button><ComparisonResult :result="result"/><SavedResultChanges :owner="auth.profile?.userId" :snapshot="comparisonChanges(result)"/><ComparisonAiPanel :key="result.comparisonId" :comparison-id="result.comparisonId"/></section><div class="panel"><ComparisonHistory :key="historyRevision" @open="openHistory"/></div></main></template>
 <style scoped>.comparison-page{max-width:1180px;margin:auto;padding:32px 24px 80px}h1{font-size:32px;margin:4px 0}.panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;min-width:0}.selection-grid{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:20px;align-items:end}label{display:block;margin-bottom:8px;font-size:14px}.el-select{width:100%}.selection-grid .el-button{min-height:44px}.source-note,.muted{color:var(--muted);font-size:14px}.source-note{border-top:1px solid var(--border);margin-top:20px;padding-top:10px;overflow-wrap:anywhere}.error-note{padding:16px;background:#fff1f0;color:#a12622;border-radius:8px}.recovery{overflow-wrap:anywhere}.recovery h2{font-size:20px}.recovery .el-button{margin-top:8px}.source-picker{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}.source-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.source-actions button{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:6px 10px;min-height:44px;background:var(--surface);cursor:pointer}.source-actions button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.source-actions button:disabled{opacity:.55;cursor:default}@media(max-width:680px){.comparison-page{padding:24px 16px}.panel{padding:18px}.selection-grid{grid-template-columns:1fr}.selection-grid .el-button{width:100%}}
 </style>

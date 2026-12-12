@@ -56,3 +56,21 @@ it('allows choosing across owned sources without automatically creating a compar
   expect(api.createComparison).not.toHaveBeenCalled()
  }finally{w.unmount()}
 })
+
+it('retains selected names across successive remote searches',async()=>{
+ const {w}=await page('/comparisons')
+ try{
+  const select=w.findAllComponents(ElSelect)[0]!
+  const search=select.props('remoteMethod') as (q:string)=>Promise<void>
+  await search('中信证券')
+  select.vm.$emit('update:modelValue',['SH600030'])
+  await flushPromises()
+  const {searchInstruments}=await import('../../api/market')
+  vi.mocked(searchInstruments).mockResolvedValueOnce({items:[{instrumentId:'SH600276',displayName:'恒瑞医药'}]} as Awaited<ReturnType<typeof searchInstruments>>)
+  await search('恒瑞医药')
+  select.vm.$emit('update:modelValue',['SH600030','SH600276'])
+  await flushPromises()
+  expect(w.text()).toContain('中信证券：')
+  expect(w.text()).toContain('恒瑞医药：')
+ }finally{w.unmount()}
+})
