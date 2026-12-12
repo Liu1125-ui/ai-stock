@@ -20,8 +20,15 @@ const analysisContext=computed(()=>{
  const target=analysisReturn(route.fullPath.split('#')[0],id.value)
  return target?contextPath(target):'/market/'+id.value
 })
-const period=computed<'3m'|'6m'|'1y'>({
- get(){return route.query.period==='6m'||route.query.period==='1y'?route.query.period:'3m'},
+const fullscreen=typeof document!=='undefined'&&document.fullscreenEnabled
+async function toggleChart(e:MouseEvent){
+ const box=(e.currentTarget as HTMLElement).parentElement
+ if(document.fullscreenElement)await document.exitFullscreen()
+ else await box?.requestFullscreen()
+ window.dispatchEvent(new Event('resize'))
+}
+const period=computed<'1m'|'3m'|'6m'|'1y'>({
+ get(){return route.query.period==='1m'||route.query.period==='6m'||route.query.period==='1y'?route.query.period:'3m'},
  set(value){
   const query:Record<string,string>={}
   if(value!=='3m')query.period=value
@@ -43,7 +50,7 @@ function indicatorValue(value:string|null,places:number,tradeStatus:number){
  return value===null?(tradeStatus===0?'停牌':'样本不足'):formatDecimal(value,places)
 }
 let sequence=0
-function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
+function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='1m'?1:period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
 const preparationNote=ref('')
 let requestedStock=''
 let pollTimer:ReturnType<typeof setTimeout>|undefined
@@ -160,10 +167,12 @@ watch([id,period],()=>void load())
     <section class="analysis-panel" aria-labelledby="stock-daily-heading">
       <div class="section-head">
         <h2 id="stock-daily-heading" tabindex="-1">日线与技术指标</h2>
-        <el-segmented v-model="period" :options="[{label:'近三个月',value:'3m'},{label:'近半年',value:'6m'},{label:'近一年',value:'1y'}]" aria-label="行情查询范围"/>
+        <el-segmented v-model="period" :options="[{label:'近一个月',value:'1m'},{label:'近三个月',value:'3m'},{label:'近半年',value:'6m'},{label:'近一年',value:'1y'}]" aria-label="行情查询范围"/>
       </div>
       <template v-if="!busy&&history">
-        <MarketChart v-if="history.bars.length" :response="history"/>
+        <section v-if="history.bars.length" class="chart-focus">
+<button v-if="fullscreen" @click="toggleChart">切换全屏</button>
+<MarketChart :response="history"/></section>
         <PageState v-else kind="empty" :message="history.state==='NO_DATA'?'暂无已发布日线。':'所选期间没有日线，可切换时间范围。'"/>
       </template>
       <dl class="indicator-guide" aria-label="技术指标说明">
@@ -258,3 +267,5 @@ th:first-child,td:first-child{text-align:left}
   .indicator-guide{grid-template-columns:1fr}
 }
 </style>
+
+<style scoped>.chart-focus:fullscreen{background:white;padding:3vw;overflow:auto}</style>

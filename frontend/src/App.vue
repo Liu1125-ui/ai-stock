@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ReadingTools from './components/ReadingTools.vue'
+import PersonalReview from './components/PersonalReview.vue'
 import PageState from './components/PageState.vue'
 import {onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRouter} from 'vue-router'
@@ -70,7 +72,9 @@ async function logout(){try{await auth.signOut();watchlist.clear();await router.
       </details>
     </div>
   </header>
+  <ReadingTools v-if="auth.profile" :key="auth.profile.userId" :owner="auth.profile.userId"/>
   <PageState v-if="error" :kind="kind" :message="error" :action-label="recovery==='page'?'刷新页面':recovery==='account'?'重试连接':undefined" dismissible @action="runRecovery" @dismiss="dismissNotice"/>
+  <div v-if="auth.profile&&router.currentRoute.value.path==='/'" style="max-width:1180px;margin:auto;padding:0 20px"><PersonalReview :key="auth.profile.userId"/></div>
   <router-view/>
 </template>
 <style>
