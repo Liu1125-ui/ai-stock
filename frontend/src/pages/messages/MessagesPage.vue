@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RecentPredictions from '../../components/market/RecentPredictions.vue'
+import ServerSignals from '../../components/ServerSignals.vue'
 import PageState from '../../components/PageState.vue'
 import {ref,watch,onUnmounted} from 'vue'
 import {useAuthStore} from '../../stores/auth'
@@ -38,6 +40,7 @@ function formatMessageTime(value: string) {
         </div>
         <el-button data-testid="refresh" :disabled="busy || loading" @click="load()">刷新消息</el-button>
       </header>
+      <ServerSignals v-if="auth.profile" :key="auth.profile.userId" inbox/><RecentPredictions inbox-mode/>
 
       <PageState v-if="error" kind="error" :message="error" />
       <div class="message-tools">

@@ -108,6 +108,7 @@ function follow(value:PredictionRecord,token:number){
  record.value=value
  error.value=''
  if(value.state==='RUNNING'){
+  window.dispatchEvent(new CustomEvent('stock:waiting',{detail:value.predictionId}))
   pendingId.value=value.predictionId
   remember()
   timer=setTimeout(()=>void poll(value.predictionId,token),3000)
