@@ -1,0 +1,109 @@
+package com.aistock.notification.alert;
+import com.aistock.common.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.PreDestroy;
+
+@RestController
+@RequestMapping("/api/v1/alerts/technical")
+public class TechnicalSignals {
+ private final JdbcTemplate db;
+ private final AlertRemoteHttp http;
+ private final TransactionTemplate tx;
+ private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+ private final java.util.concurrent.atomic.AtomicBoolean active=new java.util.concurrent.atomic.AtomicBoolean();
+ private static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
+ public TechnicalSignals(JdbcTemplate db,AlertRemoteHttp http,org.springframework.transaction.PlatformTransactionManager manager){
+  this.db=db;this.http=http;tx=new TransactionTemplate(manager);
+ }
+ public record Change(String id,Boolean enabled){}
+ record Sub(String owner,String stock,String revision,LocalDate since){}
+ @GetMapping public ApiResponse<?> list(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner){
+  var subs=db.queryForList("SELECT stock,checked_at,trade_day,result_code FROM technical_subscription WHERE owner_id=? ORDER BY stock",owner.toString());
+  var hits=db.queryForList("SELECT stock,trade_day,result_code FROM technical_signal WHERE owner_id=? ORDER BY trade_day DESC,stock LIMIT 30",owner.toString());
+  return ApiResponse.success(Map.of("subscriptions",subs,"signals",hits),TraceIds.normalize(null));
+ }
+ @PostMapping public ApiResponse<?> change(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner,@RequestBody Change change){
+  if(change.id()==null||!change.id().matches("(SH|SZ)[0-9]{6}")||change.enabled()==null)throw AlertRemoteHttp.invalid();
+  String user=owner.toString();
+  if(change.enabled()){
+   var data=read(change.id());
+   if(data.path("version").asText().isBlank())throw AlertRemoteHttp.invalid();
+  }
+  tx.executeWithoutResult(status->{
+   if(!change.enabled()){
+    db.update("DELETE FROM technical_subscription WHERE owner_id=? AND stock=?",user,change.id());
+    return;
+   }
+   var stocks=db.queryForList("SELECT stock FROM technical_subscription WHERE owner_id=? FOR UPDATE",String.class,user);
+   if(stocks.contains(change.id()))return;
+   if(stocks.size()>=6)throw new BusinessException("VALIDATION_FAILED","最多跟踪六只股票",HttpStatus.BAD_REQUEST);
+   db.update("INSERT INTO technical_subscription(owner_id,stock,revision,since_day,result_code) VALUES(?,?,?,?,'WAITING')",user,change.id(),UUID.randomUUID().toString(),LocalDate.now(ZONE));
+  });
+  return list(owner);
+ }
+ private JsonNode read(String id){
+  var data=http.get("stock-market-service","/internal/v1/market/technical-window/"+id);
+  if(!id.equals(data.path("id").asText()))throw AlertRemoteHttp.invalid();
+  return data;
+ }
+ static String evaluate(JsonNode bars){
+  if(!bars.isArray()||bars.size()!=6)return "INCOMPLETE";
+  BigDecimal sum=BigDecimal.ZERO,last=BigDecimal.ZERO;
+  for(int i=0;i<6;i++){
+   var b=bars.get(i);
+   if(b.path("tradeStatus").asInt()!=1||!b.path("volumeShares").asText().matches("[0-9]+"))return "INCOMPLETE";
+   last=new BigDecimal(b.path("volumeShares").asText());
+   if(last.signum()<=0)return "INCOMPLETE";
+   if(i<5)sum=sum.add(last);
+  }
+  int[] side=new int[2];
+  try{
+   for(int i=0;i<2;i++){
+    var bar=bars.get(i+4);
+    side[i]=new BigDecimal(bar.path("ma5").asText()).compareTo(new BigDecimal(bar.path("ma20").asText()));
+   }
+  }catch(NumberFormatException e){return "INCOMPLETE";}
+  String cross=side[0]<=0&&side[1]>0?"UP":side[0]>=0&&side[1]<0?"DOWN":"";
+  boolean volume=last.multiply(BigDecimal.valueOf(5)).compareTo(sum.multiply(BigDecimal.valueOf(2)))>=0;
+  return cross.isEmpty()?(volume?"VOLUME":"NONE"):cross+(volume?"_VOLUME":"");
+ }
+ @Scheduled(fixedDelay=60000,initialDelay=15000)
+ public void scan(){
+  if(!active.compareAndSet(false,true))return;
+  worker.execute(()->{
+   try{
+    var rows=db.query("SELECT owner_id,stock,revision,since_day FROM technical_subscription WHERE checked_at IS NULL OR checked_at<UTC_TIMESTAMP()-INTERVAL 15 MINUTE ORDER BY checked_at,stock LIMIT 20",
+     (r,n)->new Sub(r.getString(1),r.getString(2),r.getString(3),r.getDate(4).toLocalDate()));
+    Map<String,JsonNode> cache=new HashMap<>();
+    for(var s:rows){
+     if(Thread.currentThread().isInterrupted())break;
+     try{
+      var data=cache.computeIfAbsent(s.stock(),this::read);
+      var bars=data.path("bars");
+      var result=evaluate(bars);
+      LocalDate date=bars.size()==6?LocalDate.parse(bars.get(5).path("date").asText()):null;
+      if(date!=null&&date.isAfter(LocalDate.now(ZONE)))throw AlertRemoteHttp.invalid();
+      tx.executeWithoutResult(st->{
+       String code=date!=null&&!date.isAfter(s.since())?"WAITING":result;
+       int changed=db.update("UPDATE technical_subscription SET checked_at=UTC_TIMESTAMP(3),trade_day=?,result_code=? WHERE owner_id=? AND stock=? AND revision=?",date,code,s.owner(),s.stock(),s.revision());
+       if(changed==1&&Set.of("UP","DOWN","VOLUME","UP_VOLUME","DOWN_VOLUME").contains(code))
+        db.update("INSERT INTO technical_signal VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE stock=stock",s.owner(),s.stock(),date,code,data.path("version").asText());
+      });
+     }catch(RuntimeException e){
+      db.update("UPDATE technical_subscription SET checked_at=UTC_TIMESTAMP(3),result_code='FAILED' WHERE owner_id=? AND stock=? AND revision=?",s.owner(),s.stock(),s.revision());
+     }
+    }
+   }finally{active.set(false);}
+  });
+ }
+ @PreDestroy void stop(){worker.shutdownNow();}
+}
