@@ -10,7 +10,7 @@ class ComparisonMaasClientTest {
  final ObjectMapper m=new ObjectMapper();
  Map<String,String> facts(){return ComparisonAiFacts.build(ComparisonAiSamples.saved(),"model",m).values();}
  @Test void dedicatedPromptAndStrictInnerAndOuterJson()throws Exception {
-  for(String mode:List.of("ok","inner-duplicate","inner-trailing","outer-duplicate","outer-trailing","empty","markdown")){
+  for(String mode:List.of("ok","v41","inner-duplicate","inner-trailing","outer-duplicate","outer-trailing","empty","markdown")){
    var captured=new java.util.concurrent.atomic.AtomicReference<JsonNode>();
    var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
    server.createContext("/chat",e->{
@@ -21,8 +21,9 @@ class ComparisonMaasClientTest {
     byte[] bytes=body.getBytes(java.nio.charset.StandardCharsets.UTF_8);e.sendResponseHeaders(200,bytes.length);e.getResponseBody().write(bytes);e.close();
    });server.start();
    try {
-    var c=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","model","private",true,m,Duration.ofSeconds(2),true);
-    if(mode.equals("ok")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertTrue(captured.get().path("messages").get(0).path("content").asText().contains("RETURN_RELATIONS"));assertEquals(1200,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));}
+    var c=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat",mode.equals("v41")?"deepseek-v4.1-flash-1017":"deepseek-v4-flash","private",true,m,Duration.ofSeconds(2),true);
+    if(mode.equals("v41")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertEquals(2400,captured.get().path("max_tokens").asInt());assertFalse(captured.get().has("thinking"));}
+    else if(mode.equals("ok")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertTrue(captured.get().path("messages").get(0).path("content").asText().contains("RETURN_RELATIONS"));assertEquals("disabled",captured.get().path("thinking").path("type").asText());assertEquals(1200,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));}
     else {var ex=assertThrows(BusinessException.class,()->c.generateComparison(facts()));assertEquals("AI_OUTPUT_INVALID",ex.code(),mode);}
    }finally{server.stop(0);}
   }

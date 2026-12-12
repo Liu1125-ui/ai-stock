@@ -1,9 +1,9 @@
 package com.aistock.prediction.explanation;
 import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.node.ObjectNode;import java.math.*;import java.time.LocalDate;import java.util.*;import java.security.MessageDigest;
 public final class ExplanationFacts {
- public static final String PROMPT="grounded-prediction-v3";
+ public static final String PROMPT="grounded-prediction-v4";
  static boolean supportsSavedPrompt(String version){
-  return PROMPT.equals(version)||"grounded-prediction-v2".equals(version);
+  return PROMPT.equals(version)||"grounded-prediction-v3".equals(version)||"grounded-prediction-v2".equals(version);
  }
  public record Facts(ObjectNode context,Map<String,String> values,String hash){}
  public static Facts build(UUID prediction,JsonNode snapshot,JsonNode model,JsonNode verification,String provider,ObjectMapper mapper){try{
