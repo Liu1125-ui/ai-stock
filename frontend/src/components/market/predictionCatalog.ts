@@ -37,6 +37,7 @@ function createCatalog() {
     failed.value = false
     try {
       const result = await publishedModels()
+      if (!Array.isArray(result?.items)) throw new Error("Invalid model list")
       if (current === generation) models.value = result.items
     } catch {
       if (current === generation) failed.value = true
@@ -68,7 +69,7 @@ function createCatalog() {
     if (quote?.state !== 'AVAILABLE') return '暂缺已发布日线'
     return '支持五日预测，提交前核验行情'
   }
-  return {failed, reload, supports, canSubmit, reason}
+  return {loading, failed, reload, supports, canSubmit, reason}
 }
 
 const homeCatalog: InjectionKey<ReturnType<typeof createCatalog>> = Symbol('home forecast catalog')

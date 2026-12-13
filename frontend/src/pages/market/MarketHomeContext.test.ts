@@ -191,3 +191,30 @@ it('prepares only an exact active A-share match and updates the result with publ
   expect(router.currentRoute.value.query.q).toBe('民生银行')
  }finally{w.unmount();vi.useRealTimers();vi.clearAllMocks()}
 })
+import {publishedModels,supportsFiveDayPrediction} from '../../api/predictions'
+it('模型列表等待、失败和重试期间保留行情与明确不支持的标的',async()=>{
+ let reject!:(reason:Error)=>void
+ vi.mocked(publishedModels).mockReturnValueOnce(new Promise((_,fail)=>{reject=fail})).mockResolvedValueOnce({items:[{}]} as any)
+ vi.mocked(supportsFiveDayPrediction).mockReturnValue(true)
+ const stock={instrumentId:'SH600030',displayName:'中信证券',summary:{state:'AVAILABLE',forecastReadiness:'READY'}} as Instrument
+ vi.mocked(searchInstruments).mockResolvedValue({items:[stock,{...stock,instrumentId:'HK00700',displayName:'腾讯控股',forecastCapability:'UNAVAILABLE'}],page:1,size:20,total:2})
+ const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:MarketHomePage}]})
+ await router.push('/')
+ const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true}}})
+ try{
+  await flushPromises()
+  const labels=()=>w.findAll('.result-row .capability').map(e=>e.text())
+  const before=vi.mocked(searchInstruments).mock.calls.length
+  const first=labels()
+  reject(new Error('offline'))
+  await flushPromises()
+  expect(first).toEqual(['正在确认能否预测','仅看行情'])
+  expect(labels()).toEqual(['暂无法确认','仅看行情'])
+  expect(w.text()).not.toContain('发起预测')
+  await w.get('.retry-models').trigger('click')
+  await flushPromises()
+  expect(labels()).toEqual(['可预测','仅看行情'])
+  expect(w.text()).toContain('发起预测')
+  expect(vi.mocked(searchInstruments).mock.calls.length).toBe(before)
+ }finally{w.unmount();vi.mocked(supportsFiveDayPrediction).mockReturnValue(false)}
+})

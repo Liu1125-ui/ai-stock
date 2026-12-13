@@ -85,9 +85,12 @@ async function prepareSearchDaily(item:Instrument){
 }
 
 function capability(item:Instrument){
- if(item.forecastCapability!=='UNAVAILABLE'&&catalog.canSubmit(item.instrumentId,item.summary))return '可预测'
+ if(item.forecastCapability==='UNAVAILABLE')return '仅看行情'
+ if(catalog.loading.value)return '正在确认能否预测'
+ if(catalog.failed.value)return '暂无法确认'
+ if(catalog.canSubmit(item.instrumentId,item.summary))return '可预测'
  if(item.summary.state==='NO_DATA'&&dailyPreparation.value?.id===item.instrumentId&&dailyPreparation.value.state==='WAITING')return '日线准备中'
- return '仅看行情'
+ return catalog.supports(item.instrumentId)?'预测条件未满足':'仅看行情'
 }
 function resultDailyLabel(item:Instrument){
  if(item.instrumentId==='HK00700'&&item.summary.state!=='AVAILABLE')return '盘中报价试点 · 可查看连接状态'
@@ -232,7 +235,7 @@ onMounted(()=>{
           </div>
           <button v-if="query" type="button" class="search-action" @click="clearSearch">清空</button>
           <button type="button" class="search-action" @click="closeSuggestions();search()">搜索</button>
-        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><article v-for="item in results" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else>{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='仅看行情'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
+        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><article v-for="item in results" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><button type="button" class="retry-models" v-if="capability(item)==='暂无法确认'" @click="catalog.reload()">重试</button><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='暂无法确认'">模型列表加载失败，仍可查看行情。</small><small v-else-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else-if="!catalog.loading.value||item.forecastCapability==='UNAVAILABLE'">{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='仅看行情'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
       </div>
       <div class="home-activity" role="group" aria-label="近期动态">
         <section class="market-panel home-watchlist" aria-labelledby="home-watchlist-heading">
@@ -259,6 +262,8 @@ onMounted(()=>{
   </main>
 </template>
 <style scoped>
+.result-row strong:has(+ .retry-models){display:inline}
+.retry-models{color:var(--accent);background:transparent;border:0;padding:6px 8px;cursor:pointer;font:inherit;text-decoration:underline}
 .capability{display:inline-block;line-height:1.7;font-family:inherit;font-style:normal;font-size:13px;vertical-align:middle;margin-left:6px;padding:1px 8px;border-radius:6px;background:var(--canvas);color:var(--muted)}
 .capability[data-state="可预测"]{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface))}
 .capability[data-state="日线准备中"]{color:light-dark(#875310,#ffcf89);background:light-dark(#fff2dd,#42331d)}
