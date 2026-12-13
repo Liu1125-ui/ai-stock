@@ -26,3 +26,13 @@ it('逐股开启后刷新恢复，消息页只读展示投递状态',async()=>{
  expect(vi.mocked(request).mock.calls.filter(c=>c[1]==='POST')).toHaveLength(1)
  w.unmount()
 })
+it('never subscribes on mount and preserves the selected target',async()=>{
+ vi.mocked(request).mockReset().mockResolvedValue({subscriptions:[],signals:[]})
+ const w=mount(ServerSignals,{props:{stock:'SH600030'}})
+ await flushPromises()
+ expect(request).toHaveBeenCalledTimes(1)
+ expect(request).toHaveBeenCalledWith('/alerts/technical','GET',undefined)
+ await w.findAll('button')[1]!.trigger('click')
+ expect(request).toHaveBeenLastCalledWith('/alerts/technical','POST',{id:'SH600030',enabled:true})
+ w.unmount()
+})
