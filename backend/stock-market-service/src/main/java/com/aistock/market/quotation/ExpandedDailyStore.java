@@ -30,8 +30,8 @@ public class ExpandedDailyStore {
     private final JsonMapper mapper = JsonMapper.builder().addModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
-    record Head(String version, LocalDate last, BigDecimal close, String error) {}
-    record Snapshot(String version, Instant fetchedAt, LocalDate last, String error, List<RawBar> bars) {}
+    record Head(String version, LocalDate last, BigDecimal close, String error, String provider) {}
+    record Snapshot(String version, Instant fetchedAt, LocalDate last, String error, List<RawBar> bars, String provider) {}
 
     public ExpandedDailyStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -40,31 +40,35 @@ public class ExpandedDailyStore {
 
     Head head(String id) {
         return jdbc.query("""
-                SELECT h.version_id, v.last_trade_date, v.close_price, h.last_error_code
+                SELECT h.version_id, v.last_trade_date, v.close_price, h.last_error_code,v.provider
                 FROM expanded_daily_head h LEFT JOIN expanded_daily_version v ON v.version_id=h.version_id
                 WHERE h.instrument_id=?
                 """, (rs, n) -> new Head(rs.getString(1), rs.getObject(2, LocalDate.class),
-                rs.getBigDecimal(3), rs.getString(4)), id).stream().findFirst().orElse(null);
+                rs.getBigDecimal(3), rs.getString(4),rs.getString(5)), id).stream().findFirst().orElse(null);
     }
 
     Snapshot snapshot(String id, String version) {
         String select = """
-                SELECT v.version_id,v.fetched_at,v.last_trade_date,h.last_error_code,v.bars
+                SELECT v.version_id,v.fetched_at,v.last_trade_date,h.last_error_code,v.bars,v.provider
                 FROM expanded_daily_version v LEFT JOIN expanded_daily_head h
                   ON h.instrument_id=v.instrument_id AND h.version_id=v.version_id
                 WHERE v.instrument_id=? AND
                 """;
         return jdbc.query(select + (version == null ? "h.version_id IS NOT NULL" : "v.version_id=?"),
                 (rs,n) -> new Snapshot(rs.getString(1), rs.getTimestamp(2).toInstant(),
-                        rs.getObject(3, LocalDate.class), rs.getString(4), decode(rs.getString(5))),
+                        rs.getObject(3, LocalDate.class), rs.getString(4), decode(rs.getString(5)),rs.getString(6)),
                 version == null ? new Object[]{id} : new Object[]{id,version}).stream().findFirst().orElse(null);
     }
 
     boolean publish(String id, List<RawBar> bars, Instant fetched, Instant checked) {
+        return publish(id,bars,fetched,checked,PROVIDER);
+    }
+
+    boolean publish(String id,List<RawBar> bars,Instant fetched,Instant checked,String provider) {
         var first = bars.get(0);
         var last = bars.get(bars.size()-1);
         var json = encode(bars);
-        var hash = digest(json);
+        var hash = digest(PROVIDER.equals(provider) ? json : provider + ":" + json);
         return Boolean.TRUE.equals(transaction.execute(status -> {
             ensureHead(id);
             var head = jdbc.queryForMap("SELECT version_id,checked_at FROM expanded_daily_head WHERE instrument_id=? FOR UPDATE",id);
@@ -81,8 +85,8 @@ public class ExpandedDailyStore {
             String version;
             if (existing.isEmpty()) {
                 version = UUID.randomUUID().toString();
-                jdbc.update("INSERT INTO expanded_daily_version VALUES (?,?,?,?,?,?,?,?)",
-                        version, id, hash, Timestamp.from(fetched), first.date(), last.date(), last.close(), json);
+                jdbc.update("INSERT INTO expanded_daily_version (version_id,instrument_id,content_hash,fetched_at,first_trade_date,last_trade_date,close_price,bars,provider) VALUES (?,?,?,?,?,?,?,?,?)",
+                        version, id, hash, Timestamp.from(fetched), first.date(), last.date(), last.close(), json, provider);
             } else version = existing.get(0);
             jdbc.update("UPDATE expanded_daily_head SET version_id=?,checked_at=?,last_error_code=NULL WHERE instrument_id=?",
                     version, Timestamp.from(checked), id);

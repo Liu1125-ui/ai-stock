@@ -105,7 +105,7 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
   if(expanded!=null&&ExpandedDailyStore.PILOT.contains(id)){
    var head=expanded.head(id);
    if(head==null)return emptySummary(id,"NO_DATA");
-   return new Summary(id,head.version()==null?"NO_DATA":"AVAILABLE",head.version(),ExpandedDailyStore.PROVIDER,"RAW",
+   return new Summary(id,head.version()==null?"NO_DATA":"AVAILABLE",head.version(),head.provider(),"RAW",
            head.last()==null?null:head.last().toString(),head.close()==null?null:head.close().stripTrailingZeros().toPlainString(),"UNKNOWN",head.error());
   }
   var v=head(id);if(v==null)return emptySummary(id,"NO_DATA");String version=(String)v.get("version_id");if(!"AVAILABLE".equals(v.get("status")))return emptySummary(id,"UNAVAILABLE");var bars=repository.bars(version);if(bars.isEmpty())return emptySummary(id,"NO_DATA");var last=bars.get(bars.size()-1);var calendar=repository.calendar(version);return new Summary(id,"AVAILABLE",version,(String)v.get("provider"),"RAW",last.date().toString(),MarketResponseMapper.decimal(last.close()),freshness(bars,calendar).state(),(String)v.get("last_error_code"),null,false,"UNKNOWN",dailyChange(bars,calendar),null);}
@@ -148,7 +148,7 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
    if(!bar.date().isBefore(start)&&!bar.date().isAfter(end))visible.add(MarketResponseMapper.point(bar,values.get(index)));
   }
   var actual=visible.isEmpty()?null:new Range(visible.get(0).date(),visible.get(visible.size()-1).date());
-  return new DailyResponse(id,visible.isEmpty()?"EMPTY":"AVAILABLE",snapshot.version(),ExpandedDailyStore.PROVIDER,"RAW",
+  return new DailyResponse(id,visible.isEmpty()?"EMPTY":"AVAILABLE",snapshot.version(),snapshot.provider(),"RAW",
           snapshot.last().toString(),snapshot.fetchedAt().toString(),null,requested,actual,"OHLC_VALIDATED","UNKNOWN",
           snapshot.error(),"tech-v1",List.of(),"使用新浪发布的未复权日线，交易日覆盖尚待独立日历核验",List.copyOf(visible));
  }

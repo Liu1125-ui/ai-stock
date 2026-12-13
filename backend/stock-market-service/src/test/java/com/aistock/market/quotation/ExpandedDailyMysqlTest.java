@@ -53,6 +53,20 @@ class ExpandedDailyMysqlTest {
         assertNotEquals(original.versionId(), query.daily(id, null, null, "RAW", null).versionId());
         assertEquals(original.bars(), query.daily(id, null, null, "RAW", original.versionId()).bars());
         assertNull(query.daily(id, null, null, "RAW", null).lastUpdateError());
+        var api = new FutuDaily(store,Clock.offset(clock, java.time.Duration.ofSeconds(10)),"test");
+        var day = LocalDate.parse("2026-11-30");
+        var full = day.minusDays(395).datesUntil(day.plusDays(1))
+                .filter(d -> d.getDayOfWeek().getValue() <= 5).map(d -> bar(d.toString(),"23")).toList();
+        var request = new FutuDaily.Batch(id,"RAW",day,full);
+        assertEquals(403,api.publish("wrong",request).getStatusCode().value());
+        assertEquals(400,api.publish("test",new FutuDaily.Batch(id,"QFQ",day,full)).getStatusCode().value());
+        assertEquals(204,api.publish("test",request).getStatusCode().value());
+        assertEquals("futu-opend",query.instrument(id).summary().provider());
+        assertEquals("futu-opend",query.daily(id,null,null,"RAW",null).provider());
+        assertEquals("akshare-sina",query.daily(id,null,null,"RAW",original.versionId()).provider());
+        var version = store.head(id).version();
+        assertEquals(204,api.publish("test",request).getStatusCode().value());
+        assertEquals(version,store.head(id).version());
     }
 
     private static RawBar bar(String day, String close) {
