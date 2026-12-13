@@ -94,3 +94,11 @@ def test_raw_and_backward_trade_status_must_match():
                 result.rows[0][9]="0"
             return result
     assert ComparisonSource(MismatchStatusSDK()).collect(REQ)["state"]=="SOURCE_INVALID"
+
+def test_historical_calendar_must_cover_end_even_without_a_bar():
+    class ShortSDK(SDK):
+        def query_trade_dates(self, start_date, end_date):
+            return super().query_trade_dates(start_date, "2026-09-30")
+    request = REQ | {"end": "2026-10-01"}
+    assert ComparisonSource(SDK()).collect(request)["state"] == "AVAILABLE"
+    assert ComparisonSource(ShortSDK()).collect(request)["state"] == "SOURCE_INVALID"
