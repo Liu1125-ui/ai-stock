@@ -61,3 +61,22 @@ it('keeps a selected historical version on refresh and uses its own cutoff',asyn
   expect(w.text()).toContain('source-v')
  }finally{w.unmount()}
 })
+
+it.each([
+ ['0.005','模型平均误差更小'],
+ ['0.02','未胜过收盘价不变'],
+ ['0.01','平均误差相同'],
+ [null,'暂无可比较的误差数据']
+])('核验结论只比较有效点，模型误差 %s',async(value,message)=>{
+ const data=history()
+ data.current.result.metrics.ratioMae=value
+ vi.mocked(api.verificationHistory).mockResolvedValueOnce(data as any)
+ const {w}=mounted()
+ await flushPromises()
+ const summary=w.get('[aria-label="核验结论"]').text()
+ expect(summary).toContain('已核验 2/5 个交易日，还有 2 天待核验')
+ expect(summary).toContain('另有 1 天未计入')
+ expect(summary).toContain(message)
+ if(value)expect(summary).toContain('1.00%')
+ w.unmount()
+})
