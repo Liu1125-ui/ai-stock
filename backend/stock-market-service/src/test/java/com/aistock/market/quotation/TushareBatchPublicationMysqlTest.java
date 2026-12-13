@@ -46,7 +46,7 @@ class TushareBatchPublicationMysqlTest {
         var rows = input.path("rows");
         assertEquals(5217, rows.size());
 
-        try (var dataSource = isolatedDataSource(password)) {
+        try (var dataSource = isolatedDataSource(password, DATABASE)) {
             var jdbc = new JdbcTemplate(dataSource);
             assertEquals(DATABASE, jdbc.queryForObject("SELECT DATABASE()", String.class));
             Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
@@ -136,9 +136,11 @@ class TushareBatchPublicationMysqlTest {
         var seenAt = Instant.parse("2026-12-04T10:33:30Z");
         var clock = Clock.fixed(seenAt, ZoneOffset.UTC);
         String sample = "SH600021";
-        try (var dataSource = isolatedDataSource(password)) {
+        var database = Boolean.parseBoolean(System.getenv("AISTOCK_TUSHARE_HISTORY_ISOLATED"))
+                ? "stock_market_tushare_history" : DATABASE;
+        try (var dataSource = isolatedDataSource(password, database)) {
             var jdbc = new JdbcTemplate(dataSource);
-            assertEquals(DATABASE, jdbc.queryForObject("SELECT DATABASE()", String.class));
+            assertEquals(database, jdbc.queryForObject("SELECT DATABASE()", String.class));
             Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
             var versions = new MarketVersionRepository(jdbc);
             var publication = new PublicationService(versions, new CandidateValidator());
@@ -288,9 +290,9 @@ class TushareBatchPublicationMysqlTest {
                 incoming.size(), seconds);
     }
 
-    private HikariDataSource isolatedDataSource(String password) {
+    private HikariDataSource isolatedDataSource(String password, String database) {
         var config = new HikariConfig();
-        config.setJdbcUrl(URL);
+        config.setJdbcUrl(URL.replace(DATABASE, database));
         config.setUsername("root");
         config.setPassword(password);
         config.setMaximumPoolSize(3);

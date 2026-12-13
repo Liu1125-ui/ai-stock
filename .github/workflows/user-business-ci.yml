@@ -9,7 +9,7 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: isolated-ci-test-password
           MYSQL_DATABASE: stock_user_test
-        ports: ['13316:3306']
+        ports: ['13316:3306', '13326:3306']
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
           --health-interval=5s --health-timeout=3s --health-retries=30
@@ -34,8 +34,17 @@ jobs:
       - name: Create service test databases
         env:
           MYSQL_PWD: isolated-ci-test-password
-        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test; CREATE DATABASE stock_scheduler_test; CREATE DATABASE stock_prediction_test;'
+        run: mysql -h 127.0.0.1 -P 13316 -u root -e 'CREATE DATABASE stock_market_tushare_probe; CREATE DATABASE stock_market_tushare_close_verify; CREATE DATABASE stock_market_tushare_history; CREATE DATABASE stock_notification_test; CREATE DATABASE stock_market_test; CREATE DATABASE stock_scheduler_test; CREATE DATABASE stock_prediction_test;'
+      - name: Generate synthetic Tushare test batches
+        run: python3 .github/ci_tushare.py "$RUNNER_TEMP/tushare"
       - name: Backend and isolated MySQL tests
+        env:
+          AISTOCK_TUSHARE_PROBE_DB_PASSWORD: isolated-ci-test-password
+          AISTOCK_TUSHARE_VERIFY_DB_PASSWORD: isolated-ci-test-password
+          AISTOCK_TUSHARE_PROBE_FIXTURE: ${{ runner.temp }}/tushare/batch.json
+          AISTOCK_TUSHARE_PROBE_UI_FIXTURE: ${{ runner.temp }}/tushare/ui.json
+          AISTOCK_TUSHARE_CLOSE_NORMALIZE_FIXTURE: ${{ runner.temp }}/tushare/ledger.json
+          AISTOCK_TUSHARE_HISTORY_ISOLATED: 'true'
         working-directory: backend
         run: mvn -B -Pauth-integration,cli-build clean verify
       - uses: actions/setup-node@v4
