@@ -21,19 +21,24 @@ public class TechnicalSignals {
  private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
  private final java.util.concurrent.atomic.AtomicBoolean active=new java.util.concurrent.atomic.AtomicBoolean();
  private static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
- public TechnicalSignals(JdbcTemplate db,AlertRemoteHttp http,org.springframework.transaction.PlatformTransactionManager manager){
-  this.db=db;this.http=http;tx=new TransactionTemplate(manager);
+ private final TechnicalMail mail;
+ public TechnicalSignals(TechnicalMail mail,JdbcTemplate db,AlertRemoteHttp http,org.springframework.transaction.PlatformTransactionManager manager){
+  this.mail=mail;this.db=db;this.http=http;tx=new TransactionTemplate(manager);
  }
- public record Change(String id,Boolean enabled){}
+ public record Change(String id,Boolean enabled,Boolean email){}
  record Sub(String owner,String stock,String revision,LocalDate since){}
  @GetMapping public ApiResponse<?> list(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner){
-  var subs=db.queryForList("SELECT stock,checked_at,trade_day,result_code FROM technical_subscription WHERE owner_id=? ORDER BY stock",owner.toString());
-  var hits=db.queryForList("SELECT stock,trade_day,result_code FROM technical_signal WHERE owner_id=? ORDER BY trade_day DESC,stock LIMIT 30",owner.toString());
-  return ApiResponse.success(Map.of("subscriptions",subs,"signals",hits),TraceIds.normalize(null));
+  var subs=db.queryForList("SELECT stock,mail_since,checked_at,trade_day,result_code FROM technical_subscription WHERE owner_id=? ORDER BY stock",owner.toString());
+  var hits=db.queryForList("SELECT stock,trade_day,result_code,mail_state FROM technical_signal WHERE owner_id=? ORDER BY trade_day DESC,stock LIMIT 30",owner.toString());
+  return ApiResponse.success(Map.of("subscriptions",subs,"signals",hits,"mailReady",mail.ready(),"mailOpted",mail.opted(owner)),TraceIds.normalize(null));
  }
  @PostMapping public ApiResponse<?> change(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner,@RequestBody Change change){
   if(change.id()==null||!change.id().matches("(SH|SZ)[0-9]{6}")||change.enabled()==null)throw AlertRemoteHttp.invalid();
   String user=owner.toString();
+  if(change.email()!=null){
+   if(!change.enabled())throw AlertRemoteHttp.invalid();
+   mail.change(owner,change.id(),change.email());return list(owner);
+  }
   if(change.enabled()){
    var data=read(change.id());
    if(data.path("version").asText().isBlank())throw AlertRemoteHttp.invalid();
@@ -81,6 +86,7 @@ public class TechnicalSignals {
   if(!active.compareAndSet(false,true))return;
   worker.execute(()->{
    try{
+    try{mail.tick();}catch(RuntimeException e){org.slf4j.LoggerFactory.getLogger(TechnicalSignals.class).warn("Technical mail scan unavailable");}
     var rows=db.query("SELECT owner_id,stock,revision,since_day FROM technical_subscription WHERE checked_at IS NULL OR checked_at<UTC_TIMESTAMP()-INTERVAL 15 MINUTE ORDER BY checked_at,stock LIMIT 20",
      (r,n)->new Sub(r.getString(1),r.getString(2),r.getString(3),r.getDate(4).toLocalDate()));
     Map<String,JsonNode> cache=new HashMap<>();
@@ -96,7 +102,7 @@ public class TechnicalSignals {
        String code=date!=null&&!date.isAfter(s.since())?"WAITING":result;
        int changed=db.update("UPDATE technical_subscription SET checked_at=UTC_TIMESTAMP(3),trade_day=?,result_code=? WHERE owner_id=? AND stock=? AND revision=?",date,code,s.owner(),s.stock(),s.revision());
        if(changed==1&&Set.of("UP","DOWN","VOLUME","UP_VOLUME","DOWN_VOLUME").contains(code))
-        db.update("INSERT INTO technical_signal VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE stock=stock",s.owner(),s.stock(),date,code,data.path("version").asText());
+        mail.record(s.owner(),s.stock(),date,code,data.path("version").asText(),s.revision());
       });
      }catch(RuntimeException e){
       db.update("UPDATE technical_subscription SET checked_at=UTC_TIMESTAMP(3),result_code='FAILED' WHERE owner_id=? AND stock=? AND revision=?",s.owner(),s.stock(),s.revision());
