@@ -225,7 +225,9 @@ onMounted(()=>{
           <button v-if="query" type="button" class="search-action" @click="clearSearch">清空</button>
           <button type="button" class="search-action" @click="closeSuggestions();search()">搜索</button>
         </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><article v-for="item in results" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}}</strong><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small>{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}</small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="item.forecastCapability!=='UNAVAILABLE'&&catalog.canSubmit(item.instrumentId,item.summary)" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
-        <section class="market-panel" aria-labelledby="home-watchlist-heading">
+      </div>
+      <div class="home-activity" role="group" aria-label="近期动态">
+        <section class="market-panel home-watchlist" aria-labelledby="home-watchlist-heading">
           <div class="section-head">
             <h2 id="home-watchlist-heading">我的自选股</h2>
             <router-link to="/watchlist">查看全部</router-link>
@@ -236,8 +238,6 @@ onMounted(()=>{
           </p>
           <WatchlistCards v-else :items="watchlist.items.slice(0,5)" :return-to="route.fullPath" :list-loading="watchlist.loading" :list-loaded="listLoaded&&!listError" :summaries="quotes" :market-error="marketError" :busy-id="busyId" @remove="remove"/>
         </section>
-      </div>
-      <div class="home-activity" role="group" aria-label="近期动态">
         <RecentPredictions/>
         <RecentMessages/>
       </div>
@@ -250,8 +250,18 @@ onMounted(()=>{
     </details>
   </main>
 </template>
-<style scoped>.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}</style>
 <style scoped>
+.home-watchlist{container-type:inline-size;min-width:0}
+.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
+.home-watchlist :deep(.watch-actions){grid-column:1/-1}
+@container (max-width:290px){.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}}
+.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}</style>
+<style scoped>
+.home-watchlist{container-type:inline-size;min-width:0}
+.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
+.home-watchlist :deep(.watch-actions){grid-column:1/-1}
+@container (max-width:290px){.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}}
+
 .catalogue-filters{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px}.catalogue-filters select{min-height:36px;margin-left:4px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:light-dark(white,#172231);color:inherit;font:inherit}
 .search-controls{display:flex;gap:8px;align-items:flex-start}
 .search-field{position:relative;flex:1;min-width:0}
