@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {chartTheme,watchChartTheme} from "../../chartTheme"
 import {onMounted,onUnmounted,ref,watch} from 'vue'
 import {init,use,type ECharts} from 'echarts/core'
 import {LineChart} from 'echarts/charts'
@@ -23,13 +24,16 @@ function update(){
 }
 onMounted(()=>{
   if(!root.value)return
-  chart=init(root.value)
+  chart=init(root.value,chartTheme())
   update()
   observer=new ResizeObserver(()=>chart?.resize())
   observer.observe(root.value)
 })
 watch(()=>props.history,update)
 onUnmounted(()=>{observer?.disconnect();chart?.dispose()})
+watchChartTheme(()=>{if(!root.value)return;chart?.dispose();chart=init(root.value,chartTheme())
+  update()
+})
 </script>
 
 <template><div ref="root" class="loss-chart" role="img" aria-label="按轮次绘制的训练均方误差，下方提供数值明细" /></template>
