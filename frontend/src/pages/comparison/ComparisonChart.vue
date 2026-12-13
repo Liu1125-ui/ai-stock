@@ -8,7 +8,7 @@ import {CanvasRenderer} from 'echarts/renderers'
 import type {StockResult} from '../../api/comparisons'
 import {chartOptions} from './chartOptions'
 echarts.use([LineChart,GridComponent,TooltipComponent,LegendComponent,DataZoomComponent,CanvasRenderer])
-const props=defineProps<{stocks:StockResult[]}>(),root=ref<HTMLElement|null>(null)
+const props=defineProps<{stocks:Pick<StockResult,'instrumentId'|'chart'>[]}>(),root=ref<HTMLElement|null>(null)
 let chart:echarts.ECharts|undefined,observer:ResizeObserver|undefined
 onMounted(()=>{if(!root.value)return;chart=echarts.init(root.value,chartTheme());chart.setOption(chartOptions(props.stocks));if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(()=>chart?.resize());observer.observe(root.value)}})
 watch(()=>props.stocks,stocks=>chart?.setOption(chartOptions(stocks),true))

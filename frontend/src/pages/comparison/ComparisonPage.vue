@@ -4,6 +4,8 @@ import {comparisonChanges} from '../../components/savedResultChanges'
 import PageState from '../../components/PageState.vue'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
+import QuickDaily from './QuickDaily.vue'
+const comparable=(id:string)=>!!validStock(id)||/^HK(00700|09988)$/.test(id)
 import {validStock} from '../../router/listContext'
 import {useAuthStore} from '../../stores/auth'
 import {searchInstruments} from '../../api/market'
@@ -18,6 +20,7 @@ import ComparisonHistory from './ComparisonHistory.vue'
 import ComparisonAiPanel from './ComparisonAiPanel.vue'
 const auth=useAuthStore(),route=useRoute(),router=useRouter()
 const formHeading=ref<HTMLElement|null>(null)
+const quick=ref<InstanceType<typeof QuickDaily>>()
 const selected=ref<string[]>(typeof route.query.ids==='string'?route.query.ids.split(',').filter(Boolean):[]),period=ref<api.Period>('3M')
 const choices=ref<{instrumentId:string;displayName:string}[]>([]),options=ref<api.ComparisonOptions|null>(null),result=ref<api.ComparisonResult|null>(null)
 const pending=ref<api.ComparisonInput|null>(null),operation=ref<api.Operation|null>(null),checked=ref(false)
@@ -47,11 +50,11 @@ async function loadSource(source:SelectionSource,pageNumber=1){
  try{
   if(source==='portfolio'){
    const book=await listPositions()
-   if(stillCurrent())sourceIds.value=[...new Set(book.items.map(row=>row.instrumentId).filter(validStock))]
+   if(stillCurrent())sourceIds.value=[...new Set(book.items.map(row=>row.instrumentId).filter(comparable))]
   }else{
    const page=await listWatchlist(pageNumber)
    if(stillCurrent()){
-    sourceIds.value=[...new Set(page.items.map(row=>row.instrumentId).filter(validStock))]
+    sourceIds.value=[...new Set(page.items.map(row=>row.instrumentId).filter(comparable))]
     sourceHasMore.value=page.page*page.size<page.total
    }
   }
@@ -74,7 +77,7 @@ const canStart=computed(()=>!busy.value&&!loadingOptions.value&&!pending.value&&
 const canResume=computed(()=>checked.value&&(!operation.value||(operation.value.state==='RUNNING'&&operation.value.expired)))
 const staleResult=computed(()=>result.value&&(result.value.stocks.map(s=>s.instrumentId).join(',')!==selected.value.join(',')||result.value.requestedRange.from!==options.value?.from||result.value.requestedRange.to!==options.value?.to))
 async function search(q:string){const seq=++searchSequence;searching.value=true;try{const data=await searchInstruments(q,1,20);if(alive&&seq===searchSequence){
- const matches=data.items.filter(s=>validStock(s.instrumentId)&&s.listingStatus!=='DELISTED').map(s=>({instrumentId:s.instrumentId,displayName:s.displayName}))
+ const matches=data.items.filter(s=>comparable(s.instrumentId)&&s.listingStatus!=='DELISTED').map(s=>({instrumentId:s.instrumentId,displayName:s.displayName}))
  const retained=choices.value.filter(c=>selected.value.includes(c.instrumentId)&&!matches.some(m=>m.instrumentId===c.instrumentId))
  choices.value=[...matches,...retained]
  }}catch(e){if(alive&&seq===searchSequence)optionsError.value=(e as Error).message}finally{if(alive&&seq===searchSequence)searching.value=false}}
@@ -151,15 +154,16 @@ watch(()=>auth.profile?.userId,()=>{choices.value=[];sourceSequence++;selectionS
 onMounted(()=>{openLinkedSource(route.query.source);void search('');const id=route.query.comparisonId;if(typeof id==='string')void loadSaved(id);try{pending.value=readPending(owner());if(pending.value){selected.value=[...pending.value.instrumentIds];void checkStatus()}else if(validateSelection(selected.value))void loadOptions()}catch(e){error.value=(e as Error).message}})
 onUnmounted(()=>{alive=false;optionSequence++;searchSequence++;detailSequence++})
 </script>
-<template><main class="comparison-page"><p class="eyebrow">同口径历史研究</p><h1>股票对比</h1><p class="hint">选择2—3只股票，查看相同区间内的走势与风险差异。点击开始仅计算指标。</p><section class="panel" :aria-busy="loadingOptions||busy"><h2 ref="formHeading" tabindex="-1">准备对比</h2><div class="selection-grid"><div><label for="comparison-stocks">对比股票（2—3只）</label><el-select id="comparison-stocks" v-model="selected" multiple :multiple-limit="3" filterable remote :remote-method="search" :loading="searching" :disabled="busy" placeholder="搜索并选择股票" aria-label="对比股票"><el-option v-for="stock in allChoices" :key="stock.instrumentId" :label="stock.displayName&&stock.displayName!==stock.instrumentId?stock.displayName+' · '+stock.instrumentId:stock.instrumentId" :value="stock.instrumentId"/></el-select></div><div><label for="comparison-period">比较周期</label><el-select id="comparison-period" v-model="period" :disabled="busy" aria-label="比较周期"><el-option label="近三个月" value="3M"/><el-option label="近半年" value="6M"/><el-option label="近一年" value="1Y"/></el-select></div><el-button data-test="compare-start" type="primary" :disabled="!canStart" :loading="busy" @click="start">开始对比</el-button></div>
-<p class="muted">目前支持有已发布日线的沪深股票。港股盘中报价可在行情分析页查看。</p><div class="source-picker" aria-label="从本人列表选股" role="group">
+<template><main class="comparison-page"><p class="eyebrow">同口径历史研究</p><h1>股票对比</h1><p class="hint">选择2—3只股票，查看相同区间内的走势与风险差异。点击开始仅计算指标。</p><section class="panel" :aria-busy="loadingOptions||busy"><h2 ref="formHeading" tabindex="-1">准备对比</h2><div class="selection-grid"><div><label for="comparison-stocks">对比股票（2—3只）</label><el-select id="comparison-stocks" v-model="selected" multiple :multiple-limit="3" filterable remote :remote-method="search" :loading="searching" :disabled="busy" placeholder="搜索并选择股票" aria-label="对比股票"><el-option v-for="stock in allChoices" :key="stock.instrumentId" :label="stock.displayName&&stock.displayName!==stock.instrumentId?stock.displayName+' · '+stock.instrumentId:stock.instrumentId" :value="stock.instrumentId"/></el-select></div><div><label for="comparison-period">比较周期</label><el-select id="comparison-period" v-model="period" :disabled="busy" aria-label="比较周期"><el-option label="近三个月" value="3M"/><el-option label="近半年" value="6M"/><el-option label="近一年" value="1Y"/></el-select></div><el-button v-if="selected.length>=2&&selected.length<=3&&selected.every(comparable)&&!canStart&&!busy&&!pending&&!loadingOptions" type="primary" :loading="quick?.loading" @click="quick?.run()">日线快速对比</el-button><el-button v-else data-test="compare-start" type="primary" :disabled="!canStart" :loading="busy" @click="start">开始对比</el-button></div>
+<QuickDaily v-if="selected.length>=2&&selected.length<=3&&selected.every(comparable)" :key="selected.join(',')+period" ref="quick" :ids="selected" :period="period" :choices="allChoices"/>
+<p class="muted">沪深股票可做后复权对比。腾讯控股、阿里巴巴及暂缺后复权数据的股票可用日线快速对比。</p><div class="source-picker" aria-label="从本人列表选股" role="group">
  <div class="source-actions">
   <button v-for="source in (['watchlist','portfolio'] as const)" :key="source" type="button" :data-source="source" :aria-pressed="selectionSource===source" @click="loadSource(source)">从{{sourceLabels[source]}}选股</button>
  </div>
  <PageState v-if="sourceLoading" kind="loading" message="正在读取股票列表…"/>
  <PageState v-else-if="sourceError&&selectionSource" kind="error" :message="sourceError" action-label="重新读取" @action="loadSource(selectionSource,sourcePage)"/>
  <template v-else-if="selectionSource">
-  <PageState v-if="!sourceIds.length" kind="empty" :message="'本页'+sourceLabels[selectionSource]+'暂无支持对比的股票，可搜索沪深股票。'"/>
+  <PageState v-if="!sourceIds.length" kind="empty" :message="'本页'+sourceLabels[selectionSource]+'暂无支持对比的股票，可搜索股票名称或代码。'"/>
   <div v-else class="source-actions">
    <button v-for="id in sourceIds" :key="id" type="button" :data-source-stock="id" :aria-pressed="selected.includes(id)" :disabled="busy||!!pending||(!selected.includes(id)&&selected.length>=3)" @click="toggleSourceStock(id)">{{id}}<span v-if="selected.includes(id)"> · 已选</span></button>
   </div>
