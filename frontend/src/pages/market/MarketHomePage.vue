@@ -201,7 +201,10 @@ onMounted(()=>{
 </script>
 <template>
   <main class="market-page">
-    <h1>行情首页</h1>
+    <div class="home-title">
+      <h1>行情首页</h1>
+      <nav aria-label="首页快速定位"><a href="#stock-query">搜索证券</a><a href="#home-watchlist-heading">我的自选股</a></nav>
+    </div>
     <div class="market-layout">
       <div class="market-main">
         <MarketOverview/>
@@ -255,7 +258,43 @@ onMounted(()=>{
 .home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
 .home-watchlist :deep(.watch-actions){grid-column:1/-1}
 @container (max-width:290px){.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}}
-.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}</style>
+.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}
+.home-title,.home-title nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.home-title{justify-content:space-between;margin-bottom:18px}
+.home-title h1{margin:0;font-size:26px}
+.home-title a{font-size:14px;padding:9px 4px}
+.home-title a:hover{text-decoration:underline}
+.market-page{padding-top:18px;font-variant-numeric:tabular-nums}
+.market-layout{gap:20px;align-items:start}
+.home-activity{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.home-activity>section,.market-main :deep(.index-overview),.market-main>.market-panel{
+ margin:0;padding:20px;border:1px solid var(--border);border-radius:16px;
+ background:var(--surface);box-shadow:0 4px 16px rgb(24 45 80 / 4%)
+}
+.market-main>.market-panel{margin-top:18px}
+.market-main :deep(.index-overview){display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;justify-content:space-between}
+.market-main :deep(.index-grid){flex:1 0 100%;min-width:0}
+.market-main :deep(.overview-status){margin:0;font-size:13px;color:var(--muted)}
+.market-main :deep(.index-card){background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 8%,var(--surface)),var(--surface));padding:14px 16px}
+.market-layout :deep(h2){font-size:18px;line-height:1.5;margin:0}
+.market-layout :deep(h2)::before{content:"";display:inline-block;width:4px;height:16px;margin-right:9px;border-radius:4px;background:var(--accent);vertical-align:-1px}
+.section-head{margin-bottom:14px;flex-wrap:wrap}
+.search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.catalogue-filters{font-size:14px;color:var(--muted)}
+.search-controls>button{background:var(--action-bg,var(--accent));color:white;border:0;border-radius:10px;padding-inline:20px;font-weight:600}
+.search-controls>button:hover{filter:brightness(.92)}
+#stock-query{border-radius:10px;background:var(--canvas);scroll-margin-top:90px}
+#home-watchlist-heading{scroll-margin-top:90px}
+.home-watchlist :deep(.watch-card){border:0;border-top:1px solid var(--border);border-radius:0;padding:14px 0}
+.home-watchlist :deep(.watch-card:first-child){border-top:0;padding-top:0}
+.result-row:hover{background:var(--canvas)}
+@media(max-width:600px){
+ .home-activity>section,.market-main :deep(.index-overview),.market-main>.market-panel{padding:14px}
+ .home-title h1{font-size:22px}
+ .home-title nav{gap:6px}
+ .search-controls>button{padding-inline:12px}
+}
+</style>
 <style scoped>
 .home-watchlist{container-type:inline-size;min-width:0}
 .home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
