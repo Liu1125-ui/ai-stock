@@ -185,9 +185,14 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
         <el-form label-position="top" @submit.prevent="submit">
           <el-form-item label="预测模型">
             <el-select v-model="selected" :disabled="loading||busy||!!pending" placeholder="请选择已发布模型" aria-label="预测模型">
-              <el-option v-for="model in supported" :key="model.modelId" :value="model.modelId" :label="model.artifactId+(model.recommended?'（推荐）':'')"/>
+              <el-option v-for="(model,index) in supported" :key="model.modelId" :value="model.modelId" :label="(model.recommended?'推荐模型':'备选模型 '+(index+1))+' · 预测未来 5 个交易日'"/>
             </el-select>
           </el-form-item>
+          <details v-if="selectedModel" style="overflow-wrap:anywhere">
+            <summary>查看版本依据</summary>
+            <p>模型制品：{{selectedModel.artifactId}} · 版本编号：{{selectedModel.modelId}}</p>
+            <p>训练截止：{{selectedModel.trainingCutoff}} · 输入窗口：{{selectedModel.window}} 个交易日</p>
+          </details>
           <p v-if="selectedModel" class="hint">所选模型需要最近 {{ selectedModel.window }} 个交易日的输入。发起后还会核对复权数据和目标交易日历。</p>
           <div class="prediction-actions">
             <el-button data-test="predict" native-type="submit" type="primary" :disabled="!canSubmit" :loading="busy" @click.prevent="submit">
