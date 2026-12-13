@@ -264,9 +264,17 @@ onMounted(()=>{
 .capability[data-state="日线准备中"]{color:light-dark(#875310,#ffcf89);background:light-dark(#fff2dd,#42331d)}
 
 .home-watchlist{container-type:inline-size;min-width:0}
-.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
+.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:12px;overflow-wrap:break-word}
+.home-watchlist :deep(.watch-cards){grid-template-columns:minmax(0,1fr)}
+.home-watchlist :deep(.watch-card > *){min-width:0}
+.home-watchlist :deep(.live-quote),.home-watchlist :deep(.watch-price){text-align:right}
+.home-watchlist :deep(.live-quote small){display:block;font-size:13px;line-height:1.5}
+.home-watchlist :deep(.stock-code){white-space:nowrap}
 .home-watchlist :deep(.watch-actions){grid-column:1/-1}
-@container (max-width:290px){.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}}
+@container (max-width:310px){
+ .home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}
+ .home-watchlist :deep(.live-quote),.home-watchlist :deep(.watch-price){text-align:left}
+}
 .market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}
 .home-title,.home-title nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .home-title{justify-content:space-between;margin-bottom:18px}
@@ -305,14 +313,6 @@ onMounted(()=>{
 }
 </style>
 <style scoped>
-.capability{display:inline-block;line-height:1.7;font-family:inherit;font-style:normal;font-size:13px;vertical-align:middle;margin-left:6px;padding:1px 8px;border-radius:6px;background:var(--canvas);color:var(--muted)}
-.capability[data-state="可预测"]{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface))}
-.capability[data-state="日线准备中"]{color:light-dark(#875310,#ffcf89);background:light-dark(#fff2dd,#42331d)}
-
-.home-watchlist{container-type:inline-size;min-width:0}
-.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;overflow-wrap:anywhere}
-.home-watchlist :deep(.watch-actions){grid-column:1/-1}
-@container (max-width:290px){.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}}
 
 .catalogue-filters{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px}.catalogue-filters select{min-height:36px;margin-left:4px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:light-dark(white,#172231);color:inherit;font:inherit}
 .search-controls{display:flex;gap:8px;align-items:flex-start}
