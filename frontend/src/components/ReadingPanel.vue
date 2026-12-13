@@ -17,4 +17,4 @@ onUnmounted(()=>window.removeEventListener('keydown',escape))
 </script>
 <template><div ref="bar" class="reading-bar"><button type="button" :aria-pressed="open" @click="toggle">{{open?'返回原位置':'侧栏阅读'}}</button> <button type="button" @click="copy">复制面板文字</button> <span role="status">{{msg}}</span></div></template>
 <style>.reading-bar{margin:8px 0}.reading-bar button{background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px;color:var(--accent);cursor:pointer}
-#app .reading-side{position:fixed;inset:0 0 0 auto;width:min(540px,100vw);max-height:100dvh;overflow:auto;background:white;z-index:1500;box-shadow:-10px 0 35px #10254026;padding:18px;box-sizing:border-box;margin:0}.reading-side .reading-bar{position:sticky;top:0;background:inherit;z-index:3}</style>
+#app .reading-side{position:fixed;inset:0 0 0 auto;width:min(540px,100vw);max-height:100dvh;overflow:auto;background:light-dark(white,#172231);z-index:1500;box-shadow:-10px 0 35px #10254026;padding:18px;box-sizing:border-box;margin:0}.reading-side .reading-bar{position:sticky;top:0;background:inherit;z-index:3}</style>

@@ -71,8 +71,8 @@ onUnmounted(() => {active = false})
 .points {font-size: 25px; font-variant-numeric: tabular-nums}
 .points span, .meta {font-size: 13px}
 .change {margin: 5px 0; font-variant-numeric: tabular-nums}
-.up {color: #a5163f}
-.down {color: #176044}
+.up {color:light-dark(#a5163f,#ffabab)}
+.down {color:light-dark(#176044,#80e3b4)}
 .meta {margin: 0}
 button {min-height: 44px}
 @media (max-width: 460px) {.index-grid {grid-template-columns: 1fr}}

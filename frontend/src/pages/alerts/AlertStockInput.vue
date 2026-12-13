@@ -68,9 +68,9 @@ function key(e:KeyboardEvent){
 </template>
 <style scoped>
 .stock-picker{position:relative;width:100%}
-[role=listbox]{position:absolute;z-index:15;top:100%;left:0;right:0;background:white;border:1px solid #d8e2ef;border-radius:8px;box-shadow:0 6px 20px #172c501a}
-button{display:flex;justify-content:space-between;flex-wrap:wrap;background:none;color:#183456;border:0;padding:11px 12px;width:100%;font:inherit;cursor:pointer}
-button:hover,button[aria-selected=true]{background:#edf4ff;color:#2455bf}
-span,small{color:#526684}
+[role=listbox]{position:absolute;z-index:15;top:100%;left:0;right:0;background:light-dark(white,#172231);border:1px solid #d8e2ef;border-radius:8px;box-shadow:0 6px 20px #172c501a}
+button{display:flex;justify-content:space-between;flex-wrap:wrap;background:none;color:light-dark(#183456,#a8cfff);border:0;padding:11px 12px;width:100%;font:inherit;cursor:pointer}
+button:hover,button[aria-selected=true]{background:light-dark(#edf4ff,#22334b);color:light-dark(#2455bf,#a8cfff)}
+span,small{color:light-dark(#526684,#a8cfff)}
 small:empty{display:none}
 </style>

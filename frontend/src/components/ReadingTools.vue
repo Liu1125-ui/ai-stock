@@ -82,7 +82,7 @@ onUnmounted(()=>{alive=false;clearTimeout(timer);window.removeEventListener('sto
 <span role="status" v-if="notice"><router-link :to="link" @click="notice=''">{{notice}}</router-link> <button @click="notice=''">关闭</button></span></div></template>
 <style>
 .reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px;max-width:1180px;margin:10px auto;padding:0 20px;font-size:14px}.reading summary{cursor:pointer;color:var(--accent)}
-html.dark body,html.dark #app{background:#101720;color:#e3eaf6;--muted:#afbdd1;--accent:#93bbff;--ink:#e3eaf6;--surface:#172231;--text:#e3eaf6}
-html.dark #app :is(main,section,article,header,nav,table,td,th,.panel,.card,.account-card,.topbar,.source-note,.chart-focus){background-color:#172231!important;color:#e3eaf6!important;border-color:#445165!important}
-html.dark #app :is(h1,h2,h3,h4,p,dt,dd,strong,label,small,summary,li){color:#dbe7f7!important}html.dark #app a{color:#9ec7ff!important}
+html.dark{color-scheme:dark;--action-bg:#305cc5;--canvas:#101720;--surface:#172231;--background:#101720;--border:#475a73;--muted:#b6c6db;--ink:#e3eaf6;--text:#e3eaf6;--accent:#9ec7ff;--primary:#315ed0;--el-color-primary:#9ec7ff;--el-bg-color:#172231;--el-bg-color-overlay:#202e41;--el-text-color-regular:#dbe7f7;--el-text-color-secondary:#b6c6db;--el-text-color-placeholder:#a8b6ca}
+html.dark .el-button--primary:not(.is-link,.is-text,.is-plain){--el-button-bg-color:#305cc5;--el-button-border-color:#527ee0;--el-button-text-color:#fff;--el-button-hover-bg-color:#254ba8;--el-button-hover-text-color:white;--el-button-disabled-bg-color:#374965;--el-button-disabled-text-color:#c2cfe2}
+html.dark :is(input,textarea,select,button){color-scheme:dark}
 </style>

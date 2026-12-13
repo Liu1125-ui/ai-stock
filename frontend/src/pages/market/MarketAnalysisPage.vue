@@ -241,7 +241,7 @@ watch([id,period],()=>void load())
 .stock-meta,.data-note,dt{color:var(--muted);font-size:14px}
 .stock-meta{margin:0}
 .stock-action{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
-.stock-action.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.stock-action.primary{background:var(--action-bg,var(--accent));border-color:var(--accent);color:#fff}
 .analysis-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:20px}
 .analysis-panel h2{font-size:20px;margin:0}
 .status-panel{padding-block:16px}
@@ -268,4 +268,4 @@ th:first-child,td:first-child{text-align:left}
 }
 </style>
 
-<style scoped>.chart-focus:fullscreen{background:white;padding:3vw;overflow:auto}</style>
+<style scoped>.chart-focus:fullscreen{background:light-dark(white,#172231);padding:3vw;overflow:auto}</style>

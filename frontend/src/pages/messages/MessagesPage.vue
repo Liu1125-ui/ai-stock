@@ -151,7 +151,7 @@ function formatMessageTime(value: string) {
   font-size: 13px;
   white-space: nowrap;
 }
-.is-unread .read-status { background: #eaf0ff; color: var(--accent); font-weight: 600 }
+.is-unread .read-status { background:light-dark(#eaf0ff,#22334b); color: var(--accent); font-weight: 600 }
 .message-date { margin: 0; color: var(--muted); font-size: 13px }
 .message-time { font-variant-numeric: tabular-nums }
 .message-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border) }

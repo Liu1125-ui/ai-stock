@@ -213,7 +213,7 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
 .readiness h2{margin:0 0 12px}
 .market-check{margin:0 0 16px;color:var(--muted)}
 .market-check strong{color:var(--ink);margin-inline-end:6px}
-.market-check.blocked{color:#9b351c}
+.market-check.blocked{color:light-dark(#9b351c,#ffabab)}
 .prediction-actions{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
 .prediction-actions a,.quote-return{display:inline-flex;align-items:center;min-height:44px}
 .el-select{width:100%;max-width:680px}
