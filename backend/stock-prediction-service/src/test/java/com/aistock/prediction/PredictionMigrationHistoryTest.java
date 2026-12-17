@@ -39,7 +39,11 @@ class PredictionMigrationHistoryTest {
 
     @Test void releasedMigrationsMatchSourceAndBuildOutput() throws Exception {
         check(Path.of("src/main/resources/db/migration"));
-        check(Path.of("target/classes/db/migration"));
+        // `-Pcli-build` 将编译输出放到 target/maven-classes；普通构建为 target/classes。
+        // 干净检出用 cli-build 时不能假设 target/classes 一定存在。
+        var buildOutput = Path.of("target/classes/db/migration");
+        if (!Files.isDirectory(buildOutput)) buildOutput = Path.of("target/maven-classes/db/migration");
+        check(buildOutput);
     }
 
     private static void check(Path folder) throws Exception {
