@@ -337,7 +337,7 @@ function downloadArchive(){if(archiveDetail.value)downloadTrades(archiveDetail.v
 </script>
 <template><details class="simulation-guide" open data-test="simulation-guide"><summary>模拟账本新手引导（先看边界、记法与盈亏口径）</summary>
 <div class="guide-body">
-<p class="boundary"><strong>边界：</strong>上方的“当前持仓”是真实持仓记录；模拟账本只保存本账号的虚拟买卖流水与模拟委托，两者互不影响。模拟账本与模拟委托都不会下单、不会自动交易、不会修改实际持仓，也不调用 AI 或券商；模拟盈亏不代表真实收益，不构成投资建议。</p>
+<p class="boundary"><strong>边界：</strong>虚拟买卖流水与“我的持仓”中的真实持仓记录分开保存。模拟委托按目标交易日开盘价和限价规则模拟结算，不会向券商下单，也不会修改实际持仓。记账不调用 AI 或券商接口；模拟盈亏不代表真实收益，不构成投资建议。</p>
 <h3>如何记一笔</h3>
 <ol>
 <li>展开下方“模拟买卖与盈亏复盘”，填写日期、沪深股票代码、买入/卖出、股数、成交价、费用（元，金额最多两位小数）和可选备注（最多 200 字）。</li>
@@ -359,7 +359,7 @@ function downloadArchive(){if(archiveDetail.value)downloadTrades(archiveDetail.v
 </ul>
 <h3>费用与盈亏口径</h3>
 <ul>
-<li>费用由用户自行填写，系统不代为计算佣金、印花税、过户费等。</li>
+<li>手工流水按最终填写的费用记账，可用费用辅助估算。模拟委托成交时，系统按模拟费率计算佣金、卖出印花税及过户费。</li>
 <li>买入：买入成本增加 股数 × 成交价 + 费用。</li>
 <li>卖出：卖出所得 = 股数 × 成交价 − 费用；按移动平均成本从剩余成本中扣减；已实现盈亏 = 卖出所得 − 被扣减的成本；多次卖出累加为累计已实现盈亏。</li>
 <li>浮动盈亏 = 查询到的收盘价 × 剩余股数 − 剩余成本；剩余成本已包含买入费用，不预估未来卖出费用。缺少收盘价时显示“待获取报价”；查询到的收盘价可能滞后，不是实时行情。</li>
