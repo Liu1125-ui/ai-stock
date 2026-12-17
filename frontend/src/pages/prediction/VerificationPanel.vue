@@ -77,13 +77,10 @@ const comparison=computed(()=>compareErrors(shown.value?.result))
 const verified=computed(()=>shown.value?.result.verifiedCount??0)
 const waiting=computed(()=>points.value.filter(p=>p.state==='WAITING'||p.state==='PENDING').length)
 const points=computed(()=>shown.value?.result.points||history.value?.expectedPoints||[])
+import {verificationState} from './verificationState'
 function state(point:VerificationPoint){
- if(point.state==='WAITING'){
-  const cutoff=historical.value?shown.value?.dueThrough:history.value?.cutoffDate
-  if(cutoff&&point.targetDate<=cutoff)return '已到期，等待实际行情核验'
-  return historical.value?'当时尚未到期':'尚未到期'
- }
- return {PENDING:'已到期，等待实际行情核验',VERIFIED:'已核验',MISSING:'已检查，行情缺失',SUSPENDED:'停牌',CALENDAR_CHANGED:'交易日历已变更'}[point.state]
+ const cutoff=historical.value?shown.value?.dueThrough:history.value?.cutoffDate
+ return verificationState(point.state,point.targetDate,cutoff,historical.value)
 }
 import VerificationChart from './VerificationChart.vue'
 const wide=typeof window!=='undefined' && !window.matchMedia?.('(max-width: 680px)')?.matches

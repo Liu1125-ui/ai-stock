@@ -34,7 +34,7 @@ const allSteps=computed(()=>{
    step,
    targetDate:point?.targetDate??predicted?.targetDate??'',
    referencePrice:point?.referencePrice??predicted?.referencePrice??'—',
-   state:point?.state??'WAITING',
+   state:point?.state??'UNKNOWN',
    actualPrice:point?.state==='VERIFIED'?point.actualPrice??null:null,
    signedError:point?.state==='VERIFIED'?point.signedError??null:null,
    absoluteError:point?.state==='VERIFIED'?point.absoluteError??null:null,
@@ -50,12 +50,10 @@ const modelLabel=computed(()=>{
  return r?[r.modelSnapshot?.artifactId,'r'+r.modelSnapshot?.revision].join(' / '):'—'
 })
 
-function stateText(state:string){
- if(state==='VERIFIED')return '已核验'
- if(state==='MISSING')return '行情缺失，留空'
- if(state==='SUSPENDED')return '停牌，留空'
- if(state==='CALENDAR_CHANGED')return '交易日历变更，留空'
- return '尚未到期/待核验，留空'
+import {verificationState} from '../prediction/verificationState'
+function stateText(state:string,date:string){
+ const label=verificationState(state,date,selected.value?.check.cutoffDate)
+ return state==='VERIFIED'?label:label+'，留空'
 }
 const chart=computed(()=>{
  const rows=allSteps.value
@@ -213,7 +211,7 @@ onBeforeUnmount(()=>{generation++;stop()})
           <td>{{s.state==='VERIFIED'&&s.actualPrice!=null?s.actualPrice:'—'}}</td>
           <td>{{s.state==='VERIFIED'&&s.signedError!=null?s.signedError:'—'}}</td>
           <td>{{s.state==='VERIFIED'&&s.absoluteError!=null?s.absoluteError:'—'}}</td>
-          <td>{{stateText(s.state)}}</td>
+          <td>{{stateText(s.state,s.targetDate)}}</td>
          </tr>
         </tbody>
        </table>
