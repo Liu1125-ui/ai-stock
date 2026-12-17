@@ -72,13 +72,20 @@ public final class ClosingWeeks {
    startEquity = first.equityFen();
    endEquity = end.equityFen();
    long flow = 0L;
-   for (var row : equityDays) {
-    if (row.day().isAfter(first.day()) && !row.day().isAfter(end.day()) && row.netFlowFen() != null) {
-     flow = Math.addExact(flow, row.netFlowFen());
+   boolean complete = true;
+   for (var row : rows) {
+    if (!row.day().isAfter(first.day()) || row.day().isAfter(end.day())) continue;
+    if (row.netFlowFen() == null) {
+     complete = false;
+     break;
     }
+    flow = Math.addExact(flow, row.netFlowFen());
    }
-   netFlow = flow;
-   if (startEquity <= 0) {
+   netFlow = complete ? flow : null;
+   if (!complete) {
+    state = STATE_INSUFFICIENT_DATA;
+    reason = "周内资金流水不完整，暂不计算周收益";
+   } else if (startEquity <= 0) {
     state = STATE_UNAVAILABLE;
     reason = startEquity == 0 ? "起始模拟净值为 0，无法计算周收益" : "起始模拟净值无效，无法计算周收益";
    } else {

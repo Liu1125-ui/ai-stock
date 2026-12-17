@@ -120,4 +120,21 @@ class ClosingWeeksTest {
       day("2026-12-12", 2, 2, 1, 1, 1, 0, 100L, 0L))); // Saturday
   assertTrue(weeks.isEmpty());
  }
+ @Test void newYearWeekIncludesTransfersEvenWhenMidweekQuoteIsMissing() {
+  var weeks = ClosingWeeks.weekly(List.of(equity("2026-12-28",10000),
+      day("2026-12-30",1,2,0,0,0,0,null,5000L),
+      equity("2026-12-31",15100),equity("2027-01-04",15000)));
+  assertEquals(2,weeks.size());
+  assertEquals(3,weeks.get(1).days());
+  assertEquals(5000L,weeks.get(1).netFlowFen());
+  assertEquals(1.0,weeks.get(1).weekReturnPercent());
+  assertNull(weeks.get(0).weekReturnPercent());
+ }
+ @Test void unknownFlowCannotBeReportedAsProfit() {
+  var week = ClosingWeeks.weekly(List.of(equity("2026-12-28",10000),
+      day("2026-12-31",1,1,0,0,0,0,15000L,null))).get(0);
+  assertNull(week.netFlowFen());
+  assertNull(week.weekReturnPercent());
+  assertEquals(ClosingWeeks.STATE_INSUFFICIENT_DATA, week.state());
+ }
 }
