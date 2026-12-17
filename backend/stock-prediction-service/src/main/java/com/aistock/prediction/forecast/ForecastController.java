@@ -6,6 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;import java.util.*;import org.spr
  public ForecastController(ForecastService service,ForecastRepository records,ObjectMapper mapper){this.service=service;this.records=records;this.mapper=mapper;}
  @PostMapping("/api/v1/predictions") public ApiResponse<?> create(Authentication auth,HttpServletRequest r){var user=user(auth);return ok(service.create(user,read(r)),r);}
  @GetMapping("/api/v1/predictions") public ApiResponse<?> list(Authentication auth,@RequestParam(defaultValue="1")int page,HttpServletRequest r){return ok(records.list(user(auth),page),r);}
+ @GetMapping("/api/v1/predictions/scorecard")
+ public ApiResponse<?> scorecard(Authentication auth,HttpServletRequest r){
+  return ok(records.scorecard(user(auth)),r);
+ }
  @GetMapping("/api/v1/predictions/latest-by-instrument")
  public ApiResponse<?> latest(Authentication auth,@RequestParam String ids,HttpServletRequest r){
   var owner=user(auth);

@@ -1,3 +1,5 @@
+import {request} from '../../api/auth'
+vi.mock('../../api/auth',()=>({request:vi.fn().mockRejectedValue({status:404})}))
 import {mount,flushPromises} from '@vue/test-utils'
 import {it,expect,vi} from 'vitest'
 import PredictionScorecard from './PredictionScorecard.vue'
@@ -101,4 +103,21 @@ it('filters dates and pending fallback points by step without counting future da
  expect(wrapper.text()).toContain('不同目标日期 0 个、待核验点 1 个')
  await wrapper.get('[aria-label="预测天数"]').setValue('1')
  expect(wrapper.text()).toContain('不同目标日期 1 个、待核验点 0 个')
+})
+
+it('uses weighted server groups in one request without reading individual records',async()=>{
+ const date=new Date().toISOString().slice(0,10)
+ const key={stock:'SH600030',version:'v',step:1,date}
+ const totals={count:3,modelSum:.03,baseSum:.09,wins:3,directions:3,hits:3,pending:0}
+ vi.mocked(request).mockResolvedValueOnce({scanned:5,failed:0,groups:[
+  {key,totals},{key:{...key,step:2},totals:{...totals,count:1,modelSum:.05,baseSum:.03,wins:0,hits:0,directions:1,pending:1}}
+ ]})
+ const before=vi.mocked(predictionHistory).mock.calls.length
+ const wrapper=mount(PredictionScorecard)
+ await wrapper.get('button').trigger('click')
+ await flushPromises()
+ expect(wrapper.text()).toContain('有效点 4 个、不同目标日期 1 个、待核验点 1 个')
+ expect(wrapper.text()).toContain('2.00%')
+ expect(wrapper.text()).toContain('3.00%')
+ expect(vi.mocked(predictionHistory).mock.calls.length).toBe(before)
 })

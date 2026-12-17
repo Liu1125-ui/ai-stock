@@ -9,6 +9,19 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;import o
 import static com.aistock.prediction.forecast.ForecastRecords.*;
 import com.aistock.prediction.forecast.ForecastRecords.Record;
 public final class ForecastRepository {
+ public Scorecard.View scorecard(UUID user) {
+  var card = new Scorecard(mapper, LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai"))));
+  jdbc.query("""
+      SELECT r.instrument_id,r.model_id,r.model_json,r.snapshot_json,v.evaluation_json
+      FROM forecast_request r
+      LEFT JOIN forecast_verification_head h ON h.prediction_id=r.prediction_id
+      LEFT JOIN forecast_verification_version v ON v.version_id=h.current_version_id AND v.prediction_id=r.prediction_id
+      WHERE r.user_id=? AND r.hidden=0 AND r.horizon=5 AND r.state='SUCCEEDED'
+      ORDER BY r.created_at DESC,r.prediction_id
+      """, rs -> {card.add(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5));},
+      user.toString());
+  return card.view();
+ }
  private final JdbcTemplate jdbc;private final ObjectMapper mapper;private final Clock clock;private final TransactionTemplate tx;private final PredictionNoticeOutbox outbox;
  public ForecastRepository(JdbcTemplate jdbc,ObjectMapper mapper,Clock clock){this.jdbc=jdbc;this.mapper=mapper;this.clock=clock;tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));this.outbox=new PredictionNoticeOutbox(jdbc,mapper,clock);}
  private void guard(UUID user){jdbc.update("insert into forecast_user_guard(user_id) values(?) on duplicate key update user_id=user_id",user.toString());jdbc.queryForObject("select user_id from forecast_user_guard where user_id=? for update",String.class,user.toString());expire(user);}

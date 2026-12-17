@@ -1,29 +1,40 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref} from 'vue'
 import {predictionHistory,type PredictionRecord} from '../../api/predictions'
+import {request} from '../../api/auth'
 import {verificationHistory} from '../../api/verifications'
-import {collect,cutoff,summarize,summarizeByStep,type Sample} from './scorecard'
+import {collect,cutoff,type Sample} from './scorecard'
 
 defineProps<{names?:Map<string,string>}>()
 const open=ref(false),busy=ref(false),failed=ref(0),scanned=ref(0),partial=ref(false)
 type Target=Pick<Sample,'stock'|'version'|'step'|'date'>
-const waiting=ref<Target[]>([])
+interface Totals {count:number;modelSum:number;baseSum:number;wins:number;directions:number;hits:number;pending:number}
+interface Group {key:Target;totals:Totals}
+interface Card {scanned:number;failed:number;groups:Group[]}
+const groups=ref<Group[]>([])
+const unavailable=ref(false),legacy=ref(false)
+const empty=():Totals=>({count:0,modelSum:0,baseSum:0,wins:0,directions:0,hits:0,pending:0})
+function combine(rows:Group[]){
+  const sum=empty()
+  for(const {totals} of rows){
+    for(const k of Object.keys(sum) as (keyof Totals)[])sum[k]+=totals[k]
+  }
+  return {...sum,model:sum.count?sum.modelSum/sum.count:null,base:sum.count?sum.baseSum/sum.count:null}
+}
 const days=ref(90),stock=ref(''),version=ref(''),step=ref(0)
-const samples=ref<Sample[]>([])
-const stocks=computed(()=>[...new Set([...samples.value,...waiting.value].map(r=>r.stock))])
-const versions=computed(()=>[...new Set([...samples.value,...waiting.value].map(r=>r.version))])
+
+const stocks=computed(()=>[...new Set(groups.value.map(r=>r.key.stock))])
+const versions=computed(()=>[...new Set(groups.value.map(r=>r.key.version))])
 const asOf=ref(new Date())
 const from=computed(()=>cutoff(days.value,asOf.value))
 const through=computed(()=>cutoff(1,asOf.value))
 const matches=(r:Target)=>r.date>=from.value&&r.date<=through.value
     &&(!stock.value||r.stock===stock.value)&&(!version.value||r.version===version.value)
-const matchesStep=(r:Target)=>!step.value||r.step===step.value
-const baseFiltered=computed(()=>samples.value.filter(matches))
-const selected=computed(()=>baseFiltered.value.filter(matchesStep))
-const summary=computed(()=>summarize(selected.value))
-const dates=computed(()=>new Set(selected.value.map(r=>r.date)).size)
-const pending=computed(()=>waiting.value.filter(matches).filter(matchesStep).length)
-const byStep=computed(()=>summarizeByStep(baseFiltered.value))
+const baseFiltered=computed(()=>groups.value.filter(r=>matches(r.key)))
+const selected=computed(()=>baseFiltered.value.filter(r=>!step.value||r.key.step===step.value))
+const summary=computed(()=>combine(selected.value))
+const dates=computed(()=>new Set(selected.value.filter(r=>r.totals.count).map(r=>r.key.date)).size)
+const byStep=computed(()=>[1,2,3,4,5].map(step=>({step,...combine(baseFiltered.value.filter(r=>r.key.step===step))})))
 const incomplete=computed(()=>partial.value||failed.value>0)
 function percent(n:number){return (100*n).toFixed(2)+'%'}
 let generation=0
@@ -31,16 +42,34 @@ onBeforeUnmount(()=>{generation++})
 function toggle(){
   open.value=!open.value
   if(open.value)void load()
-  else {generation++;samples.value=[]}
+  else {generation++;groups.value=[]}
 }
 async function load(){
   const id=++generation
   busy.value=true
   partial.value=false
   failed.value=scanned.value=0
-  waiting.value=[]
-  samples.value=[]
+  legacy.value=false
+  unavailable.value=false
+  groups.value=[]
   asOf.value=new Date()
+  try{
+    const card=await request<Card>('/predictions/scorecard')
+    if(id!==generation)return
+    groups.value=card.groups
+    scanned.value=card.scanned
+    failed.value=card.failed
+    finish()
+    return
+  }catch(error){
+    if(id!==generation)return
+    if((error as {status?:number})?.status!==404){
+      unavailable.value=true
+      busy.value=false
+      return
+    }
+  }
+  // 兼容尚未部署聚合接口的旧服务。
   const records=new Map<string,PredictionRecord>()
   const data:Sample[]=[]
   try{
@@ -60,6 +89,7 @@ async function load(){
   scanned.value=records.size
   const outstanding:Target[]=[]
   const queue=[...records.values()].filter(r=>r.horizon===5&&r.state==='SUCCEEDED')
+  legacy.value=true
   async function worker(){
     while(id===generation){
       const record=queue.shift()
@@ -88,8 +118,14 @@ async function load(){
   }
   await Promise.all([worker(),worker(),worker()])
   if(id!==generation)return
-  samples.value=data
-  waiting.value=outstanding
+  groups.value=[
+    ...data.map(key=>({key,totals:{...empty(),count:1,modelSum:key.model,baseSum:key.base,
+      wins:Number(key.model<key.base),directions:Number(typeof key.hit==='boolean'),hits:Number(key.hit===true)}})),
+    ...outstanding.map(key=>({key,totals:{...empty(),pending:1}}))
+  ]
+  finish()
+}
+function finish(){
   if(!stocks.value.includes(stock.value))stock.value=''
   if(!versions.value.includes(version.value))version.value=''
   busy.value=false
@@ -100,9 +136,10 @@ async function load(){
   <button type="button" :aria-expanded="open" @click="toggle">{{open?'收起':'查看'}}预测模型成绩单</button>
   <div v-if="open" aria-live="polite">
     <p v-if="busy">正在读取本人预测和核验记录…</p>
+    <p v-else-if="unavailable" role="alert">成绩单暂时无法读取，原预测已保留。<button @click="load">重试</button></p>
     <template v-else>
       <p v-if="incomplete" role="alert" data-test="scorecard-incomplete">{{partial?'历史列表分页读取失败，仅统计已成功读取的记录。':''}}{{failed?failed+' 条核验读取失败。':''}}统计不完整，结果可能偏少或偏差。 <button data-retry @click="load">重试</button></p>
-      <p>{{partial?"已读取本人部分":"已读取本人全部"}} {{scanned}} 条可见预测；有效点 {{summary.count}} 个、不同目标日期 {{dates}} 个、待核验点 {{pending}} 个。不同目标日期按有效点去重，待核验点仅计所选期间内截至今天的目标。误差仅统计已有实际价格的五日预测；模型与价格不变基线只比较同一批同时具备两种误差的有效日期。</p>
+      <p>{{partial?"已读取本人部分":"已读取本人全部"}} {{scanned}} 条可见预测{{legacy?"（兼容模式，含未成功记录）":"（成功的五日记录）"}}；有效点 {{summary.count}} 个、不同目标日期 {{dates}} 个、待核验点 {{summary.pending}} 个。不同目标日期按有效点去重，待核验点仅计所选期间内截至今天的目标。误差仅统计已有实际价格的五日预测；模型与价格不变基线只比较同一批同时具备两种误差的有效日期。</p>
       <div class="filters">
         <select v-model="days" aria-label="统计期间"><option v-for="d in [30,90,180]" :key="d" :value="d">近 {{d}} 天</option></select>
         <select v-model="stock" aria-label="股票"><option value="">全部股票</option><option v-for="s in stocks" :key="s" :value="s">{{names?.get(s) || s}}</option></select>
