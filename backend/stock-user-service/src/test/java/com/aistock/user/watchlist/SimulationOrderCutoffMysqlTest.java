@@ -237,4 +237,48 @@ class SimulationOrderCutoffMysqlTest {
    }
   }finally{race.shutdownNow();}
  }
+ @Test void isolatedSettlementLoad() throws Exception {
+  var start=LocalDate.of(2025,5,7);
+  resolved(start,start.plusDays(1),start.plusDays(1));
+  int seq=5000;
+  for(int users:new int[]{1,5,20}) {
+   for(int delay:new int[]{0,150,500}) {
+    var owners=new java.util.ArrayList<UUID>();
+    clock.set("2025-05-07T02:00:00Z");
+    for(int i=0;i<users;i++){
+     var owner=id(seq++);owners.add(owner);user(owner);setCash(owner,500_000L);
+     submit(owner,id(seq++),"SH600030",1,100,1050);
+    }
+    clock.set("2025-05-08T02:00:00Z");
+    var unavailable=delay==500;
+    org.mockito.Mockito.doAnswer(inv->{
+     Thread.sleep(delay);
+     return new SimulationOrderMarket.Check(unavailable?SimulationOrderMarket.Kind.UNAVAILABLE:SimulationOrderMarket.Kind.READY,unavailable?null:1020,null,"fixture");
+    }).when(market).check(anyString(),any(),any());
+    var pool=Executors.newFixedThreadPool(users);
+    var barrier=new CyclicBarrier(users);
+    var times=new java.util.ArrayList<Future<Long>>();
+    try{
+     for(var owner:owners)times.add(pool.submit(()->{
+      barrier.await(15,TimeUnit.SECONDS);
+      long t=System.nanoTime();
+      orders.settleUser(owner.toString());
+      return TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-t);
+     }));
+     var ms=new java.util.ArrayList<Long>();
+     for(var time:times)ms.add(time.get(30,TimeUnit.SECONDS));
+     ms.sort(Long::compare);
+     System.out.printf("SETTLEMENT users=%d delay=%d unavailable=%s p95ms=%d%n",users,delay,unavailable,ms.get((int)Math.ceil(users*.95)-1));
+    }finally{pool.shutdownNow();}
+    market(SimulationOrderMarket.Kind.READY,1020);
+    for(var owner:owners){
+     assertEquals(unavailable?0:1,store.trades(auth(owner)).size());
+     if(unavailable)assertTrue(store.account(auth(owner)).frozenCashFen()>0);
+     orders.settleUser(owner.toString());
+     assertEquals(1,store.trades(auth(owner)).size());
+     assertEquals(0L,store.account(auth(owner)).frozenCashFen());
+    }
+   }
+  }
+ }
 }
