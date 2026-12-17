@@ -1,0 +1,417 @@
+package com.aistock.user.watchlist;
+
+import com.aistock.common.BusinessException;
+import com.aistock.user.session.Identity;
+import com.aistock.user.support.AuthDatabaseFixture;
+import com.aistock.user.watchlist.PersonalStorage.AccountUpdate;
+import com.aistock.user.watchlist.PersonalStorage.Batch;
+import com.aistock.user.watchlist.PersonalStorage.Trade;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@Tag("mysql")
+class SimulationOrdersMysqlTest {
+ static final String TOKEN="service-token";
+ AuthDatabaseFixture fixture;
+ JdbcTemplate db;
+ PersonalStorage store;
+ TransactionTemplate plainTx;
+ SimulationTradingCalendar calendar;
+ SimulationOrderMarket market;
+ TestClock clock;
+ SimulationOrders orders;
+
+ static final class TestClock extends Clock {
+  private final AtomicReference<Instant> instant;
+  private final ZoneId zone;
+  TestClock(Instant initial){this(new AtomicReference<>(initial),ZoneOffset.UTC);}
+  private TestClock(AtomicReference<Instant> instant,ZoneId zone){this.instant=instant;this.zone=zone;}
+  void set(String iso){instant.set(Instant.parse(iso));}
+  @Override public ZoneId getZone(){return zone;}
+  @Override public Clock withZone(ZoneId zone){return new TestClock(instant,zone);}
+  @Override public Instant instant(){return instant.get();}
+ }
+
+ @BeforeEach void setup(){
+  fixture=new AuthDatabaseFixture();db=fixture.jdbc();
+  store=new PersonalStorage(db);
+  plainTx=new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource()));
+  calendar=mock(SimulationTradingCalendar.class);
+  market=mock(SimulationOrderMarket.class);
+  clock=new TestClock(Instant.parse("2025-05-07T02:00:00Z"));
+  orders=newOrders(true,true);
+ }
+ SimulationOrders newOrders(boolean enabled,boolean settleEnabled){return new SimulationOrders(db,store,calendar,market,clock,enabled,settleEnabled);}
+ void user(UUID id){new WatchlistMysqlTest().user(fixture,id);}
+ UsernamePasswordAuthenticationToken auth(UUID id){return new UsernamePasswordAuthenticationToken(new Identity(id,"USER",false,1),null);}
+ UUID id(int value){return UUID.fromString(String.format("00000000-0000-4000-8000-%012d",value));}
+ void setCash(UUID owner,long fen){
+  plainTx.executeWithoutResult(s->store.setAccount(auth(owner),new AccountUpdate(fen,store.account(auth(owner)).revision())));
+ }
+ SimulationOrders.Order submit(UUID owner,UUID orderId,String instrument,int side,int qty,int limit){
+  return orders.submit(auth(owner),new SimulationOrders.OrderInput(orderId,instrument,side,qty,limit));
+ }
+ List<Trade> manual(UUID owner,Trade trade){
+  int expected=store.trades(auth(owner)).size();
+  return plainTx.execute(s->store.append(auth(owner),new Batch(UUID.randomUUID(),expected,List.of(trade))));
+ }
+ void marketSays(SimulationOrderMarket.Kind kind,Integer open){
+  when(market.check(anyString(),any(),any())).thenReturn(new SimulationOrderMarket.Check(kind,open,null));
+ }
+ String code(org.junit.jupiter.api.function.Executable action){
+  return assertThrows(BusinessException.class,action).code();
+ }
+
+ @Test void buyOrderFreezesCashIsIdempotentAndRejectsInvalidOrForeignRequests(){
+  UUID a=id(1),b=id(2),c=id(3);user(a);user(b);user(c);
+  setCash(a,200_000L);
+  var orderId=id(101);
+  var placed=submit(a,orderId,"SH600030",1,100,1000);
+  assertEquals("PENDING",placed.status());
+  assertEquals("WAITING_CALENDAR",placed.reasonCode());
+  assertEquals("等待交易日历确认下一交易日",placed.reason());
+  assertEquals(501,placed.feeUpperFen());
+  assertEquals(100_501L,placed.reserveCashFen());
+  assertNull(placed.targetDate());
+  assertEquals(LocalDate.of(2025,5,7),placed.submittedDate());
+  assertEquals(Instant.parse("2025-05-07T02:00:00Z"),placed.createdAt());
+  assertNull(placed.filledTradeSeq());
+  verifyNoInteractions(calendar,market);
+  var account=store.account(auth(a));
+  assertEquals(100_501L,account.frozenCashFen());
+  assertEquals(1,account.openOrderCount());
+  assertEquals(0,account.tradeCount());
+  assertFalse(account.initialCashEditable());
+  // 重复点击/断网重试：相同委托号相同数据返回原委托，不重复冻结。
+  assertEquals(placed,submit(a,orderId,"SH600030",1,100,1000));
+  assertEquals(1,orders.list(auth(a)).size());
+  // 相同委托号不同数据拒绝。
+  assertEquals("REQUEST_CONFLICT",code(()->submit(a,orderId,"SH600030",1,100,1001)));
+  // 可用现金不足（200000 - 100501 = 99499 < 100501）。
+  assertEquals("SIMULATION_ORDER_CASH_INSUFFICIENT",code(()->submit(a,id(102),"SH600030",1,100,1000)));
+  // 整手与格式。
+  assertEquals("VALIDATION_FAILED",code(()->submit(a,id(103),"SH600030",1,150,1000)));
+  assertEquals("VALIDATION_FAILED",code(()->submit(a,id(104),"BK000001",1,100,1000)));
+  // 无持仓卖出。
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",code(()->submit(a,id(105),"SH600030",-1,100,1000)));
+  // 跨账号：不可见、不可撤销、不可复用他人委托号，原委托不变。
+  assertTrue(orders.list(auth(b)).isEmpty());
+  assertEquals("RESOURCE_NOT_FOUND",code(()->orders.cancel(auth(b),orderId)));
+  assertEquals("REQUEST_CONFLICT",code(()->submit(b,orderId,"SH600030",1,100,1000)));
+  assertEquals("PENDING",orders.list(auth(a)).get(0).status());
+  // 未设置初始资金不可提交买入委托。
+  assertEquals("SIMULATION_INITIAL_CASH_REQUIRED",code(()->submit(c,id(106),"SH600030",1,100,1000)));
+  // 暂停新委托时拒绝新单，但可撤销已有委托、可幂等重放已有委托号。
+  var paused=newOrders(false,true);
+  assertEquals("SIMULATION_ORDER_DISABLED",code(()->paused.submit(auth(a),new SimulationOrders.OrderInput(id(107),"SH600030",1,100,1000))));
+  assertEquals("PENDING",paused.submit(auth(a),new SimulationOrders.OrderInput(orderId,"SH600030",1,100,1000)).status());
+  var cancelled=paused.cancel(auth(a),orderId);
+  assertEquals("CANCELLED",cancelled.status());
+  assertEquals("USER_CANCELLED",cancelled.reasonCode());
+  assertEquals(cancelled,paused.cancel(auth(a),orderId));
+  var after=store.account(auth(a));
+  assertEquals(0L,after.frozenCashFen());
+  assertEquals(0,after.openOrderCount());
+  assertTrue(after.initialCashEditable());
+ }
+
+ @Test void sellOrderFreezesSharesAndManualLedgerCannotBreakReservations(){
+  UUID a=id(11);user(a);setCash(a,2_000_000L);
+  manual(a,new Trade("SH600030",LocalDate.of(2025,5,6),1000,1000,0));
+  var sell=id(201);
+  var placed=submit(a,sell,"SH600030",-1,300,1100);
+  assertEquals(0,placed.reserveCashFen());assertEquals(0,placed.feeUpperFen());
+  assertEquals("PENDING",placed.status());
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",code(()->submit(a,id(202),"SH600030",-1,800,1100)));
+  // 零股卖出允许，且计入冻结。
+  var odd=submit(a,id(203),"SH600030",-1,700,1100);
+  assertEquals("PENDING",odd.status());
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",code(()->submit(a,id(204),"SH600030",-1,1,1100)));
+  orders.cancel(auth(a),UUID.fromString(odd.orderId()));
+  // 手工卖出不得侵占冻结股份（1000 持仓，300 冻结，卖 800 后剩 200 < 300）。
+  assertEquals("SIMULATION_ORDER_SHARES_FROZEN",code(()->manual(a,new Trade("SH600030",LocalDate.of(2025,5,7),-800,1010,0))));
+  // 存在未完成委托时不得登记更晚日期（提交日 05-07，目标日尚未解析）。
+  assertEquals("SIMULATION_ORDER_PENDING",code(()->manual(a,new Trade("SH600004",LocalDate.of(2025,5,8),100,1000,0))));
+  // 作废最后一笔买入会使冻结股份不足。
+  assertEquals("SIMULATION_OPEN_ORDERS",code(()->plainTx.executeWithoutResult(s->store.voidTrade(auth(a),UUID.randomUUID(),1))));
+  // 存在未完成委托时不可归档重置。
+  var account=store.account(auth(a));
+  assertEquals("SIMULATION_OPEN_ORDERS",code(()->plainTx.executeWithoutResult(s->store.reset(auth(a),new PersonalStorage.ResetInput(UUID.randomUUID(),account.tradeCount(),account.revision())))));
+  orders.cancel(auth(a),sell);
+  // 撤销后手工卖出恢复可用。
+  var sold=manual(a,new Trade("SH600030",LocalDate.of(2025,5,7),-800,1010,0));
+  assertEquals(2,sold.size());
+  assertEquals(200,sold.get(1).qty()+1000);
+  // 撤销后更晚日期可登记。
+  var later=manual(a,new Trade("SH600004",LocalDate.of(2025,5,8),100,1000,0));
+  assertEquals(3,later.size());
+ }
+
+ @Test void buyFrozenCashAndInitialCashAndCsvAndResetGuards(){
+  UUID a=id(21),b=id(22);user(a);user(b);
+  setCash(a,200_000L);
+  var orderId=id(301);
+  submit(a,orderId,"SH600030",1,100,1000); // reserve 100501, available 99499
+  // 手工买入后现金仍 >=0 但低于冻结金额。
+  assertEquals("SIMULATION_ORDER_CASH_FROZEN",code(()->manual(a,new Trade("SH600004",LocalDate.of(2025,5,7),100,1000,0))));
+  // 初始资金有未完成委托时不可修改/清除。
+  var account=store.account(auth(a));
+  assertEquals("SIMULATION_OPEN_ORDERS",code(()->plainTx.executeWithoutResult(s->store.setAccount(auth(a),new AccountUpdate(300_000L,account.revision())))));
+  assertEquals("SIMULATION_OPEN_ORDERS",code(()->plainTx.executeWithoutResult(s->store.setAccount(auth(a),new AccountUpdate(null,account.revision())))));
+  // CSV 预览标记不可导入，确认导入被拒绝。
+  var preview=store.previewImport(auth(a),"日期,股票,股数(负数为卖出),成交价(元),费用(元),备注\n2025-05-07,SH600004,100,10.00,0,测试");
+  assertFalse(preview.valid());
+  assertTrue(preview.errors().stream().anyMatch(e->e.message().contains("未完成模拟委托")));
+  assertEquals("SIMULATION_OPEN_ORDERS",code(()->plainTx.executeWithoutResult(s->store.importTrades(auth(a),new PersonalStorage.ImportInput(UUID.randomUUID(),0,account.revision(),"csv")))));
+  // 手工买入 100 @ 5.00（50000）后现金 150000 >= 100501 可成功。
+  var bought=manual(a,new Trade("SH600004",LocalDate.of(2025,5,7),100,500,0));
+  assertEquals(1,bought.size());
+  // 取消委托释放冻结后手工买入可继续，并可重置归档并清空历史委托。
+  orders.cancel(auth(a),orderId);
+  setCash(b,100_000L);
+  // b 独立账号：购买一笔并提交撤销后的终态委托，重置需清除全部终态委托。
+  manual(b,new Trade("SH600030",LocalDate.of(2025,5,6),100,1000,0));
+  var bOrder=submit(b,id(302),"SH600030",-1,50,1100);
+  orders.cancel(auth(b),UUID.fromString(bOrder.orderId()));
+  var bAccount=store.account(auth(b));
+  var archive=plainTx.execute(s->store.reset(auth(b),new PersonalStorage.ResetInput(UUID.randomUUID(),bAccount.tradeCount(),bAccount.revision())));
+  assertEquals(1,archive.tradeCount());
+  assertTrue(orders.list(auth(b)).isEmpty());
+  assertEquals(0,store.account(auth(b)).frozenCashFen());
+  assertNull(store.account(auth(b)).initialCashFen());
+ }
+
+ @Test void settlementFillsAtOpenWithinLimitRefundsReserveAndIsIdempotent(){
+  UUID a=id(31),b=id(32),c=id(33),d=id(34),e=id(35);
+  for(UUID owner:List.of(a,b,c,d,e))user(owner);
+  setCash(a,200_000L);
+  var order=submit(a,id(401),"SH600030",1,100,1050); // reserve 105501
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  clock.set("2025-05-08T02:00:00Z");
+  marketSays(SimulationOrderMarket.Kind.READY,1020);
+  var after=orders.settleMine(auth(a));
+  assertEquals(1,after.size());
+  var filled=after.get(0);
+  assertEquals("FILLED",filled.status());
+  assertEquals("FILLED",filled.reasonCode());
+  assertEquals(LocalDate.of(2025,5,8),filled.targetDate());
+  assertEquals(1020,filled.filledPriceFen());
+  assertEquals(501,filled.filledFeeFen());
+  assertEquals(1,filled.filledTradeSeq());
+  assertEquals(Instant.parse("2025-05-08T02:00:00Z"),filled.filledAt());
+  assertTrue(filled.reason().contains("10.20"));
+  var trades=store.trades(auth(a));
+  assertEquals(1,trades.size());
+  var trade=trades.get(0);
+  assertEquals(LocalDate.of(2025,5,8),trade.date());
+  assertEquals(100,trade.qty());
+  assertEquals(1020,trade.price());
+  assertEquals(501,trade.fee());
+  assertEquals("模拟委托成交（"+order.orderId().substring(0,8)+"）",trade.note());
+  assertEquals(order.orderId(),db.queryForObject("SELECT request_id FROM simulation_trade WHERE user_id=? AND seq_no=1",String.class,a.toString()));
+  var account=store.account(auth(a));
+  assertEquals(0L,account.frozenCashFen());
+  assertEquals(0,account.openOrderCount());
+  assertEquals(1,account.tradeCount());
+  assertEquals(200_000L,store.initialCash(a.toString()));
+  // 重复调度/刷新：不重复成交、不重复调用行情。
+  clock.set("2025-05-09T02:00:00Z");
+  var again=orders.settleMine(auth(a));
+  assertEquals("FILLED",again.get(0).status());
+  assertEquals(1,store.trades(auth(a)).size());
+  verify(market,times(1)).check("SH600030",LocalDate.of(2025,5,8),LocalDate.of(2025,5,8));
+  // 成交后相同委托号重放不产生新委托或新流水。
+  assertEquals(filled,orders.submit(auth(a),new SimulationOrders.OrderInput(id(401),"SH600030",1,100,1050)));
+  assertEquals(1,orders.list(auth(a)).size());
+
+  // 买入限价未满足：当日失效并释放冻结。
+  clock.set("2025-05-07T02:00:00Z");
+  setCash(b,200_000L);
+  submit(b,id(402),"SH600030",1,100,1000);
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.READY,1020);
+  var expired=orders.settleMine(auth(b)).get(0);
+  assertEquals("EXPIRED",expired.status());
+  assertEquals("LIMIT_NOT_MET",expired.reasonCode());
+  assertTrue(expired.reason().contains("高于"));
+  assertTrue(store.trades(auth(b)).isEmpty());
+  assertEquals(0L,store.account(auth(b)).frozenCashFen());
+  assertEquals("SIMULATION_ORDER_NOT_CANCELLABLE",code(()->orders.cancel(auth(b),UUID.fromString(expired.orderId()))));
+
+  // 卖出零股：开盘价满足限价成交，费用按卖出费率计算。
+  clock.set("2025-05-07T02:00:00Z");
+  setCash(c,500_000L);
+  manual(c,new Trade("SH600030",LocalDate.of(2025,5,6),300,1000,0));
+  var oddSell=submit(c,id(403),"SH600030",-1,150,1000);
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.READY,1020);
+  var sold=orders.settleMine(auth(c)).get(0);
+  assertEquals("FILLED",sold.status());
+  assertEquals(1020,sold.filledPriceFen());
+  assertEquals(579,sold.filledFeeFen());
+  var sellTrade=store.trades(auth(c)).stream().filter(t->t.seq()==sold.filledTradeSeq()).findFirst().orElseThrow();
+  assertEquals(-150,sellTrade.qty());
+  assertEquals(LocalDate.of(2025,5,8),sellTrade.date());
+  assertEquals(2,store.trades(auth(c)).size());
+
+  // 卖出限价未满足：失效并释放冻结股份。
+  clock.set("2025-05-07T02:00:00Z");
+  setCash(d,500_000L);
+  manual(d,new Trade("SH600030",LocalDate.of(2025,5,6),200,1000,0));
+  var highSell=submit(d,id(404),"SH600030",-1,100,1100);
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.READY,1020);
+  var missed=orders.settleMine(auth(d)).get(0);
+  assertEquals("EXPIRED",missed.status());
+  assertEquals("LIMIT_NOT_MET",missed.reasonCode());
+  assertTrue(missed.reason().contains("低于"));
+  assertEquals(1,store.trades(auth(d)).size());
+
+  // 停牌：失效，不使用旧价格。
+  clock.set("2025-05-07T02:00:00Z");
+  setCash(e,200_000L);
+  submit(e,id(405),"SH600030",1,100,1100);
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.SUSPENDED,null);
+  var suspended=orders.settleMine(auth(e)).get(0);
+  assertEquals("EXPIRED",suspended.status());
+  assertEquals("SUSPENDED",suspended.reasonCode());
+  assertTrue(suspended.reason().contains("停牌"));
+  assertTrue(store.trades(auth(e)).isEmpty());
+  assertEquals(0L,store.account(auth(e)).frozenCashFen());
+ }
+
+ @Test void settlementWaitsForCalendarAndHandlesUnpublishedMissingAndUnavailableBeforeRecovery(){
+  UUID a=id(41),b=id(42);user(a);user(b);
+  setCash(a,500_000L);
+  var orderId=id(501);
+  submit(a,orderId,"SH600030",1,100,1050);
+  // 提交当日不结算。
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,7))).thenReturn(Optional.empty());
+  assertEquals("PENDING",orders.settleMine(auth(a)).get(0).status());
+  verify(calendar,never()).resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,7));
+  // 次日交易日历尚未覆盖：保持待处理，等待下一交易日确认，不猜日期。
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.empty());
+  var waitingCalendar=orders.settleMine(auth(a)).get(0);
+  assertEquals("PENDING",waitingCalendar.status());
+  assertEquals("WAITING_CALENDAR",waitingCalendar.reasonCode());
+  assertNull(waitingCalendar.targetDate());
+  verifyNoInteractions(market);
+  // 日历覆盖后：目标日未发布 → 待处理。
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.NOT_PUBLISHED,null);
+  var waitingData=orders.settleMine(auth(a)).get(0);
+  assertEquals("PENDING",waitingData.status());
+  assertEquals("WAITING_DATA",waitingData.reasonCode());
+  assertEquals(LocalDate.of(2025,5,8),waitingData.targetDate());
+  assertEquals(105_501L,store.account(auth(a)).frozenCashFen());
+  // 次日仍缺行情 → 待核对，保留冻结。
+  clock.set("2025-05-09T02:00:00Z");
+  marketSays(SimulationOrderMarket.Kind.DATA_MISSING,null);
+  var review=orders.settleMine(auth(a)).get(0);
+  assertEquals("NEEDS_REVIEW",review.status());
+  assertEquals("DATA_MISSING",review.reasonCode());
+  assertEquals(105_501L,store.account(auth(a)).frozenCashFen());
+  assertTrue(store.trades(auth(a)).isEmpty());
+  // 行情服务中断 → 待核对，仍保留冻结；恢复后按目标日开盘价仅成交一次。
+  clock.set("2025-05-12T02:00:00Z");
+  marketSays(SimulationOrderMarket.Kind.UNAVAILABLE,null);
+  var down=orders.settleMine(auth(a)).get(0);
+  assertEquals("NEEDS_REVIEW",down.status());
+  assertEquals("MARKET_UNAVAILABLE",down.reasonCode());
+  assertEquals(105_501L,store.account(auth(a)).frozenCashFen());
+  marketSays(SimulationOrderMarket.Kind.READY,1010);
+  var recovered=orders.settleMine(auth(a)).get(0);
+  assertEquals("FILLED",recovered.status());
+  assertEquals(1010,recovered.filledPriceFen());
+  assertEquals(LocalDate.of(2025,5,8),recovered.targetDate());
+  var trades=store.trades(auth(a));
+  assertEquals(1,trades.size());
+  assertEquals(LocalDate.of(2025,5,8),trades.get(0).date());
+  assertEquals(0L,store.account(auth(a)).frozenCashFen());
+  orders.settleMine(auth(a));
+  assertEquals(1,store.trades(auth(a)).size());
+  // 待核对允许用户撤销并释放冻结。
+  clock.set("2025-05-07T02:00:00Z");
+  setCash(b,300_000L);
+  var bOrder=submit(b,id(502),"SH600030",1,100,1050);
+  clock.set("2025-05-08T02:00:00Z");
+  when(calendar.resolveNextTradingDay(LocalDate.of(2025,5,7),LocalDate.of(2025,5,8))).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+  marketSays(SimulationOrderMarket.Kind.UNAVAILABLE,null);
+  assertEquals("NEEDS_REVIEW",orders.settleMine(auth(b)).get(0).status());
+  var cancelled=orders.cancel(auth(b),UUID.fromString(bOrder.orderId()));
+  assertEquals("CANCELLED",cancelled.status());
+  assertEquals(0L,store.account(auth(b)).frozenCashFen());
+  orders.settleMine(auth(b));
+  assertTrue(store.trades(auth(b)).isEmpty());
+  assertEquals(cancelled,orders.cancel(auth(b),UUID.fromString(bOrder.orderId())));
+ }
+
+ @Test void concurrentCancelAndSettlementOnlyOneTakesEffectAndDuplicateSettleIsIdempotent()throws Exception{
+  var pool=Executors.newFixedThreadPool(2);
+  try{
+   for(int round=0;round<5;round++){
+    clock.set("2025-05-07T02:00:00Z");
+    UUID owner=id(600+round);user(owner);setCash(owner,500_000L);
+    var orderId=id(700+round);
+    submit(owner,orderId,"SH600030",1,100,1050);
+    clock.set("2025-05-08T02:00:00Z");
+    when(calendar.resolveNextTradingDay(any(),any())).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+    marketSays(SimulationOrderMarket.Kind.READY,1020);
+    var barrier=new CyclicBarrier(2);
+    var settle=pool.submit(()->{barrier.await();try{orders.settleUser(owner.toString());}catch(RuntimeException ignored){}return null;});
+    var cancel=pool.submit(()->{barrier.await();try{orders.cancel(auth(owner),orderId);}catch(BusinessException error){return error.code();}return "OK";});
+    settle.get(20,TimeUnit.SECONDS);cancel.get(20,TimeUnit.SECONDS);
+    var finalOrder=orders.list(auth(owner)).get(0);
+    var trades=store.trades(auth(owner));
+    var account=store.account(auth(owner));
+    assertEquals(0L,account.frozenCashFen());
+    assertEquals(0,account.openOrderCount());
+    if("FILLED".equals(finalOrder.status())){
+     assertEquals(1,trades.size());
+     assertEquals(1020,finalOrder.filledPriceFen());
+    }else{
+     assertEquals("CANCELLED",finalOrder.status());
+     assertTrue(trades.isEmpty());
+    }
+   }
+   // 两个结算任务并发：只成交一次。
+   clock.set("2025-05-07T02:00:00Z");
+   UUID owner=id(650);user(owner);setCash(owner,500_000L);
+   var orderId=id(750);
+   submit(owner,orderId,"SH600030",1,100,1050);
+   clock.set("2025-05-08T02:00:00Z");
+   when(calendar.resolveNextTradingDay(any(),any())).thenReturn(Optional.of(LocalDate.of(2025,5,8)));
+   marketSays(SimulationOrderMarket.Kind.READY,1020);
+   var barrier=new CyclicBarrier(2);
+   var f1=pool.submit(()->{barrier.await();orders.settleUser(owner.toString());return null;});
+   var f2=pool.submit(()->{barrier.await();orders.settleUser(owner.toString());return null;});
+   f1.get(20,TimeUnit.SECONDS);f2.get(20,TimeUnit.SECONDS);
+   assertEquals(1,store.trades(auth(owner)).size());
+   assertEquals("FILLED",orders.list(auth(owner)).get(0).status());
+  }finally{pool.shutdownNow();}
+ }
+}

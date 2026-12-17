@@ -51,3 +51,21 @@ export interface LiveQuote {
   receivedAt: string | null
 }
 export const pilotLiveQuote = () => request<LiveQuote>('/instruments/HK00700/realtime')
+
+
+export type BreadthState='RUNNING'|'DONE'|'FAILED'
+export interface ExcludedReasons{noData:number;staleDate:number;suspended:number;invalid:number;noPrevious:number}
+export interface MarketSentiment{
+ state:BreadthState;tradeDate:string|null;directoryTotal:number|null;participated:number|null;
+ up:number|null;down:number|null;flat:number|null;excluded:number|null;
+ excludedReasons:ExcludedReasons|null;finished:string|null
+}
+export type RankingType='GAIN'|'LOSS'|'TURNOVER'|'RETURN5'|'RETURN20'
+export interface RankedStock{rank:number;instrumentId:string;name:string;date:string;close:string;changePercent:string;amountYuan:string|null;return5:string|null;return20:string|null}
+export interface MarketRanking{
+ state:BreadthState;tradeDate:string|null;directoryTotal:number|null;participated:number|null;missing:number|null;
+ type:RankingType;page:number;size:number;total:number|null;totalPages:number|null;metricMissing:number|null;
+ finished:string|null;items:RankedStock[]
+}
+export const marketSentiment=()=>request<MarketSentiment>('/instruments/market-sentiment')
+export const marketRanking=(type:RankingType,page=1,size=20)=>request<MarketRanking>(`/instruments/market-ranking?type=${type}&page=${page}&size=${size}`)

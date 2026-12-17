@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PredictionExample from "./PredictionExample.vue"
 import PageState from '../../components/PageState.vue'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute} from 'vue-router'
@@ -8,6 +9,7 @@ import {instrument,type Summary} from '../../api/market'
 import {useAuthStore} from '../../stores/auth'
 import {publishedModels,supportsFiveDayPrediction,createPrediction,prediction,type PublishedModel,type PredictionInput,type PredictionRecord} from '../../api/predictions'
 import PredictionResult from './PredictionResult.vue'
+import {summarizeModelEvaluation,type ModelEvaluationSummary} from './modelEvaluationSummary'
 
 const route=useRoute()
 const auth=useAuthStore()
@@ -28,6 +30,7 @@ const quoteOnly=computed(()=>stock.value==='HK00700')
 const owner=computed(()=>auth.profile?.userId||'')
 const supported=computed(()=>models.value.filter(model=>supportsFiveDayPrediction(model,stock.value)))
 const selectedModel=computed(()=>supported.value.find(model=>model.modelId===selected.value))
+const evaluationSummary=computed(()=>selectedModel.value?summarizeModelEvaluation(selectedModel.value,stock.value):null)
 const marketBlocked=computed(()=>market.value?.state==='NO_DATA'||market.value?.state==='UNAVAILABLE')
 const canSubmit=computed(()=>!quoteOnly.value&&!!owner.value&&!busy.value&&(!!pending.value||!loading.value&&!marketBlocked.value&&!!selectedModel.value))
 const returnTarget=computed(()=>listReturn(route.query.from)||analysisReturn(route.query.from,stock.value)||{path:'/market/'+stock.value})
@@ -41,6 +44,8 @@ const marketNote=computed(()=>{
  if(summary.freshness==='STALE')return '行情摘要显示缺少预期交易日，服务端会核对实际输入窗口。'
  return '交易日历覆盖待确认，服务端会核对实际输入窗口。'
 })
+function formatPercent(value:string|number,digits=4){const parsed=Number(value);return Number.isFinite(parsed)?(100*parsed).toFixed(digits)+'%':'未记录'}
+function comparisonText(summary:ModelEvaluationSummary){return summary.comparison==='BELOW'?'低于基线':summary.comparison==='ABOVE'?'高于基线':summary.comparison==='EQUAL'?'与基线相同':''}
 
 let turn=0
 let timer:ReturnType<typeof setTimeout>|undefined
@@ -108,6 +113,7 @@ function follow(value:PredictionRecord,token:number){
  record.value=value
  error.value=''
  if(value.state==='RUNNING'){
+  window.dispatchEvent(new CustomEvent('stock:waiting',{detail:value.predictionId}))
   pendingId.value=value.predictionId
   remember()
   timer=setTimeout(()=>void poll(value.predictionId,token),3000)
@@ -163,20 +169,24 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
   <main class="account-wrap">
     <section class="account-card wide">
       <router-link :to="returnTarget">{{ returnTarget.path==='/watchlist'?'← 返回自选股':returnTarget.path==='/'?'← 返回行情':'← 返回行情分析' }}</router-link>
-      <h1>{{ quoteOnly ? '腾讯控股' : stock }} · 五交易日预测</h1>
+      <h1>{{ quoteOnly ? '腾讯控股' : stock }} · 五交易日预测</h1><PredictionExample/>
       <template v-if="quoteOnly">
         <PageState kind="empty" message="腾讯控股暂不支持五日预测。当前可查看盘中报价，五日预测需另外验证港股日线和模型。"/>
         <router-link class="quote-return" to="/market/HK00700">查看腾讯控股行情</router-link>
       </template>
       <template v-else>
       <p class="hint">使用已发布的 Transformer 模型。预测原点和之后五个交易日的日期由服务端核验后随结果保存。</p>
+      <p class="model-boundary" role="note">预测基于历史日线和已发布模型。历史评价中模型并非在每个样本都优于价格不变基线，系统不承诺准确率或收益；结果仅供辅助分析，不构成投资建议。</p>
 
       <section aria-labelledby="prediction-ready-heading" class="readiness">
         <h2 id="prediction-ready-heading">预测准备</h2>
         <PageState v-if="loading" kind="loading" message="正在检查已发布模型和行情…"/>
         <template v-else>
           <PageState v-if="catalogError" kind="error" :message="'读取模型目录失败。'+catalogError"/>
-          <PageState v-else-if="!supported.length" kind="empty" message="暂无已发布且支持此股票的五日模型。管理员审核后才能发起新的预测。"/>
+          <template v-else-if="!supported.length">
+            <PageState kind="empty" message="暂无已发布且支持此股票的五日模型。管理员审核后才能发起新的预测。"/>
+            <p class="empty-action"><router-link :to="{path:'/',hash:'#stock-query'}">搜索其他股票</router-link></p>
+          </template>
           <p class="market-check" :class="{'blocked':marketBlocked}">
             <strong>行情</strong> {{ marketNote }} <span v-if="market?.lastTradeDate">已发布日线截至 {{ market.lastTradeDate }}。</span>
           </p>
@@ -184,15 +194,36 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
         <el-form label-position="top" @submit.prevent="submit">
           <el-form-item label="预测模型">
             <el-select v-model="selected" :disabled="loading||busy||!!pending" placeholder="请选择已发布模型" aria-label="预测模型">
-              <el-option v-for="model in supported" :key="model.modelId" :value="model.modelId" :label="model.artifactId+(model.recommended?'（推荐）':'')"/>
+              <el-option v-for="(model,index) in supported" :key="model.modelId" :value="model.modelId" :label="(model.recommended?'推荐模型':'备选模型 '+(index+1))+' · 预测未来 5 个交易日'"/>
             </el-select>
           </el-form-item>
+          <section v-if="selectedModel" class="evaluation-summary" data-test="model-evaluation-summary" aria-labelledby="model-evaluation-heading">
+            <h3 id="model-evaluation-heading">模型评价摘要</h3>
+            <template v-if="evaluationSummary">
+              <p class="evaluation-scope">{{ evaluationSummary.scopeLabel }}<template v-if="evaluationSummary.periodFrom && evaluationSummary.periodThrough"> · 评价期 {{ evaluationSummary.periodFrom }} 至 {{ evaluationSummary.periodThrough }}</template></p>
+              <dl class="evaluation-metrics">
+                <div><dt>样本数</dt><dd>{{ evaluationSummary.sampleCount===null?'未记录':`${evaluationSummary.sampleCount} ${evaluationSummary.sampleUnit}` }}</dd></div>
+                <div><dt>相对 MAE</dt><dd>{{ formatPercent(evaluationSummary.relativeMae,4) }}</dd></div>
+                <div><dt>价格不变基线 MAE</dt><dd>{{ formatPercent(evaluationSummary.baselineMae,4) }}</dd></div>
+                <div><dt>相对基线改善</dt><dd>{{ evaluationSummary.relativeImprovement===null?'无法按比例计算':formatPercent(evaluationSummary.relativeImprovement,2) }} <span v-if="evaluationSummary.comparison!=='UNKNOWN'" class="comparison">{{ comparisonText(evaluationSummary) }}</span></dd></div>
+              </dl>
+              <p class="evaluation-date">评价日期：<template v-if="evaluationSummary.evaluationDate"><time :datetime="evaluationSummary.evaluationDate">{{ evaluationSummary.evaluationDate }}</time>（{{ evaluationSummary.dateLabel }}）</template><template v-else>未记录</template></p>
+              <p class="hint">{{ evaluationSummary.note }}</p>
+            </template>
+            <p v-else class="hint">该模型或当前股票暂无可展示的历史评价摘要；请结合模型依据和预测验证记录判断。</p>
+          </section>
+          <details v-if="selectedModel" style="overflow-wrap:anywhere">
+            <summary>查看版本依据</summary>
+            <p>模型制品：{{selectedModel.artifactId}} · 版本编号：{{selectedModel.modelId}}</p>
+            <p>训练截止：{{selectedModel.trainingCutoff}} · 输入窗口：{{selectedModel.window}} 个交易日</p>
+          </details>
           <p v-if="selectedModel" class="hint">所选模型需要最近 {{ selectedModel.window }} 个交易日的输入。发起后还会核对复权数据和目标交易日历。</p>
           <div class="prediction-actions">
             <el-button data-test="predict" native-type="submit" type="primary" :disabled="!canSubmit" :loading="busy" @click.prevent="submit">
               {{ pendingId?'查询原预测状态':busy?'正在提交':pending?'用原编号重试':'发起五日预测' }}
             </el-button>
-            <router-link :to="pendingId?{path:'/predictions',query:{predictionId:pendingId}}:'/predictions'">查看本人预测记录</router-link>
+            <router-link v-if="pendingId||record" :to="{path:'/predictions',query:{predictionId:pendingId||record?.predictionId}}">查看本次预测</router-link>
+            <router-link to="/predictions">全部预测记录</router-link>
             <el-button v-if="!pending" :disabled="busy||loading" @click="loadChecks">重新检查条件</el-button>
           </div>
         </el-form>
@@ -212,9 +243,22 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
 .readiness h2{margin:0 0 12px}
 .market-check{margin:0 0 16px;color:var(--muted)}
 .market-check strong{color:var(--ink);margin-inline-end:6px}
-.market-check.blocked{color:#9b351c}
+.market-check.blocked{color:light-dark(#9b351c,#ffabab)}
 .prediction-actions{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
 .prediction-actions a,.quote-return{display:inline-flex;align-items:center;min-height:44px}
 .el-select{width:100%;max-width:680px}
 .el-button{min-height:44px;margin-left:0}
+.model-boundary{margin:0 0 16px;padding:10px 12px;border-inline-start:3px solid var(--accent);background:var(--canvas);color:var(--muted);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.evaluation-summary{margin:8px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--canvas);font-size:14px}
+.evaluation-summary h3{margin:0 0 4px;font-size:15px}
+.evaluation-scope{margin:0 0 8px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.evaluation-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px 14px;margin:0}
+.evaluation-metrics div{min-width:0}
+.evaluation-metrics dt{font-size:12px;color:var(--muted)}
+.evaluation-metrics dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.comparison{display:inline-block;padding:1px 6px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap}
+.evaluation-date{margin:8px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.evaluation-summary .hint{margin:6px 0 0;line-height:1.6}
+.empty-action{margin:0 0 12px}
+.empty-action a{font-weight:600}
 </style>

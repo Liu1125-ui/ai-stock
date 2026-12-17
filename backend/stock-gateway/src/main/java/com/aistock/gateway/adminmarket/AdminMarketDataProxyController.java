@@ -16,7 +16,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping({"/api/v1/admin/market-data","/api/v1/admin/market-data/{instrumentId}/versions","/api/v1/admin/market-data/{instrumentId}/versions/{versionId}",MarketLifecycleAdminQuery.STATE,MarketLifecycleAdminQuery.HISTORY})
+@RequestMapping({"/api/v1/admin/market-data","/api/v1/admin/market-data/quality","/api/v1/admin/market-data/{instrumentId}/versions","/api/v1/admin/market-data/{instrumentId}/versions/{versionId}",MarketLifecycleAdminQuery.STATE,MarketLifecycleAdminQuery.HISTORY})
 public class AdminMarketDataProxyController {
     static final int MAX_RESPONSE_BYTES=256*1024;
     private final MarketPublicClient market;
@@ -39,6 +39,7 @@ public class AdminMarketDataProxyController {
         var page=lifecycle?MarketLifecycleAdminQuery.parse(query,history):null;
         if(!lifecycle) {
             if(path.equals(AdminMarketQuery.BASE))AdminMarketQuery.listing(query);
+            else if(path.equals(AdminMarketQuery.BASE+"/quality"))AdminMarketQuery.quality(query,clock);
             else if(path.endsWith("/versions"))AdminMarketQuery.history(query);
             else AdminMarketQuery.detail(query,clock);
         }

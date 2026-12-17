@@ -68,6 +68,30 @@ public class AdminMarketReadRepository {
             return new VersionDetail(now,DEFINITION,instrumentId,v,new Window(f.from(),f.to(),AdminMarketQuery.ZONE.getId()),d);
         });
     }
+    /**
+     * 38 数据质量：同一只读 RR 事务内一次读取"期望证券 + 最新 AVAILABLE 版本 + 该日 bar"，不写库、不跨库。
+     * 版本口径：market_data_version 中 status='AVAILABLE' 且按 published_at desc, version_id desc 的第一条；
+     * 不读取 instrument_data_head（当前头可能指向 STAGING/REJECTED），也不按 provider 优先。
+     */
+    public QualityReport quality(QualityFilter f,Instant now) {
+        if(f==null||f.market()==null||!AdminMarketQuery.QUALITY_MARKETS.contains(f.market())||f.date()==null
+            ||f.date().getYear()<AdminMarketQuery.QUALITY_MIN_YEAR||now==null||f.date().isAfter(LocalDate.ofInstant(now,AdminMarketQuery.ZONE)))
+            throw AdminMarketQuery.invalid();
+        return query(()->{
+            var rows=jdbc.query("""
+                select i.instrument_id,v.version_id,b.open_price,b.high_price,b.low_price,b.close_price,b.trade_status,i.security_type
+                from instrument i
+                left join (select instrument_id,version_id,row_number() over (partition by instrument_id order by published_at desc,version_id desc) rn
+                           from market_data_version where status='AVAILABLE' and left(instrument_id,2)=?) v
+                  on v.instrument_id=i.instrument_id and v.rn=1
+                left join market_daily_bar b on b.version_id=v.version_id and b.trade_date=?
+                where i.demo_only=false and left(i.instrument_id,2)=?
+                order by i.instrument_id
+                """,(rs,n)->new MarketDataQuality.Row(rs.getString("instrument_id"),rs.getString("version_id"),rs.getBigDecimal("open_price"),rs.getBigDecimal("high_price"),rs.getBigDecimal("low_price"),rs.getBigDecimal("close_price"),rs.getObject("trade_status")==null?null:rs.getInt("trade_status"),rs.getString("security_type")),f.market(),f.date(),f.market());
+            var outcome=MarketDataQuality.calculate(f.market(),f.date(),rows);
+            return new QualityReport(now,MarketDataQuality.DEFINITION,f.market(),f.date(),outcome.expectedCount(),outcome.coveredCount(),outcome.missingCount(),outcome.coveragePercent(),outcome.reasons(),outcome.missing(),MarketDataQuality.DETAIL_LIMIT,outcome.detailTruncated(),MarketDataQuality.failedTasks(f.date()),outcome.bySecurityType());
+        });
+    }
     private void requireInstrument(String id) {if(id==null||!id.matches(AdminMarketQuery.INSTRUMENT))throw notFound();if(Objects.requireNonNull(jdbc.queryForObject("select count(*) from instrument where instrument_id=? and demo_only=false",Integer.class,id))!=1)throw notFound();}
     private <T> T query(Supplier<T> action) {
         try{return read.execute(status->action.get());}

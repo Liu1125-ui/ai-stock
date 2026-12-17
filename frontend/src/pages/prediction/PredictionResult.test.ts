@@ -17,3 +17,23 @@ it('marks a history snapshot and offers read and new-prediction entries',()=>{
  expect(w.get('a[href="/market/SH600030/predict"]').text()).toBe('准备新预测')
  w.unmount()
 })
+
+import {vi} from 'vitest'
+vi.mock('../../api/simulation',()=>({getSimulationTrades:vi.fn(async()=>[]),addSimulationTrades:vi.fn(async()=>[])}))
+it('offers recording a simulated trade only for visible succeeded records and opens the confirm dialog',async()=>{
+ const success=mount(PredictionResult,{props:{record},global:{plugins:[ElementPlus],stubs:{VerificationPanel:true,ExplanationPanel:true}}})
+ const button=success.get('[data-test="open-record-trade"]')
+ expect(button.text()).toBe('记录模拟交易')
+ await button.trigger('click')
+ expect(success.find('[role="dialog"]').exists()).toBe(true)
+ expect(success.find('[role="dialog"]').text()).toContain('SH600030')
+ expect(success.find('[role="dialog"]').text()).toContain('确认记录模拟交易')
+ success.unmount()
+ const hidden=mount(PredictionResult,{props:{record:{...record,hidden:true}},global:{plugins:[ElementPlus],stubs:{VerificationPanel:true,ExplanationPanel:true}}})
+ expect(hidden.find('[data-test="open-record-trade"]').exists()).toBe(false)
+ expect(hidden.text()).toContain('已隐藏的预测不能关联新的模拟交易')
+ hidden.unmount()
+ const failed=mount(PredictionResult,{props:{record:{...record,state:'FAILED',errorCode:'MODEL_NOT_PUBLISHED'}},global:{plugins:[ElementPlus],stubs:{VerificationPanel:true,ExplanationPanel:true}}})
+ expect(failed.find('[data-test="open-record-trade"]').exists()).toBe(false)
+ failed.unmount()
+})

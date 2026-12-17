@@ -1,6 +1,7 @@
 package com.aistock.prediction.forecast;
 import com.aistock.common.BusinessException;
 import com.aistock.prediction.modelcatalog.ModelRecords.Version;
+import com.aistock.prediction.notice.PredictionNoticeOutbox;
 import com.fasterxml.jackson.databind.*;
 import java.sql.*;import java.time.*;import java.util.*;import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,12 +9,14 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;import o
 import static com.aistock.prediction.forecast.ForecastRecords.*;
 import com.aistock.prediction.forecast.ForecastRecords.Record;
 public final class ForecastRepository {
- private final JdbcTemplate jdbc;private final ObjectMapper mapper;private final Clock clock;private final TransactionTemplate tx;
- public ForecastRepository(JdbcTemplate jdbc,ObjectMapper mapper,Clock clock){this.jdbc=jdbc;this.mapper=mapper;this.clock=clock;tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));}
+ private final JdbcTemplate jdbc;private final ObjectMapper mapper;private final Clock clock;private final TransactionTemplate tx;private final PredictionNoticeOutbox outbox;
+ public ForecastRepository(JdbcTemplate jdbc,ObjectMapper mapper,Clock clock){this.jdbc=jdbc;this.mapper=mapper;this.clock=clock;tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));this.outbox=new PredictionNoticeOutbox(jdbc,mapper,clock);}
  private void guard(UUID user){jdbc.update("insert into forecast_user_guard(user_id) values(?) on duplicate key update user_id=user_id",user.toString());jdbc.queryForObject("select user_id from forecast_user_guard where user_id=? for update",String.class,user.toString());expire(user);}
  private void expire(UUID user){jdbc.update("update forecast_request set state='FAILED',error_code='PREDICTION_INTERRUPTED',finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and state='RUNNING' and expires_at<=?",Timestamp.from(clock.instant()),user.toString(),Timestamp.from(clock.instant()));}
  public Claim claim(UUID user,Input input,String hash,Supplier<Version> model){return tx.execute(status->{guard(user);var rows=jdbc.query("select * from forecast_request where user_id=? and operation_id=?",(r,n)->record(r),user.toString(),input.operationId());if(!rows.isEmpty()){String old=jdbc.queryForObject("select request_hash from forecast_request where user_id=? and operation_id=?",String.class,user.toString(),input.operationId());if(!hash.equals(old))throw error("PREDICTION_REQUEST_CONFLICT",HttpStatus.CONFLICT);return new Claim(rows.get(0),false);}if(jdbc.queryForObject("select count(*) from forecast_request where user_id=? and state='RUNNING'",Integer.class,user.toString())>0)throw error("PREDICTION_BUSY",HttpStatus.CONFLICT);var v=model.get();var id=UUID.randomUUID();var now=clock.instant();jdbc.update("insert into forecast_request(prediction_id,user_id,operation_id,request_hash,model_id,instrument_id,horizon,state,model_json,created_at,expires_at) values(?,?,?,?,?,?,?,'RUNNING',?,?,?)",id.toString(),user.toString(),input.operationId(),hash,v.modelId().toString(),input.instrumentId(),input.horizon(),json(v),Timestamp.from(now),Timestamp.from(now.plusSeconds(180)));return new Claim(find(user,id),true);});}
  public Record get(UUID user,UUID id){return tx.execute(s->{guard(user);return find(user,id);});}
+ /** 只读按归属查找，供内部预测引用核验使用；不写 guard、不触发过期更新。 */
+ public java.util.Optional<Record> findOwnedForReference(UUID user,UUID id){var rows=jdbc.query("select * from forecast_request where user_id=? and prediction_id=?",(r,n)->record(r),user.toString(),id.toString());return rows.stream().findFirst();}
  private Record find(UUID user,UUID id){var rows=jdbc.query("select * from forecast_request where user_id=? and prediction_id=?",(r,n)->record(r),user.toString(),id.toString());if(rows.isEmpty())throw error("RESOURCE_NOT_FOUND",HttpStatus.NOT_FOUND);return rows.get(0);}
  List<Record> fusionSources(UUID user,List<UUID> ids) {
   var placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
@@ -86,7 +89,7 @@ public final class ForecastRepository {
  }
 
  public boolean succeed(UUID user,UUID id,JsonNode snapshot){return succeed(user,id,1,snapshot);}
- public boolean succeed(UUID user,UUID id,long generation,JsonNode snapshot){return tx.execute(s->{guard(user);var row=checked(user,id,generation);verifyAkshareReference(row,snapshot);return jdbc.update("update forecast_request set state='SUCCEEDED',snapshot_json=?,error_code=null,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING' and snapshot_json is null and expires_at>?",json(snapshot),Timestamp.from(clock.instant()),user.toString(),id.toString(),generation,Timestamp.from(clock.instant()))==1;});}
+ public boolean succeed(UUID user,UUID id,long generation,JsonNode snapshot){return tx.execute(s->{guard(user);var row=checked(user,id,generation);verifyAkshareReference(row,snapshot);boolean saved=jdbc.update("update forecast_request set state='SUCCEEDED',snapshot_json=?,error_code=null,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING' and snapshot_json is null and expires_at>?",json(snapshot),Timestamp.from(clock.instant()),user.toString(),id.toString(),generation,Timestamp.from(clock.instant()))==1;if(saved)outbox.completed(user,id,snapshot);return saved;});}
  public void fail(UUID user,UUID id,String code){fail(user,id,1,code);}
  public void fail(UUID user,UUID id,long generation,String code){tx.executeWithoutResult(s->{guard(user);checked(user,id,generation);jdbc.update("update forecast_request set state='FAILED',error_code=?,finished_at=?,fencing_revision=fencing_revision+1 where user_id=? and prediction_id=? and execution_generation=? and state='RUNNING'",code,Timestamp.from(clock.instant()),user.toString(),id.toString(),generation);});}
  private Map<String,Object> checked(UUID user,UUID id,long generation){var rows=jdbc.queryForList("select * from forecast_request where user_id=? and prediction_id=? for update",user.toString(),id.toString());if(rows.size()!=1||generation<1||((Number)rows.get(0).get("execution_generation")).longValue()!=generation)throw error("PREDICTION_REQUEST_CONFLICT",HttpStatus.CONFLICT);return rows.get(0);}

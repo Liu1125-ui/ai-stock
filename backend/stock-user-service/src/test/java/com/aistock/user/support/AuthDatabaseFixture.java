@@ -22,7 +22,7 @@ public final class AuthDatabaseFixture {
         }
         Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
         // This fixture rejects every database except the explicitly disposable isolated test database.
-        for(String table : new String[]{"position_operation_receipt","position","position_book","watchlist_market_queue","watchlist","user_audit","experiment_grant","login_session","registration_receipt","registration_dispatch","registration_challenge","user_account","auth_rate_bucket"}) {
+        for(String table : new String[]{"announcement_action","announcement","feedback_action","feedback_message","feedback_ticket","backtest_run","backtest_strategy","learning_quiz_attempt","risk_quiz_attempt","learning_favorite","user_preference","portfolio_valuation","portfolio_tx","portfolio_ledger","screening_run","screening_plan","watchlist_note","watchlist_group_member","simulation_import_operation","simulation_archive","simulation_order","simulation_trade_void","simulation_account","simulation_trade","watchlist_label","position_import_operation","position_operation_receipt","position","position_book","watchlist_market_queue","watchlist","user_audit","experiment_grant","login_session","registration_receipt","registration_dispatch","registration_challenge","user_account","auth_rate_bucket"}) {
             jdbc.update("delete from " + table);
         }
     }

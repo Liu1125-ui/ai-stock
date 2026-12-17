@@ -22,7 +22,7 @@ function setup() {
   useAuthStore.mockReturnValue(auth)
   useRouter.mockReturnValue({ push: vi.fn() })
   return mount(ProfilePage, {
-    global: { plugins: [ElementPlus], stubs: { EmailChangeForm: true, NotificationPreferences: true } },
+    global: { plugins: [ElementPlus], stubs: { EmailChangeForm: true, NotificationPreferences: true, PreferenceSettings: true } },
   })
 }
 

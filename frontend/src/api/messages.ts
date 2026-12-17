@@ -14,3 +14,7 @@ export const listAlertTriggers=(id:string,page=1)=>request<TriggerPage>(`/alerts
 export type EmailDeliveryState='PENDING'|'CHECKING'|'SENDING'|'RETRY_WAIT'|'SENT'|'FAILED'|'CANCELLED'|'EXPIRED'|'UNKNOWN'|'NOT_REQUESTED'|'NOT_RECORDED'
 export interface EmailDeliveryView {deliveryId:string|null;state:EmailDeliveryState;reasonCode:string|null;attempts:number;updatedAt:string|null;sentAt:string|null}
 export const getMessageEmailDelivery=(id:string)=>request<EmailDeliveryView>(`/messages/${encodeURIComponent(id)}/email-delivery`)
+export interface PredictionNotice {id:string;kind:'PREDICTION_COMPLETED'|'VERIFICATION_UPDATED';predictionId:string;instrumentId:string;title:string;body:string;createdAt:string;readAt:string|null}
+export interface NoticePage {items:PredictionNotice[];page:number;size:number;total:number;unreadCount:number}
+export const listNotices=(page=1,size=5,unreadOnly=false)=>request<NoticePage>(`/messages/notices?page=${page}&size=${size}&unreadOnly=${unreadOnly}`)
+export const markNoticeRead=(id:string)=>request<PredictionNotice>(`/messages/notices/${encodeURIComponent(id)}/read`,'PATCH',{})

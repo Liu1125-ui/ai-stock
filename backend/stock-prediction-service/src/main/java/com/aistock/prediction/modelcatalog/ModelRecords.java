@@ -50,6 +50,16 @@ public final class ModelRecords {
     public record ActionInput(UUID operationId,Long expectedRevision,Long expectedHeadRevision,String reason,Boolean researchLimitationsAcknowledged){}
     public record ActionResult(Version model,Head head,UUID eventId){}
     public record Event(UUID eventId,UUID operationId,UUID actorId,UUID modelId,String action,String reason,Instant createdAt){}
+    /**
+     * Administrator audit projection: never carries reason text or raw
+     * result_json. {@code traceId} is the derived audit trace (= operationId);
+     * service REGISTER events have no operation and therefore no trace.
+     */
+    public record ModelAudit(UUID eventId,UUID operationId,UUID modelId,UUID actorId,String actionCode,Instant occurredAt,String source,String traceId){
+        public ModelAudit(UUID eventId,UUID operationId,UUID modelId,UUID actorId,String actionCode,Instant occurredAt,String source){
+            this(eventId,operationId,modelId,actorId,actionCode,occurredAt,source,operationId==null?null:operationId.toString());
+        }
+    }
     public record Operation(UUID actorId,String requestHash,ActionResult result){}
     public static BusinessException invalid(){return new BusinessException("MODEL_REGISTRATION_INVALID","模型登记参数不正确",HttpStatus.BAD_REQUEST);}
     public static BusinessException conflict(String code){return new BusinessException(code,"模型或推荐状态已变化，请刷新后重试",HttpStatus.CONFLICT);}

@@ -10,6 +10,7 @@ final class ModelDatabaseFixture {
         var ds=new DriverManagerDataSource(url,"root",password);ds.setDriverClassName("com.mysql.cj.jdbc.Driver");jdbc=new JdbcTemplate(ds);
         if(!"stock_prediction_test".equals(jdbc.queryForObject("select database()",String.class)))throw new IllegalStateException("Wrong test DB");
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        jdbc.update("delete from prediction_notice_outbox");
         jdbc.update("delete from training_submission_item");
         jdbc.update("delete from training_submission");
         jdbc.update("delete from comparison_ai_operation");jdbc.update("delete from comparison_ai_result");

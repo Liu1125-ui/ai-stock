@@ -47,6 +47,16 @@ public final class RateLimitService {
                 limit("REGISTER_SOURCE",source,policy.sourceSendLimit(),3600,0),
                 limit("EMAIL_CHANGE_OWNER",owner,policy.emailSendLimit(),3600,policy.sendCooldownSeconds())),now);
     }
+    public void reservePasswordReset(String email,String source,Instant now) {
+        requireSource(source);
+        String normalized=normalizeOrCountSource(email,source,now,"PASSWORD_RESET_SOURCE",policy.sourceSendLimit(),3600);
+        reserve(List.of(limit("PASSWORD_RESET_EMAIL",normalized,policy.emailSendLimit(),3600,policy.sendCooldownSeconds()),
+                limit("PASSWORD_RESET_SOURCE",source,policy.sourceSendLimit(),3600,0)),now);
+    }
+    public void limitPasswordResetSubmission(String source,Instant now) {
+        requireSource(source);
+        reserve(List.of(limit("PASSWORD_RESET_SUBMIT",source,30,60,0)),now);
+    }
     public void recordLoginFailure(String email, String source, Instant now) {
         requireSource(source);
         String normalized = normalizeOrCountSource(email, source, now, "LOGIN_SOURCE", policy.sourceLoginFailures(), 900);

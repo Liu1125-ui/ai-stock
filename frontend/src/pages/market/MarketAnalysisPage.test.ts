@@ -1,7 +1,8 @@
-import {expect,it,vi} from 'vitest'
+﻿import {expect,it,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import {createRouter,createMemoryHistory} from 'vue-router'
 import ElementPlus from 'element-plus'
+import {createPinia} from 'pinia'
 import MarketAnalysisPage from './MarketAnalysisPage.vue'
 import * as api from '../../api/market'
 import {prepareViewedDaily} from '../../api/watchlist'
@@ -17,7 +18,7 @@ it('does not show the prior stock name when a new route fails',async()=>{
  vi.mocked(api.daily).mockResolvedValue({instrumentId:'SH600030',state:'EMPTY',versionId:null,provider:null,priceBasis:'RAW',lastTradeDate:null,fetchedAt:null,checkedThrough:null,requestedRange:{from:'2026-07-01',to:'2026-09-30'},actualRange:null,quality:'UNKNOWN',freshness:'UNKNOWN',lastUpdateError:null,formulaVersion:'tech-v1',missingTradingDates:[],explanation:'无日线',bars:[]})
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:MarketAnalysisPage}]})
  await router.push('/market/SH600030');await router.isReady()
- const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
+ const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus,createPinia()],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
  try{
   await flushPromises();expect(wrapper.find('h1').text()).toBe('旧股票名称');expect(wrapper.find('a[href*=comparisons]').attributes('href')).toContain('SH600030')
   await router.push('/market/SZ000002');await flushPromises()
@@ -35,7 +36,7 @@ it('shows availability before the chart and keeps the full basis after the analy
  vi.mocked(api.daily).mockResolvedValue({instrumentId,versionId,state:'AVAILABLE',provider:'Baostock',priceBasis:'RAW',lastTradeDate:date,fetchedAt:null,checkedThrough:null,requestedRange:{from:'2026-07-01',to:date},actualRange:{from:date,to:date},quality:'COMPLETE',freshness:'STALE',lastUpdateError:null,formulaVersion:'tech-v1',missingTradingDates:['2026-09-29'],explanation:'已保留上次发布数据',bars:[bar]})
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:MarketAnalysisPage}]})
  await router.push('/market/'+instrumentId)
- const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockValuationPanel:true,StockAiAnalysisPanel:{template:'<section><h2>AI股票分析</h2></section>'}}}})
+ const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus,createPinia()],stubs:{MarketChart:true,StockValuationPanel:true,StockAiAnalysisPanel:{template:'<section><h2>AI股票分析</h2></section>'}}}})
  try{
   await flushPromises()
   expect(wrapper.get('.stock-meta').text()).toContain(instrumentId)
@@ -58,7 +59,7 @@ it('queues a missing daily window once for a verified Shanghai stock outside the
  vi.mocked(prepareViewedDaily).mockResolvedValue({state:'PREPARING'})
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/market/:id',component:MarketAnalysisPage}]})
  await router.push('/market/'+instrumentId)
- const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
+ const wrapper=mount(MarketAnalysisPage,{global:{plugins:[router,ElementPlus,createPinia()],stubs:{MarketChart:true,StockAiAnalysisPanel:true}}})
  try {
   await flushPromises()
   expect(prepareViewedDaily).toHaveBeenCalledExactlyOnceWith(instrumentId)

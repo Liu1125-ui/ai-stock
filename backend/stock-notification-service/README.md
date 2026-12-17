@@ -12,3 +12,7 @@ A阶段本机验收已完成，记录见docs/verification-sdd006a.md。内部响
 
 ## SDD006C当前能力（2026-10-12）
 预警邮件已接入独立事务决策、固定正文加密、账号/规则/偏好核验、有限退避与UNKNOWN保护，新增本人只读状态接口。邮件外发工作器默认且本机实际关闭，无外发维护继续运行；注册验证码独立保留。后端536/前端107/算法76通过、V4已部署，真实预警邮件和浏览器视觉验收仍待完成。前述A/B段落是历史阶段范围，以../../docs/verification-sdd006c.md为准。
+
+C 批（2026-12-16）扩展技术预警：技术窗口升级为最近 21 个正常交易日（历史窗口均不含当日），新增成交量达到前五日均量两倍、连续 3 个交易日收盘涨跌、收盘突破前 20 日最高价/最低价；组合代码按 `UP/DOWN_VOLUME_RISE3/FALL3_BRKUP/BRKDOWN` 固定顺序以 `_` 连接，无命中 `NONE`。通知库迁移 **V11** 将 `technical_subscription.result_code` 与 `technical_signal.result_code` 扩为 `VARCHAR(64)`。同股同日主键去重：重复检查不新增记录、不改写原代码、不重复发信；站内列表与邮件正文按组合代码生成中文说明，邮件仅说明技术条件、不自动下单。前端 `ServerSignals`/`TechnicalCheck` 同步条件说明与最近 21 根窗口。
+
+G 批（2026-12-16）扩展收盘复盘：通知库迁移 **V12** 为 `closing_preference` 增加 `simulation`/`verification`（默认 false/true，旧行兼容），为 `closing_digest` 增加自选覆盖、涨跌/预警计数、核验与模拟结构化列；`GET/POST /api/v1/messages/closing` 响应增加 `weekly`（最近 8 个有数据交易周，周一至周五、缺日不补造、周收益按首末模拟净值与净现金流计算，不发周邮件）。正文按开关加入模拟表现与预测核验摘要；内部读取用户 `closing-simulation` 与预测 `closing/{owner}/{day}` 扩展计数；同一用户同一交易日通过 `closing_digest` 条件占用最多投递一封（`ACCEPTED/UNKNOWN/REJECTED` 不重发），隔离 SMTP 接收器与并发测试见 `CloseDigestIntegrationTest`。细节见 `docs/superpowers/specs/2026-12-16-batch-g.md`。

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {dailyReview} from './dailyReview'
 import PageState from '../../components/PageState.vue'
 import {onMounted,onBeforeUnmount,watch,ref,computed} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
@@ -9,19 +10,43 @@ import {useWatchlistStore} from '../../stores/watchlist'
 import StockValuationPanel from '../../components/market/StockValuationPanel.vue'
 import MarketChart from '../../components/market/MarketChart.vue'
 import PilotLiveQuote from '../../components/market/PilotLiveQuote.vue'
+import StockContext from './StockContext.vue'
 import StockAiAnalysisPanel from './StockAiAnalysisPanel.vue'
 import {formatDecimal} from '../../components/market/format'
+import {indicatorTexts,type ExplanationStyle} from './indicatorExplanation'
+import {useAuthStore} from '../../stores/auth'
+import {usePreferencesStore} from '../../stores/preferences'
 const route=useRoute(),router=useRouter(),stock=ref<Instrument|null>(null),history=ref<DailyResponse|null>(null),error=ref(''),actionError=ref(''),busy=ref(false),actionBusy=ref(false),watchlist=useWatchlistStore()
 const id=computed(()=>String(route.params.id||''))
 const aShare=computed(()=>/^(SH|SZ)[0-9]{6}$/.test(id.value))
+import {usePredictionCatalog} from '../../components/market/predictionCatalog'
+const catalog=usePredictionCatalog()
+const eligible=computed(()=>aShare.value && stock.value && stock.value.forecastCapability!=='UNAVAILABLE')
+const ready=computed(()=>eligible.value && !busy.value && history.value?.state==='AVAILABLE' && catalog.canSubmit(id.value,stock.value?.summary))
+const reason=computed(()=>{
+ if(busy.value)return '正在读取行情…'
+ if(error.value||!stock.value)return '行情未确认，暂无法判断能否预测'
+ if(!eligible.value)return stock.value.forecastReason||'该标的暂不支持五日预测'
+ if(history.value?.state!=='AVAILABLE')return '暂缺已发布日线，等待行情更新'
+ if(catalog.loading.value)return '正在确认能否预测'
+ if(catalog.failed.value)return '暂无法确认能否预测'
+ return catalog.reason(id.value,stock.value.summary)
+})
 const priceUnit=computed(()=>stock.value?.priceUnit==='HKD'?'港元':stock.value?.priceUnit==='POINTS'?'点':stock.value?.priceUnit==='CNY'?'人民币':'')
 const returnList=computed(()=>listReturn(route.query.from))
 const analysisContext=computed(()=>{
  const target=analysisReturn(route.fullPath.split('#')[0],id.value)
  return target?contextPath(target):'/market/'+id.value
 })
-const period=computed<'3m'|'6m'|'1y'>({
- get(){return route.query.period==='6m'||route.query.period==='1y'?route.query.period:'3m'},
+const fullscreen=typeof document!=='undefined'&&document.fullscreenEnabled
+async function toggleChart(e:MouseEvent){
+ const box=(e.currentTarget as HTMLElement).parentElement
+ if(document.fullscreenElement)await document.exitFullscreen()
+ else await box?.requestFullscreen()
+ window.dispatchEvent(new Event('resize'))
+}
+const period=computed<'1m'|'3m'|'6m'|'1y'>({
+ get(){return route.query.period==='1m'||route.query.period==='6m'||route.query.period==='1y'?route.query.period:'3m'},
  set(value){
   const query:Record<string,string>={}
   if(value!=='3m')query.period=value
@@ -42,8 +67,38 @@ const marketStatus=computed(()=>{
 function indicatorValue(value:string|null,places:number,tradeStatus:number){
  return value===null?(tradeStatus===0?'停牌':'样本不足'):formatDecimal(value,places)
 }
+const auth=useAuthStore(),prefs=usePreferencesStore()
+const styleOverride=ref<ExplanationStyle|null>(null)
+const activeStyle=computed<ExplanationStyle>(()=>styleOverride.value??prefs.value?.explanationStyle??'PLAIN')
+const explanationTexts=computed(()=>indicatorTexts(activeStyle.value))
+const latestBar=computed(()=>history.value?.bars.length?history.value.bars[history.value.bars.length-1]:null)
+const indicatorRows=computed(()=>{
+ const bar=latestBar.value
+ if(!bar)return [
+  {id:'ma',label:'MA5',value:'—'},
+  {id:'macd',label:'MACD',value:'—'},
+  {id:'rsi',label:'RSI14',value:'—'},
+ ]
+ return [
+  {id:'ma',label:'MA5',value:indicatorValue(bar.ma5,4,bar.tradeStatus)},
+  {id:'macd',label:'MACD',value:indicatorValue(bar.macd,4,bar.tradeStatus)},
+  {id:'rsi',label:'RSI14',value:indicatorValue(bar.rsi14,2,bar.tradeStatus)},
+ ]
+})
+const indicatorUnavailable=computed(()=>{
+ if(busy.value)return '数据日期：正在读取行情…'
+ if(error.value)return '数据日期：暂不可用（行情读取失败）'
+ if(!history.value)return '数据日期：暂不可用（暂无行情数据）'
+ if(history.value.state==='NO_DATA')return '数据日期：暂不可用（暂无已发布日线）'
+ if(!history.value.bars.length)return '数据日期：暂不可用（所选期间没有日线）'
+ return ''
+})
+const explanationOrigin=computed(()=>(route.fullPath.split('#')[0]||route.path)+'#indicator-guide')
+function chooseExplanationStyle(style:ExplanationStyle){styleOverride.value=style}
+function learningLink(articleId:string){return {path:'/learn',query:{article:articleId,from:explanationOrigin.value}}}
+watch(()=>auth.profile?.userId,userId=>{if(userId)void prefs.ensure(userId).catch(()=>{})},{immediate:true})
 let sequence=0
-function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
+function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='1m'?1:period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
 const preparationNote=ref('')
 let requestedStock=''
 let pollTimer:ReturnType<typeof setTimeout>|undefined
@@ -68,6 +123,8 @@ function pollDaily(target:string, currentView:number, attempts=5){
    if(sequence===currentLoad&&period.value===currentPeriod&&updated.instrumentId===target&&updated.bars.length){
     history.value=updated
     preparationNote.value=''
+    const refreshed=await instrument(target)
+    if(sequence===currentLoad&&id.value===target&&view===currentView)stock.value=refreshed
     return
    }
   }catch{
@@ -123,6 +180,8 @@ async function toggle(){const target=id.value;actionBusy.value=true;actionError.
 onMounted(()=>{void load();void watchlist.load(1).catch(()=>{})});watch(id,()=>{actionError.value='';resetPreparation()})
 onBeforeUnmount(()=>{sequence++;resetPreparation()})
 watch([id,period],()=>void load())
+const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.missingTradingDates?.length
+  ? dailyReview(history.value.bars) : null)
 </script>
 <template>
   <main class="analysis-page">
@@ -130,58 +189,93 @@ watch([id,period],()=>void load())
       <div>
         <router-link :to="returnList || '/'">{{ returnList?.path==='/watchlist'?'← 返回自选股':'← 返回行情' }}</router-link>
         <h1>{{ stock?.displayName || id }}</h1>
-        <p class="stock-meta">{{ stock?.code || id }}<template v-if="priceUnit"> · {{ priceUnit }}</template> · {{ stock?.listingStatus==='UNKNOWN'?'状态待核验':stock?.listingStatus||'状态待核验' }}</p>
+        <p class="stock-meta">{{ stock?.code || id }}<template v-if="priceUnit"> · {{ priceUnit }}</template><template v-if="history?.lastTradeDate"> · 行情截至 {{history.lastTradeDate}}</template></p>
       </div>
-      <div class="head-actions">
-        <router-link v-if="aShare" class="stock-action" :to="{path:'/comparisons',query:{ids:id}}">加入对比</router-link>
-        <router-link v-if="aShare" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
-        <el-button v-if="aShare||id==='HK00700'" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
-        <router-link v-if="aShare" class="stock-action primary" :to="stockRoute('/market/'+id+'/predict',analysisContext)">发起预测</router-link>
+      <div class="forecast-status" aria-live="polite">
+        <router-link v-if="ready" class="stock-action primary" :to="stockRoute('/market/'+id+'/predict',analysisContext)">发起五日预测</router-link>
+        <template v-else>{{reason}}
+          <button v-if="eligible && catalog.failed.value && history?.state==='AVAILABLE'" @click="catalog.reload()">重试</button>
+        </template>
       </div>
     </header>
     <PageState v-if="actionError" kind="error" :message="'未能确认自选股操作。'+actionError"/>
 
     <section class="analysis-panel status-panel" aria-labelledby="market-status-heading">
-      <h2 id="market-status-heading">行情状态</h2><PilotLiveQuote v-if="id==='HK00700'"/><p v-if="stock?.forecastCapability==='UNAVAILABLE'">{{stock.forecastReason}}</p>
+      <h2 id="market-status-heading">行情状态</h2><PilotLiveQuote v-if="id==='HK00700'"/>
       <PageState v-if="busy" kind="loading" message="正在加载已发布行情…"/>
       <PageState v-else-if="error" kind="error" :message="'读取股票资料或日线失败。'+error" action-label="重新读取行情" @action="load"/>
       <template v-else-if="history">
         <dl class="market-meta">
           <div><dt>更新核验</dt><dd>{{ marketStatus }}</dd></div>
-          <div><dt>行情截止日</dt><dd>{{ history.lastTradeDate || '暂无' }}</dd></div>
+
           <div><dt>数据来源</dt><dd>{{ history.provider==='akshare-sina'?'新浪行情（AKShare）':history.provider || '暂无' }}</dd></div>
         </dl>
         <p v-if="preparationNote" role="status" class="data-note">{{ preparationNote }}</p>
         <el-button v-if="preparationNote" size="small" @click="load">查看最新日线</el-button>
         <el-alert v-if="history.lastUpdateError" :title="'最近更新未完成。'+history.lastUpdateError" type="warning" :closable="false"/>
       </template>
+      <div class="head-actions">
+        <router-link v-if="aShare" class="stock-action" :to="{path:'/comparisons',query:{ids:id}}">加入对比</router-link>
+        <router-link v-if="aShare" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
+        <el-button v-if="aShare||id==='HK00700'" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
+
+      </div>
     </section>
 
     <section class="analysis-panel" aria-labelledby="stock-daily-heading">
       <div class="section-head">
         <h2 id="stock-daily-heading" tabindex="-1">日线与技术指标</h2>
-        <el-segmented v-model="period" :options="[{label:'近三个月',value:'3m'},{label:'近半年',value:'6m'},{label:'近一年',value:'1y'}]" aria-label="行情查询范围"/>
+        <el-segmented v-model="period" :options="[{label:'近一个月',value:'1m'},{label:'近三个月',value:'3m'},{label:'近半年',value:'6m'},{label:'近一年',value:'1y'}]" aria-label="行情查询范围"/>
       </div>
       <template v-if="!busy&&history">
-        <MarketChart v-if="history.bars.length" :response="history"/>
+        <section v-if="history.bars.length" class="chart-focus">
+<button v-if="fullscreen" @click="toggleChart">切换全屏</button>
+<MarketChart :response="history"/></section>
         <PageState v-else kind="empty" :message="history.state==='NO_DATA'?'暂无已发布日线。':'所选期间没有日线，可切换时间范围。'"/>
       </template>
-      <dl class="indicator-guide" aria-label="技术指标说明">
-        <div>
-          <dt>MA · 移动平均线</dt>
-          <dd>把最近 5、10 或 20 个有成交的交易日的收盘价取平均，便于观察一段时间内的价格走势。</dd>
+      <details v-if="review" class="daily-review">
+        <summary>量价诊断与价格区间 · {{review.last.date}}</summary>
+        <p>MA5 {{review.last.ma5 ?? '—'}} · MA20 {{review.last.ma20 ?? '—'}} · MACD {{review.last.macd ?? '—'}} · RSI14 {{review.last.rsi14 ?? '—'}}</p>
+        <p v-if="review.volume!==null">当日成交量为前 5 个成交日均量的 {{review.volume.toFixed(2)}} 倍。</p>
+        <p v-else>成交量数据不足或前 5 日均量为零。</p>
+        <p>日收益率波动（总体标准差） · 20 日 {{review.short===null?'—':review.short.toFixed(2)+'%'}} · 60 日 {{review.long===null?'—':review.long.toFixed(2)+'%'}}</p>
+        <p v-for="(range,index) in review.ranges" :key="index">
+          <template v-if="range">{{range.n}} 日区间 {{range.low}} 至 {{range.high}} · {{range.position===null?'区间内无振幅':'收盘价位于区间的 '+range.position.toFixed(1)+'%（低至高）'}}</template>
+          <template v-else>{{index===0?20:60}} 日区间数据不足，可尝试扩大时间范围。</template>
+        </p>
+        <small>仅使用所选期间有成交的未复权日线，除权除息可能影响结果。区间仅描述历史高低点。缺少数据用 — 表示。</small>
+      </details>
+      <p v-else-if="history?.missingTradingDates?.length" class="hint">日线有缺口，暂不计算量价诊断和价格区间。</p>
+      <section id="indicator-guide" class="indicator-panel" aria-label="技术指标说明" data-test="indicator-guide">
+        <div class="indicator-head">
+          <div>
+            <h3>指标通俗解读</h3>
+            <p v-if="latestBar" class="data-note" data-test="indicator-date">数据日期：{{ latestBar.date }}</p>
+            <p v-else class="data-note" data-test="indicator-date">{{ indicatorUnavailable }}</p>
+          </div>
+          <div class="style-switch" role="group" aria-label="解读口径">
+            <button type="button" data-test="indicator-style-plain" :aria-pressed="activeStyle==='PLAIN'" @click="chooseExplanationStyle('PLAIN')">通俗</button>
+            <button type="button" data-test="indicator-style-pro" :aria-pressed="activeStyle==='PRO'" @click="chooseExplanationStyle('PRO')">专业</button>
+          </div>
         </div>
-        <div>
-          <dt>MACD · 趋势与动能</dt>
-          <dd>比较 12 日和 26 日指数移动平均线，再用 9 期信号线对照，观察短期与较长期趋势的差距及变化。</dd>
-        </div>
-        <div>
-          <dt>RSI · 相对强弱指标</dt>
-          <dd>用 0 到 100 表示近期上涨相对于下跌的强弱。RSI14 使用 14 期平滑计算，数值越高，近期上涨相对越强。</dd>
-        </div>
-      </dl>
+        <dl class="indicator-values" data-test="indicator-values">
+          <div v-for="row in indicatorRows" :key="row.id">
+            <dt>{{ row.label }}</dt>
+            <dd :data-test="'indicator-value-'+row.id">{{ row.value }}</dd>
+          </div>
+        </dl>
+        <dl class="indicator-guide" data-test="indicator-explanations">
+          <div v-for="item in explanationTexts" :key="item.id" :data-test="'indicator-guide-'+item.id">
+            <dt>{{ item.name }}</dt>
+            <dd>{{ item.text }}</dd>
+            <dd class="guide-link"><router-link :to="learningLink(item.articleId)">查看条目</router-link></dd>
+          </div>
+        </dl>
+        <p class="data-note">基础释义来自本地固定说明，不调用模型、不计费；数值沿用日线口径，停牌或样本不足时不显示推算值。</p>
+      </section>
     </section>
 
+    <StockContext v-if="aShare&&stock&&!busy" :id="id"/>
     <StockAiAnalysisPanel v-if="aShare&&history&&!busy" :instrument-id="id" :range-from="history.requestedRange.from" :range-to="history.requestedRange.to" :market-version-id="history.versionId" :has-bars="history.bars.some(x=>x.tradeStatus===1)"/>
 
     <section v-if="history&&!busy" class="analysis-panel" aria-labelledby="market-basis-heading">
@@ -228,21 +322,36 @@ watch([id,period],()=>void load())
 <style scoped>
 .analysis-page{max-width:1180px;margin:auto;padding:30px 24px 80px}
 .analysis-head,.head-actions,.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.analysis-head h1{font-size:32px;margin:6px 0}
+.analysis-head h1{font-size:clamp(24px,4vw,30px);margin:4px 0}
+.head-actions{justify-content:flex-start;margin-top:8px;gap:8px}
+.forecast-status{font-weight:600;overflow-wrap:anywhere}
+.forecast-status button{color:var(--accent);background:transparent;border:none;cursor:pointer;padding:10px}
 .stock-meta,.data-note,dt{color:var(--muted);font-size:14px}
 .stock-meta{margin:0}
 .stock-action{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
-.stock-action.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.stock-action.primary{background:var(--action-bg,var(--accent));border-color:var(--accent);color:#fff}
 .analysis-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:20px}
 .analysis-panel h2{font-size:20px;margin:0}
 .status-panel{padding-block:16px}
 .market-meta{display:flex;gap:8px 36px;flex-wrap:wrap;margin:10px 0 0}
 .market-meta dd{margin:0;font-weight:600}
 .status-panel .el-alert{margin-top:12px}
+.indicator-panel{margin-top:16px;border-top:1px solid var(--border);padding-top:14px;min-width:0}
+.indicator-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.indicator-head h3{font-size:17px;margin:0 0 4px}
+.style-switch{display:flex;gap:6px;flex-wrap:wrap}
+.style-switch button{font:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+.style-switch button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700;background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.style-switch button:focus-visible,.guide-link a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.indicator-values{display:flex;gap:8px 20px;flex-wrap:wrap;margin:10px 0 0}
+.indicator-values>div{display:flex;gap:6px;align-items:baseline}
+.indicator-values dt{font-weight:600}
+.indicator-values dd{margin:0;font-variant-numeric:tabular-nums}
 .indicator-guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 0}
-.indicator-guide>div{border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.indicator-guide>div{border:1px solid var(--border);border-radius:8px;padding:10px 12px;min-width:0}
 .indicator-guide dt{color:var(--ink);font-weight:700}
-.indicator-guide dd{margin:4px 0 0;color:var(--muted);font-size:14px}
+.indicator-guide dd{margin:4px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.guide-link a{display:inline-flex;min-height:44px;align-items:center;color:var(--accent)}
 details summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
 .data-basis{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}
 .data-basis dd{margin:0;overflow-wrap:anywhere}
@@ -253,8 +362,13 @@ th,td{text-align:right;border-bottom:1px solid var(--border);padding:8px;white-s
 th:first-child,td:first-child{text-align:left}
 @media(max-width:680px){
   .analysis-page{padding:22px 16px}
+  .section-head :deep(.el-segmented){max-width:100%;min-width:0}
+  .section-head :deep(.el-segmented__item){padding-inline:4px;min-height:40px}
+  .section-head :deep(.el-segmented__item-label){font-size:13px}
   .analysis-panel{padding:16px}
   .head-actions{justify-content:flex-start}
   .indicator-guide{grid-template-columns:1fr}
 }
 </style>
+
+<style scoped>.daily-review{margin:1rem 0;padding:1rem;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere;line-height:1.6}.daily-review summary{cursor:pointer;font-weight:600}.chart-focus:fullscreen{background:light-dark(white,#172231);padding:3vw;overflow:auto}</style>

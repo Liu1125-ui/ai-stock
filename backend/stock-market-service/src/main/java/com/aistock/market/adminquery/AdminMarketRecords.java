@@ -22,4 +22,19 @@ public final class AdminMarketRecords {
     public record CalendarDay(LocalDate date,boolean open) {}
     public record DateFinding(String count,List<LocalDate> sampleDates,boolean truncated) {}
     public record Diagnostics(String state,String calendarEvidence,LocalDate effectiveFrom,LocalDate effectiveTo,String outsideCoverageDays,String barDays,String tradedRowDays,String suspendedRowDays,String knownOpenDays,String unknownCalendarDays,DateFinding suspectedMissingOpenDays,DateFinding barsOnClosedDays,DateFinding invalidRowDays) {}
+    /** 38 数据质量：某个缺失原因的计数与样本（samples 为缺失明细中的证券代码，每原因最多 10 个）。 */
+    public record QualityReason(String code,int count,List<String> samples) {}
+    /** 38 数据质量：单只缺失证券及原因。 */
+    public record QualityMissing(String instrumentId,String reason) {}
+    /** 失败任务跳转查询：不在本服务跨库查询调度库，只给出 /admin/tasks 的精确筛选 query 与链接。 */
+    public record FailedTaskQuery(String type,String state,LocalDate createdFrom,LocalDate createdTo,String path,String query,String link) {}
+    /**
+     * 38 数据质量只读报告。coveragePercent 在 expectedCount=0 时为 null（不把空市场伪装成 100%）；
+     * missing 按 instrument_id 升序且最多 detailLimit 条；covered+missing=expected 且 sum(reasons.count)=missing。
+     */
+    public record QualityReport(Instant queriedAt,String definitionVersion,String market,LocalDate date,int expectedCount,int coveredCount,int missingCount,BigDecimal coveragePercent,List<QualityReason> reasons,List<QualityMissing> missing,int detailLimit,boolean detailTruncated,FailedTaskQuery failedTasks,List<MarketDataQuality.TypeCoverage> bySecurityType) {
+        public QualityReport(Instant queriedAt,String definitionVersion,String market,LocalDate date,int expectedCount,int coveredCount,int missingCount,BigDecimal coveragePercent,List<QualityReason> reasons,List<QualityMissing> missing,int detailLimit,boolean detailTruncated,FailedTaskQuery failedTasks) {
+            this(queriedAt,definitionVersion,market,date,expectedCount,coveredCount,missingCount,coveragePercent,reasons,missing,detailLimit,detailTruncated,failedTasks,List.of());
+        }
+    }
 }

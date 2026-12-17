@@ -1,5 +1,6 @@
 export interface Profile {userId:string;email:string;nickname:string;role:'USER'|'ADMIN';status:'ENABLED'|'DISABLED';emailVerified:boolean;experimentAllowed:boolean;revision:number;avatarStyle?:string|null;avatarImage?:string|null}
 export interface Challenge {challengeId:string;expiresAt:string;resendAfter:string;state:'PENDING'|'ACCEPTED'|'SENT'|'FAILED'|'EXPIRED'}
+export interface PasswordResetChallenge {challengeId:string;expiresAt:string;resendAfter:string}
 export class ApiError extends Error {constructor(public code:string,message:string,public status:number,public data?:unknown){super(message)}}
 let authenticationGeneration=0
 function requireAuthenticationGeneration(generation:number){if(generation!==authenticationGeneration)throw new ApiError('AUTH_CONTEXT_CHANGED','账号状态已变更，旧请求已停止，请重新操作',0)}
@@ -23,7 +24,7 @@ export async function request<T>(path:string,method='GET',body?:unknown,retried=
  requireAuthenticationGeneration(generation)
  if(!response.ok){
   if(response.status===403&&payload.code==='ACCESS_DENIED'&&method!=='GET'&&!retried){requireAuthenticationGeneration(generation);resetCsrf();await refreshCsrf();requireAuthenticationGeneration(generation);return request<T>(path,method,body,true,generation)}
-  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/messages')||path.startsWith('/alerts')||path.startsWith('/notification-preferences')||path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/instruments')||path.startsWith('/predictions')||path.startsWith('/training-submissions')||path.startsWith('/stock-questions')||path.startsWith('/stock-analyses')||path.startsWith('/comparison-explanations')||path.startsWith('/comparisons')||path.startsWith('/portfolio-questions')||path.startsWith('/portfolio-analyses')||path==='/models'))window.dispatchEvent(new Event('aistock:auth-required'))}
+  if(response.status===401){csrf=undefined;if(payload.code==='AUTH_REQUIRED'&&(path.startsWith('/messages')||path.startsWith('/alerts')||path.startsWith('/notification-preferences')||path.startsWith('/users/')||path.startsWith('/admin/')||path.startsWith('/feedback')||path.startsWith('/announcements')||path.startsWith('/instruments')||path.startsWith('/predictions')||path.startsWith('/training-submissions')||path.startsWith('/stock-questions')||path.startsWith('/stock-analyses')||path.startsWith('/comparison-explanations')||path.startsWith('/comparisons')||path.startsWith('/portfolio-questions')||path.startsWith('/portfolio-analyses')||path.startsWith('/model-evaluation')||path==='/models'))window.dispatchEvent(new Event('aistock:auth-required'))}
   throw new ApiError(payload.code,payload.message||'操作未完成',response.status)
  }
  return payload.data
@@ -40,6 +41,11 @@ export async function confirmEmailChange(challengeId:string,code:string){
 }
 export const me=()=>request<Profile>('/users/me')
 export const requestChallenge=(email:string)=>request<Challenge>('/auth/registration-challenges','POST',{email})
+export const requestPasswordReset=(email:string)=>request<PasswordResetChallenge>('/auth/password-reset-challenges','POST',{email})
+export async function confirmPasswordReset(challengeId:string,code:string,password:string){
+ await request<void>('/auth/password-reset','POST',{challengeId,code,password})
+ invalidateAuthenticatedRequests()
+}
 export const challengeStatus=(id:string)=>request<Challenge>('/auth/registration-challenges/'+encodeURIComponent(id))
 export const register=(form:{registrationRequestId:string;challengeId:string;email:string;code:string;password:string;nickname:string})=>request<{userId:string;replayed:boolean}>('/auth/register','POST',form)
 export async function login(email:string,password:string){invalidateAuthenticatedRequests(false);const result=await request('/auth/login','POST',{email,password});invalidateAuthenticatedRequests();await refreshCsrf();return result}

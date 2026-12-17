@@ -51,7 +51,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(config->config
                     .requestMatchers("/api/v1/auth/**","/actuator/health","/api/v1/engineering/status","/internal/**").permitAll()
                     .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                    .requestMatchers("/api/v1/users/**").authenticated().anyRequest().denyAll())
+                    .requestMatchers("/api/v1/users/**","/api/v1/feedback/**","/api/v1/announcements").authenticated().anyRequest().denyAll())
                 .addFilterBefore(new OriginPolicy(origins,errors),CsrfFilter.class)
                 .addFilterBefore(new SessionAuthenticationFilter(sessions,errors),UsernamePasswordAuthenticationFilter.class);
         return http.build();

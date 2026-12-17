@@ -44,6 +44,16 @@ public final class AdminUserService {
             jdbc.update("update user_account set revision=revision+1 where user_id=?",target.toString());
             audit.success(operator,target,"EXPERIMENT_GRANT",trace,clock.instant());return profiles.view(users.findById(target).orElseThrow());});
     }
+  /** Read-only administrator audit query; the caller is re-verified against the database. */
+  public List<AuditView> audits(UUID operator,String traceId,int limit){
+  return audits(operator,traceId,null,limit);
+  }
+  /** Read-only administrator audit query with optional exact target filter. */
+  public List<AuditView> audits(UUID operator,String traceId,String targetId,int limit){
+  requireAdmin(operator,false);
+  AdminAuditQuery.validate(traceId,targetId,limit);
+  return audit.list(traceId,targetId,limit);
+  }
     private void requireAdmin(UUID id,boolean lock){
         var account=lock?users.lockById(id):users.findById(id);
         if(account.filter(a->a.role().equals("ADMIN")&&a.status().equals("ENABLED")).isEmpty())throw new BusinessException("ACCESS_DENIED","需要管理员权限",HttpStatus.FORBIDDEN);

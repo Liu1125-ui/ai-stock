@@ -3,6 +3,7 @@ import {flushPromises,mount} from '@vue/test-utils'
 import {createPinia} from 'pinia'
 import {beforeEach,expect,it,vi} from 'vitest'
 import * as api from '../../api/training'
+import {modelApplicability,modelComparison} from '../../api/modelEvaluation'
 import {useAuthStore} from '../../stores/auth'
 import TrainingPage from './TrainingPage.vue'
 
@@ -10,6 +11,7 @@ vi.mock('../../api/training',()=>({
   submitTraining:vi.fn(),trainingHistory:vi.fn(),trainingMetrics:vi.fn(),
   trainingOptions:vi.fn(),trainingStatus:vi.fn(),
 }))
+vi.mock('../../api/modelEvaluation',()=>({modelComparison:vi.fn(),modelApplicability:vi.fn()}))
 
 const requestId='00000000-0000-0000-0000-000000000001'
 const taskId='00000000-0000-0000-0000-000000000002'
@@ -28,6 +30,8 @@ function page(experimentAllowed:boolean){
 
 beforeEach(()=>{
   vi.resetAllMocks()
+  vi.mocked(modelComparison).mockResolvedValue({ruleVersion:'model-comparison-v1',notice:'仅作历史统计。',items:[],excluded:[]})
+  vi.mocked(modelApplicability).mockResolvedValue({ruleVersion:'model-applicability-v1',notice:'仅作历史统计。',marketStateRule:'近 20 个交易日涨跌幅不低于 2% 记为强势。',minSamples:10,groups:[],verifiedRecords:0,classifiedRecords:0,unclassifiedRecords:0,unclassifiedReasons:{}})
   sessionStorage.clear()
   vi.mocked(api.trainingHistory).mockResolvedValue({items:[record],nextCursor:null})
   vi.mocked(api.trainingOptions).mockResolvedValue(['five-day'])

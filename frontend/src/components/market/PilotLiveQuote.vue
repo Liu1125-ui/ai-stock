@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { pilotLiveQuote, type LiveQuote } from '../../api/market'
+import { pilotLiveQuote, type LiveQuote, type Summary } from '../../api/market'
 
+const props = defineProps<{ daily?: Summary }>()
+const fallback = computed(() => {
+  const d = props.daily
+  return d?.instrumentId === 'HK00700' && d.state === 'AVAILABLE' && d.lastTradeDate && d.close ? d : null
+})
 const quote = ref<LiveQuote>()
 const failed = ref(false)
 const labels: Record<LiveQuote['state'], string> = {
@@ -53,9 +58,13 @@ onBeforeUnmount(() => {
   <div class="live-quote" aria-label="腾讯控股盘中报价">
     <div>
       <strong v-if="quote?.price">{{ quote.price }} 港元</strong>
+      <template v-else-if="fallback">
+        <strong>{{ fallback.close }} 港元</strong>
+        <small>{{ fallback.lastTradeDate }} 未复权收盘价（非实时）</small>
+      </template>
       <span v-else>暂无报价</span>
     </div>
-    <small>{{ status }}</small>
+    <small>{{ !quote?.price && fallback ? '盘中：' : '' }}{{ status }}</small>
     <small v-if="quote?.quoteTime">富途 OpenD · {{ formatter.format(new Date(quote.quoteTime)) }}（港时）</small>
     <small v-if="quote?.price && (failed || quote.state !== 'LIVE')">上次收到的报价</small>
   </div>

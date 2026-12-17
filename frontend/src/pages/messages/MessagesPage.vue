@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ClosingDigest from './ClosingDigest.vue'
+import PredictionNotices from './PredictionNotices.vue'
+import RecentPredictions from '../../components/market/RecentPredictions.vue'
+import ServerSignals from '../../components/ServerSignals.vue'
 import PageState from '../../components/PageState.vue'
 import {ref,watch,onUnmounted} from 'vue'
 import {useAuthStore} from '../../stores/auth'
@@ -34,31 +38,35 @@ function formatMessageTime(value: string) {
       <header class="inbox-header">
         <div>
           <h1 id="inbox-title">消息中心</h1>
-          <p class="hint">查看触发的预警及当时的行情依据。</p>
+          <p class="hint">查看预测通知，以及触发的预警和当时的行情依据。</p>
         </div>
-        <el-button data-testid="refresh" :disabled="busy || loading" @click="load()">刷新消息</el-button>
+        <el-button data-testid="refresh" :disabled="busy || loading" @click="load()">刷新预警</el-button>
       </header>
+      <PredictionNotices v-if="auth.profile" :key="auth.profile.userId"/>
+      <ClosingDigest v-if="auth.profile" :key="auth.profile.userId"/>
+      <ServerSignals v-if="auth.profile" :key="auth.profile.userId" inbox/><RecentPredictions inbox-mode/>
 
+      <h2 class="section-title">预警消息</h2>
       <PageState v-if="error" kind="error" :message="error" />
       <div class="message-tools">
         <div class="message-filters" role="group" aria-label="消息筛选">
           <el-button :aria-pressed="!unreadOnly" :type="!unreadOnly ? 'primary' : 'default'" :disabled="busy" @click="filter(false)">
-            全部消息
+            全部预警
           </el-button>
           <el-button data-testid="unread-filter" :aria-pressed="unreadOnly" :type="unreadOnly ? 'primary' : 'default'" :disabled="busy" @click="filter(true)">
-            未读消息 <span class="unread-count">{{ unread }}</span>
+            未读预警 <span class="unread-count">{{ unread }}</span>
           </el-button>
         </div>
         <el-button data-testid="batch-read" :disabled="!selected.length || busy || loading" :loading="busy" @click="read([...selected], true)">
-          选中标为已读（{{ selected.length }} / 50）
+          选中预警标为已读（{{ selected.length }} / 50）
         </el-button>
       </div>
 
       <PageState v-if="loading" kind="loading" message="正在读取消息…" />
       <section v-else-if="!error && !rows.length" class="empty-inbox">
-        <h2>{{ unreadOnly ? '没有未读消息' : '暂无触发消息' }}</h2>
-        <p>{{ unreadOnly ? '切换到全部消息，可查看已有提醒。' : '预警满足触发条件后，提醒会出现在这里。' }}</p>
-        <button v-if="unreadOnly" type="button" class="empty-action" @click="filter(false)">查看全部消息</button>
+        <h2>{{ unreadOnly ? '没有未读预警' : '暂无预警消息' }}</h2>
+        <p>{{ unreadOnly ? '切换到全部预警，可查看已有提醒。' : '预警满足触发条件后，提醒会出现在这里。' }}</p>
+        <button v-if="unreadOnly" type="button" class="empty-action" @click="filter(false)">查看全部预警</button>
         <router-link v-else data-testid="empty-alerts" class="empty-action" to="/alerts">查看预警规则</router-link>
       </section>
 
@@ -107,6 +115,7 @@ function formatMessageTime(value: string) {
 }
 .inbox-header, .message-tools { justify-content: space-between }
 .inbox-header .hint { margin: 0; line-height: 1.6 }
+.section-title { margin: 26px 0 0; font-size: 20px }
 .message-tools {
   margin: 24px 0 20px;
   padding-block: 12px;
@@ -148,7 +157,7 @@ function formatMessageTime(value: string) {
   font-size: 13px;
   white-space: nowrap;
 }
-.is-unread .read-status { background: #eaf0ff; color: var(--accent); font-weight: 600 }
+.is-unread .read-status { background:light-dark(#eaf0ff,#22334b); color: var(--accent); font-weight: 600 }
 .message-date { margin: 0; color: var(--muted); font-size: 13px }
 .message-time { font-variant-numeric: tabular-nums }
 .message-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border) }

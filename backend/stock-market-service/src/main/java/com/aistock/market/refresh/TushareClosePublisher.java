@@ -16,6 +16,7 @@ import java.util.HexFormat;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -30,23 +31,41 @@ class TushareClosePublisher {
     private final PublicationService publication;
     private final Clock clock;
     private final List<String> scope;
+    private final boolean publishAll;
 
+    @Autowired
     TushareClosePublisher(TushareCloseLedger ledger, CalendarService calendars, MarketVersionRepository versions,
             PublicationService publication, Clock clock,
             @Value("${MARKET_TUSHARE_CLOSE_PUBLISH_ENABLED:false}") boolean enabled,
-            @Value("${MARKET_TUSHARE_READ_CANARY:}") String canary) {
+            @Value("${MARKET_TUSHARE_READ_CANARY:}") String canary,
+            @Value("${MARKET_TUSHARE_CLOSE_PUBLISH_ALL:false}") boolean publishAll) {
         this.ledger = ledger;
         this.calendars = calendars;
         this.versions = versions;
         this.publication = publication;
         this.clock = clock;
-        scope = enabled && !canary.isBlank()
-                ? Arrays.stream(canary.split(",", -1)).map(String::strip).distinct().sorted().toList()
-                : List.of();
+        this.publishAll = publishAll;
+        if (enabled && publishAll) {
+            scope = ledger.directory().stream()
+                    .filter(stock -> stock.matches("(SH|SZ)[0-9]{6}"))
+                    .sorted().toList();
+        } else if (enabled && !canary.isBlank()) {
+            scope = Arrays.stream(canary.split(",", -1)).map(String::strip).distinct().sorted().toList();
+        } else {
+            scope = List.of();
+        }
         if (scope.stream().anyMatch(stock -> !stock.matches("(SH|SZ)[0-9]{6}"))) {
             throw new IllegalArgumentException("Invalid Tushare closing publication scope");
         }
-        if (!scope.isEmpty()) LOG.info("Tushare closing publication enabled for {} instruments", scope.size());
+        if (!scope.isEmpty()) {
+            LOG.info("Tushare closing publication enabled for {} instruments (publishAll={})", scope.size(), publishAll);
+        }
+    }
+
+    /** Test/backward-compatible constructor: canary scope only unless publishAll is set. */
+    TushareClosePublisher(TushareCloseLedger ledger, CalendarService calendars, MarketVersionRepository versions,
+            PublicationService publication, Clock clock, boolean enabled, String canary) {
+        this(ledger, calendars, versions, publication, clock, enabled, canary, false);
     }
 
     @Scheduled(initialDelayString = "60000", fixedDelayString = "60000")
@@ -83,7 +102,8 @@ class TushareClosePublisher {
         var candidate = new MarketCandidate("tushare-close-" + close.day() + "-" + stock,
                 stock, stock, head.name(), false, "UNKNOWN", "tushare", "RAW", close.fetchedAt(),
                 "close-" + close.day() + "-base-" + head.versionId(), sourceHash(head, close),
-                merged.bars(), merged.calendar(), head.revision());
+                merged.bars(), merged.calendar(),
+                "tushare".equals(head.provider()) ? head.revision() : 0L);
         publication.publishTushareClose(candidate);
         LOG.info("Tushare close published for {} on {}", stock, close.day());
     }

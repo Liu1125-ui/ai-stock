@@ -1,3 +1,9 @@
 # 前端源码
 
 `main.ts` 注册 Vue 与 Pinia；`App.vue` 只显示工程联调状态。API 契约和状态管理分别位于 `api/` 和 `stores/`。验证：`pnpm typecheck` 和 `pnpm build`。
+
+E 批（2026-12-16）新增：`api/learning.ts`（偏好/学习目录/收藏/风险自测/知识测验接口与标签常量）、`stores/preferences.ts`（按 owner 隔离、generation 作废过期响应）；`pages/learning/`（`LearningCenterPage.vue` 组合 `LearningCatalogPanel.vue` 目录搜索/分类/收藏/详情返回、`RiskQuizPanel.vue` 风险自测、`KnowledgeQuizPanel.vue` 知识测验与历史复查，纯函数 `learningCenter.ts` 含搜索、返回路径安全校验、百分比与时间格式）；`components/PreferenceOnboarding.vue` 首次引导；`pages/profile/PreferenceSettings.vue` 个人中心偏好设置；`pages/market/indicatorExplanation.ts` 通俗/专业固定文案。
+
+F 批（2026-12-16）新增：`api/backtest.ts`（策略/回测/详情/对比接口与类型）、`api/modelEvaluation.ts`（模型对照与适用范围接口）、`pages/backtest/backtestForm.ts`（金额与费率整数换算、表单校验、提交体与回填、胜率“暂无数据”）、`pages/backtest/equityChart.ts` 与 `pages/backtest/EquityChart.vue`（净值与回撤曲线几何与可访问描述）、`pages/backtest/BacktestPage.vue`（策略配置、运行、历史、分析与对比，账号切换清空重载）、`pages/training/modelEvaluationView.ts`（比率→百分比固定 4 位的 BigInt 换算、与基线差距的中立描述）、`pages/training/ModelResearchPanel.vue`（模型对照与适用范围只读面板，行内错误与重试）；`App.vue` 顶栏入口、`router/index.ts` 新增 `/backtest`，`api/auth.ts` 将 `/model-evaluation` 纳入未登录事件。
+
+G 批（2026-12-16）新增：`stores/aiContext.ts`（按 userId 隔离的当前记录上下文，仅存类型/标签/路由/记录编号/时间，sessionStorage 持久，账号切换/退出清空，不存问题回答金额或密钥）；`AiAssistantPage` 显示当前记录与来源回跳，`StockQuestionPanel`/`ExplanationPanel`/`PortfolioQuestionPanel`/`ComparisonAiPanel` 登记上下文；`api/feedback.ts`、`pages/feedback/`、`pages/admin/feedback/`；`pages/messages/ClosingDigest.vue` 增加模拟/核验开关与每周总结；`api/marketQuality.ts`、`pages/admin/data-quality/`；`api/aiUsage.ts`、`pages/admin/statistics/AiUsageSection.vue` 与统计页第 6 分区；`api/audits.ts`、`pages/admin/audits/`；`router/index.ts` 新增 `/feedback`、`/admin/feedback`、`/admin/data-quality`、`/admin/audits`，`App.vue` 增加对应用户/管理员入口，`HelpPage.vue` 补充 G 批说明。细节见 `docs/superpowers/specs/2026-12-16-batch-g.md`。

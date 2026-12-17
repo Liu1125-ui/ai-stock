@@ -10,16 +10,40 @@ import org.springframework.util.MultiValueMap;
 
 public final class AdminMarketQuery {
     public static final String BASE="/api/v1/admin/market-data";
+    public static final String QUALITY=BASE+"/quality";
     public static final String INSTRUMENT="(SH|SZ)[0-9]{6}";
     public static final String UUID_PATTERN="[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}";
     public static final int DEFAULT_SIZE=20, MAX_SIZE=50, MAX_PAGE=10000, DEFAULT_DAYS=90, MAX_DAYS=366;
+    /** 数据质量只读汇总的市场枚举；与证券目录的市场前缀口径一致（LEFT(instrument_id,2)）。 */
+    public static final Set<String> QUALITY_MARKETS=Set.of("SH","SZ","HK");
+    /** MySQL DATE 可表示的最早年份；更早的日期视为非法，避免驱动/数据库解释歧义。 */
+    public static final int QUALITY_MIN_YEAR=1000;
     public static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
     private AdminMarketQuery() {}
     public record ListFilter(String q,String provider,String headState,int page,int size) {}
     public record HistoryFilter(String provider,String cursor,int size) {}
     public record DetailFilter(LocalDate from,LocalDate to) {}
+    /** 数据质量查询：market 必填且为 SH/SZ/HK，date 必填且为合法日期、不晚于当前上海日期。 */
+    public record QualityFilter(String market,LocalDate date) {}
     public static boolean readPath(String path) {
-        return path!=null && (path.equals(BASE)||path.matches(BASE+"/"+INSTRUMENT+"/versions")||path.matches(BASE+"/"+INSTRUMENT+"/versions/"+UUID_PATTERN));
+        return path!=null && (path.equals(BASE)||path.equals(QUALITY)||path.matches(BASE+"/"+INSTRUMENT+"/versions")||path.matches(BASE+"/"+INSTRUMENT+"/versions/"+UUID_PATTERN));
+    }
+    /**
+     * 38 数据质量查询参数的唯一解析入口（市场服务控制器与网关共用）。精确 query：只允许 market、date 各一个；
+     * 缺参、重复、未知参数、非法市场、非法日期、晚于上海今天的日期均返回 400。
+     */
+    public static QualityFilter quality(MultiValueMap<String,String> q,Clock clock) {
+        validate(q,Set.of("market","date"));
+        if(clock==null)throw new IllegalArgumentException("Clock is required");
+        String market=q.getFirst("market");
+        if(market==null||!QUALITY_MARKETS.contains(market))throw invalid();
+        String raw=q.getFirst("date");
+        if(raw==null||!raw.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw invalid();
+        try {
+            LocalDate date=LocalDate.parse(raw);
+            if(date.getYear()<QUALITY_MIN_YEAR||date.isAfter(LocalDate.now(clock.withZone(ZONE))))throw invalid();
+            return new QualityFilter(market,date);
+        } catch(DateTimeParseException e) {throw invalid();}
     }
     public static ListFilter listing(MultiValueMap<String,String> q) {
         validate(q,Set.of("q","provider","headState","page","size"));

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("mysql") class PositionPersistenceContextMysqlTest {
  @Test void flywayCreatesPositionTables(){
   var jdbc=new AuthDatabaseFixture().jdbc();
-  assertEquals(3,jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('position_book','position','position_operation_receipt')",Integer.class));
+  assertEquals(4,jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('position_book','position','position_operation_receipt','position_import_operation')",Integer.class));
  }
 
  @Test void realMapperKeepsDecimalAndSharesJdbcRollback(){

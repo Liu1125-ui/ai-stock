@@ -43,6 +43,12 @@ class ForecastSource:
         if str(result.error_code)!='0':
             raise SourceFailure(BaostockProvider._sdk_error(result.error_code)['state'])
     def parse_request(self,req):return validate_request(req)
+    def validate_calendar_end(self, calendar, end, through):
+        # A continuous prefix is sufficient only if all forecast dates are known.
+        future_sessions = sum(day["open"] and day["date"] > end.isoformat() for day in calendar)
+        if future_sessions < 5:
+            raise ValueError("Fewer than five future trading days")
+
     def collect(self,req):
         try:start,end,through=self.parse_request(req)
         except (ValueError,TypeError,KeyError,AttributeError):return self.error('SOURCE_INVALID')
@@ -71,10 +77,7 @@ class ForecastSource:
                 for r in days:
                     if r[0]!=expected.isoformat() or r[1] not in ('0','1') or expected>through:raise ValueError('Calendar incomplete')
                     calendar.append({'date':r[0],'open':r[1]=='1'});expected+=timedelta(days=1)
-                # A provider can end its calendar before the requested upper bound, especially at year end.
-                # Keep the continuous prefix only when it proves all five target trading dates.
-                future_sessions=sum(day['open'] and day['date']>req['end'] for day in calendar)
-                if future_sessions<5:raise ValueError('Fewer than five future trading days')
+                self.validate_calendar_end(calendar, end, through)
                 open_days={r['date'] for r in calendar if r['open']}
                 if any(r[0] not in open_days for r in raw):raise ValueError('Closed date has bar')
                 bars=[]

@@ -4,6 +4,7 @@ import {ApiError} from '../../api/auth'
 import {submitTraining,trainingHistory,trainingMetrics,trainingOptions,trainingStatus,
   type TrainingMetrics,type TrainingStatus,type TrainingSummary} from '../../api/training'
 import {useAuthStore} from '../../stores/auth'
+import ModelResearchPanel from './ModelResearchPanel.vue'
 
 const LossChart=defineAsyncComponent(()=>import('./TrainingLossChart.vue'))
 const auth=useAuthStore()
@@ -282,6 +283,8 @@ const percent=(value:number)=>(value*100).toFixed(2)+'%'
         </template>
       </section>
     </div>
+
+    <ModelResearchPanel />
   </main>
 </template>
 

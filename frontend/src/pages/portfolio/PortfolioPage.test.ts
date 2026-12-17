@@ -6,15 +6,17 @@ import {createMemoryHistory,createRouter} from 'vue-router'
 import {useAuthStore} from '../../stores/auth'
 import {ApiError} from '../../api/auth'
 import * as api from '../../api/positions'
-import {searchInstruments} from '../../api/market'
+import * as ledgerApi from '../../api/portfolioLedger'
+import {summaries,searchInstruments} from '../../api/market'
 import PortfolioPage from './PortfolioPage.vue'
-vi.mock('../../api/positions',()=>({listPositions:vi.fn(),createPosition:vi.fn(),updatePosition:vi.fn(),deletePosition:vi.fn(),positionOperation:vi.fn()}))
-vi.mock('../../api/market',()=>({searchInstruments:vi.fn()}))
+vi.mock('../../api/positions',()=>({listPositions:vi.fn(),createPosition:vi.fn(),updatePosition:vi.fn(),deletePosition:vi.fn(),positionOperation:vi.fn(),preflightPositionImport:vi.fn(),applyPositionImport:vi.fn(),positionImportOperation:vi.fn()}))
+vi.mock('../../api/portfolioLedger',()=>({portfolioLedger:vi.fn(),portfolioTransactions:vi.fn(),openPortfolioLedger:vi.fn(),appendPortfolioTransaction:vi.fn(),portfolioValuations:vi.fn(),savePortfolioValuation:vi.fn(),portfolioAnalytics:vi.fn()}))
+vi.mock('../../api/market',()=>({summaries:vi.fn(),searchInstruments:vi.fn()}))
 vi.mock('../../api/predictions',async original=>({...await original<typeof import('../../api/predictions')>(),publishedModels:vi.fn(async()=>({items:[],headRevision:0}))}))
 const row={positionId:'33333333-3333-3333-3333-333333333333',instrumentId:'SH600030',quantity:'1',averageCost:'123.456789',revision:'1',createdAt:'2026-10-18T00:00:00Z',updatedAt:'2026-10-18T00:00:00Z'}
 const receipt={requestId:'req',action:'CREATE',state:'CREATED',httpStatus:201,code:'OK',message:'操作已保存',positionId:row.positionId,bookRevision:'1',position:row}
 const mountPage=()=>mount(PortfolioPage,{global:{plugins:[ElementPlus],stubs:{PortfolioAnalysisPanel:true,RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'}}}})
-beforeEach(()=>{vi.resetAllMocks();setActivePinia(createPinia());useAuthStore().profile={userId:'owner',role:'USER'} as never;vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'0',items:[]});vi.mocked(searchInstruments).mockResolvedValue({items:[{instrumentId:'SH600030',displayName:'中信证券',displayNameVerified:true}],total:1,page:1,size:20} as never)})
+beforeEach(()=>{vi.resetAllMocks();setActivePinia(createPinia());useAuthStore().profile={userId:'owner',role:'USER'} as never;vi.mocked(ledgerApi.portfolioLedger).mockResolvedValue({active:false,startDate:null,revision:0,cashFen:0,openingPositions:[],positions:[],transactionCount:0,openedAt:null});vi.mocked(ledgerApi.portfolioTransactions).mockResolvedValue({items:[]});vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'0',items:[]});vi.mocked(searchInstruments).mockResolvedValue({items:[{instrumentId:'SH600030',displayName:'中信证券',displayNameVerified:true}],total:1,page:1,size:20} as never)})
 async function fill(w:ReturnType<typeof mountPage>){await w.get('[data-test="position-stock"]').setValue('SH600030');await w.get('[data-test="position-quantity"]').setValue('1');await w.get('[data-test="position-cost"]').setValue('123.456789')}
 it('loads empty holdings without writing or inventing valuation',async()=>{const w=mountPage();await flushPromises();try{expect(w.text()).toContain('还没有持仓记录');expect(w.findComponent({name:'PortfolioAnalysisPanel'}).exists()).toBe(true);expect(api.createPosition).not.toHaveBeenCalled();expect(api.updatePosition).not.toHaveBeenCalled();expect(api.deletePosition).not.toHaveBeenCalled()}finally{w.unmount()}})
 it('creates exact input and reloads persisted holdings',async()=>{vi.mocked(api.createPosition).mockResolvedValue(receipt);const w=mountPage();await flushPromises();try{await fill(w);vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'1',items:[row]});await w.get('[data-test="position-save"]').trigger('submit');await flushPromises();expect(api.createPosition).toHaveBeenCalledWith(expect.objectContaining({quantity:'1',averageCost:'123.456789',instrumentId:'SH600030'}));expect(w.text()).toContain('123.456789')}finally{w.unmount()}})
@@ -87,5 +89,64 @@ it('labels Tencent as quote-only and keeps it out of the selectable holdings',as
   expect(tencent.attributes('disabled')).toBeDefined()
   expect(tencent.text()).toContain('暂不支持持仓')
   expect(w.get('option[value="SH600030"]').attributes('disabled')).toBeUndefined()
+ }finally{w.unmount()}
+})
+
+it('uses the Chinese name above the position code even outside search results',async()=>{
+ vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'1',items:[row]})
+ vi.mocked(searchInstruments).mockResolvedValue({items:[]} as never)
+ vi.mocked(summaries).mockResolvedValue([{instrumentId:row.instrumentId,displayName:'中信证券',displayNameVerified:true}] as never)
+ const w=mountPage()
+ await flushPromises()
+ expect(w.get('.position-row strong').text()).toBe('中信证券')
+ expect(w.get('.position-row strong + .hint').text()).toBe(row.instrumentId)
+ w.unmount()
+})
+
+it('locks manual maintenance while a CSV preview is active and reloads after import',async()=>{
+ const updated={...row,quantity:'2',revision:'2',averageCost:'25.860000'}
+ vi.mocked(api.listPositions).mockResolvedValueOnce({bookRevision:'1',items:[row]}).mockResolvedValueOnce({bookRevision:'2',items:[updated]})
+ const preview:api.PositionImportPreview={bookRevision:'1',valid:true,errors:[],rows:[{line:2,instrumentId:'SH600030',displayName:'中信证券',quantity:'2',averageCost:'25.860000',action:'UPDATE',currentQuantity:'1',currentAverageCost:'123.456789',errors:[]}],retained:[],createCount:0,updateCount:1,unchangedCount:0,retainedCount:0}
+ const receipt:api.PositionImportReceipt={requestId:'import-request',state:'IMPORTED',message:'持仓导入已保存',expectedBookRevision:'1',previousBookRevision:'1',bookRevision:'2',createdCount:0,updatedCount:1,unchangedCount:0,retainedCount:0,createdAt:'2026-12-16T00:00:00Z'}
+ vi.mocked(api.preflightPositionImport).mockResolvedValue(preview)
+ vi.mocked(api.applyPositionImport).mockResolvedValue(receipt)
+ const w=mountPage()
+ try{
+  await flushPromises()
+  const input=w.get('[data-test="import-file"]'),element=input.element as HTMLInputElement
+  Object.defineProperty(element,'files',{value:[new File(['instrumentId,quantity,averageCost\nSH600030,2,25.86\n'],'positions.csv',{type:'text/csv'})],configurable:true})
+  await input.trigger('change')
+  await vi.waitFor(()=>expect(w.get('[data-test="import-file-info"]').text()).toContain('positions.csv'))
+  await flushPromises()
+  await w.get('[data-test="import-preflight"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test="position-edit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="position-remove"]').attributes('disabled')).toBeDefined()
+  expect(w.get('header button').attributes('disabled')).toBeDefined()
+  await w.get('[data-test="import-ack"]').setValue(true)
+  await w.get('[data-test="import-apply"]').trigger('click')
+  await flushPromises()
+  expect(api.applyPositionImport).toHaveBeenCalledWith(expect.objectContaining({expectedBookRevision:'1',csv:'instrumentId,quantity,averageCost\nSH600030,2,25.86\n'}))
+  expect(w.text()).toContain('持仓导入已保存')
+  expect(w.get('[data-test="position-edit"]').attributes('disabled')).toBeUndefined()
+  expect(w.get('header button').attributes('disabled')).toBeUndefined()
+  expect(w.text()).toContain('2 股')
+ }finally{w.unmount()}
+})
+
+
+it('locks manual holdings and CSV import when the portfolio ledger is active',async()=>{
+ vi.mocked(api.listPositions).mockResolvedValue({bookRevision:'L2',items:[row]})
+ vi.mocked(ledgerApi.portfolioLedger).mockResolvedValue({active:true,startDate:'2026-09-01',revision:2,cashFen:435200,openingPositions:[{instrumentId:'SH600030',quantity:1,averageCost:'123.456789'}],positions:[{instrumentId:'SH600030',quantity:1,averageCost:'123.456789'}],transactionCount:2,openedAt:'2026-09-01T00:00:00Z'})
+ vi.mocked(ledgerApi.portfolioTransactions).mockResolvedValue({items:[]})
+ const w=mountPage()
+ try{
+  await flushPromises()
+  expect(w.get('[data-test="ledger-lock"]').text()).toContain('当前持仓由组合账本推导，手工持仓已作为期初锁定')
+  expect(w.get('[data-test="position-edit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="position-remove"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="import-file"]').attributes('disabled')).toBeDefined()
+  expect(w.text()).toContain('组合账本已启用，手工持仓已作为期初锁定，不再通过 CSV 导入修改')
+  expect(w.text()).toContain('持仓版本 L2')
  }finally{w.unmount()}
 })

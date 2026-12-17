@@ -24,7 +24,7 @@ it('uses the applied search query for the return link and loads it again',async(
  ]})
  await router.push('/');await router.isReady()
  const wrapper=mount({template:'<router-view/>'},{global:{plugins:[router,createPinia(),ElementPlus],stubs:{
-  MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
+  MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
  }}})
  try{
   await flushPromises()
@@ -56,7 +56,7 @@ it('selects a real suggestion with the keyboard and preserves the query on retur
  ]})
  await router.push('/');await router.isReady()
  const wrapper=mount({template:'<router-view/>'},{global:{plugins:[router,createPinia(),ElementPlus],stubs:{
-  MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
+  MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
  }}})
  try{
   await flushPromises()
@@ -139,7 +139,7 @@ it('distinguishes quote-only, daily and unavailable instruments in search result
  ]})
  await router.push('/')
  const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{
-  MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
+  MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
  }}})
  try{
   await flushPromises()
@@ -171,7 +171,7 @@ it('prepares only an exact active A-share match and updates the result with publ
  ]})
  await router.push('/?q=民生')
  const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{
-  MarketOverview:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
+  MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true,
  }}})
  vi.useFakeTimers()
  try{
@@ -190,4 +190,31 @@ it('prepares only an exact active A-share match and updates the result with publ
   expect(w.get('.result-row a').attributes('href')).toContain('/market/SH600016')
   expect(router.currentRoute.value.query.q).toBe('民生银行')
  }finally{w.unmount();vi.useRealTimers();vi.clearAllMocks()}
+})
+import {publishedModels,supportsFiveDayPrediction} from '../../api/predictions'
+it('模型列表等待、失败和重试期间保留行情与明确不支持的标的',async()=>{
+ let reject!:(reason:Error)=>void
+ vi.mocked(publishedModels).mockReturnValueOnce(new Promise((_,fail)=>{reject=fail})).mockResolvedValueOnce({items:[{}]} as any)
+ vi.mocked(supportsFiveDayPrediction).mockReturnValue(true)
+ const stock={instrumentId:'SH600030',displayName:'中信证券',summary:{state:'AVAILABLE',forecastReadiness:'READY'}} as Instrument
+ vi.mocked(searchInstruments).mockResolvedValue({items:[stock,{...stock,instrumentId:'HK00700',displayName:'腾讯控股',forecastCapability:'UNAVAILABLE'}],page:1,size:20,total:2})
+ const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:MarketHomePage}]})
+ await router.push('/')
+ const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true}}})
+ try{
+  await flushPromises()
+  const labels=()=>w.findAll('.result-row .capability').map(e=>e.text())
+  const before=vi.mocked(searchInstruments).mock.calls.length
+  const first=labels()
+  reject(new Error('offline'))
+  await flushPromises()
+  expect(first).toEqual(['正在确认能否预测','仅看行情'])
+  expect(labels()).toEqual(['暂无法确认','仅看行情'])
+  expect(w.text()).not.toContain('发起预测')
+  await w.get('.retry-models').trigger('click')
+  await flushPromises()
+  expect(labels()).toEqual(['可预测','仅看行情'])
+  expect(w.text()).toContain('发起预测')
+  expect(vi.mocked(searchInstruments).mock.calls.length).toBe(before)
+ }finally{w.unmount();vi.mocked(supportsFiveDayPrediction).mockReturnValue(false)}
 })

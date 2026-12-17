@@ -5,6 +5,7 @@ import { rename, changePassword } from '../../api/auth'
 import { useAuthStore } from '../../stores/auth'
 import EmailChangeForm from './EmailChangeForm.vue'
 import NotificationPreferences from './NotificationPreferences.vue'
+import PreferenceSettings from './PreferenceSettings.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -207,6 +208,7 @@ async function password() {
             </details>
           </section>
 
+          <PreferenceSettings />
           <NotificationPreferences class="account-card settings-card notification-card" />
         </div>
       </template>
@@ -260,7 +262,7 @@ async function password() {
 .avatar-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 3px }
 .avatar-upload:has(input:disabled) { opacity: .65 }
 .avatar-hint, .avatar-error { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
-.avatar-error { color: #a32e32 }
+.avatar-error { color:light-dark(#a32e32,#ffabab) }
 .avatar-palette { margin-top: 12px; color: var(--muted); font-size: 14px }
 .avatar-field select {
   min-height: 44px;

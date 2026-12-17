@@ -56,3 +56,22 @@ it('keeps loaded rules during a refresh failure and clears that error on recover
   expect(w.text()).toContain('2026-10-09')
  }finally{w.unmount()}
 })
+
+import {searchInstruments} from '../../api/market'
+vi.mock('../../api/market',()=>({searchInstruments:vi.fn()}))
+it('selects by name without submitting, then saves the canonical code',async()=>{
+ const w=await setup()
+ try{
+  vi.mocked(searchInstruments).mockResolvedValue({items:[{displayName:'贵州茅台',instrumentId:'SH600519',listingStatus:'ACTIVE',category:'STOCK'}]} as Awaited<ReturnType<typeof searchInstruments>>)
+  const input=w.get('#alert-stock')
+  await input.setValue('茅台')
+  await vi.waitFor(()=>expect(w.find('[role=option]').exists()).toBe(true))
+  await input.trigger('keydown',{key:'ArrowDown'})
+  await input.trigger('keydown',{key:'Enter'})
+  expect(api.createAlert).not.toHaveBeenCalled()
+  await w.get('input[data-testid="threshold"]').setValue('30')
+  await w.get('[data-testid="create-alert"]').trigger('click')
+  await flushPromises()
+  expect(api.createAlert).toHaveBeenCalledWith(expect.objectContaining({instrumentId:'SH600519'}))
+ }finally{w.unmount()}
+})

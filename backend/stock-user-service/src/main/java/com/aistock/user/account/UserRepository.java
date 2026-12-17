@@ -70,6 +70,13 @@ public final class UserRepository {
                 validateNickname(nickname), id.toString(), revision) == 1;
     }
 
+    public boolean resetPassword(UUID id, String passwordHash, long expectedCredentialVersion) {
+        return jdbc.update("""
+                update user_account set password_hash=?,credential_version=credential_version+1,revision=revision+1
+                where user_id=? and credential_version=? and status='ENABLED'
+                """, passwordHash, id.toString(), expectedCredentialVersion) == 1;
+    }
+
     void updateAvatar(UUID id, String avatarStyle) {
         jdbc.update("update user_account set avatar_uri=? where user_id=?", avatarStyle, id.toString());
     }

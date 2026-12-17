@@ -3,7 +3,7 @@ import com.aistock.common.*;import com.fasterxml.jackson.databind.ObjectMapper;i
 @Component @Order(-110) public class AlertEvaluationTokenFilter extends OncePerRequestFilter {
  private final String token;private final ObjectMapper mapper;
  public AlertEvaluationTokenFilter(@Value("${aistock.internal.token:}")String token,ObjectMapper mapper){this.token=token;this.mapper=mapper;}
- @Override protected boolean shouldNotFilter(HttpServletRequest request){String path=new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(request);return !(path.startsWith("/internal/v1/alerts")||path.startsWith("/internal/v1/alert-evaluations"));}
+ @Override protected boolean shouldNotFilter(HttpServletRequest request){String path=new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(request);return !(path.startsWith("/internal/v1/alerts")||path.startsWith("/internal/v1/alert-evaluations")||path.startsWith("/internal/v1/account-notices"));}
  @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException{
   response.setHeader("Cache-Control","no-store");var values=Collections.list(request.getHeaders("X-Service-Token"));String supplied=values.size()==1?values.get(0):null;
   if(token==null||token.isBlank()||supplied==null||supplied.length()>512||!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))){failure(request,response,401,"INTERNAL_AUTH_REQUIRED");return;}

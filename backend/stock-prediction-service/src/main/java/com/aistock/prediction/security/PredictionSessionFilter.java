@@ -16,7 +16,7 @@ public final class PredictionSessionFilter extends OncePerRequestFilter {
         boolean statistics=request.getRequestURI().equals("/api/v1/admin/statistics")||request.getRequestURI().startsWith("/api/v1/admin/statistics/");
         String path=new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(request);
         boolean training=path.equals("/api/v1/training-submissions")||path.startsWith("/api/v1/training-submissions/");
-        if(statistics){response.setHeader("Cache-Control","no-store");if(!"GET".equals(request.getMethod())||!request.getRequestURI().equals("/api/v1/admin/statistics/predictions")){errors.write(request,response,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
+        if(statistics){response.setHeader("Cache-Control","no-store");if(!"GET".equals(request.getMethod())||!Set.of("/api/v1/admin/statistics/predictions","/api/v1/admin/statistics/ai-usage").contains(request.getRequestURI())){errors.write(request,response,404,"RESOURCE_NOT_FOUND","接口不存在");return;}
         }
         if(statistics||training){response.setHeader("Cache-Control","no-store");
             int count=0;if(request.getCookies()!=null)for(var c:request.getCookies())if("AISTOCK_SESSION".equals(c.getName()))count++;

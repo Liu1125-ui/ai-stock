@@ -49,6 +49,7 @@ services:
       NOTIFICATION_URL: ""
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MARKET_URL: ""
+      PREDICTION_SERVICE_URL: http://stock-prediction-service:8080
     ports:
       - "127.0.0.1:18081:8080"
     depends_on:
@@ -123,6 +124,8 @@ services:
       PREDICTION_DB_PASSWORD: ${PREDICTION_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Generate .env first}
       MARKET_URL: ""
+      NOTIFICATION_SERVICE_URL: http://stock-notification-service:8080
+      PREDICTION_NOTICE_ENABLED: ${PREDICTION_NOTICE_ENABLED:-true}
       ALGORITHM_URL: http://algorithm:8090
       FORECAST_MARKET_URL: http://stock-market-service:8080
       PORTFOLIO_USER_URL: http://stock-user-service:8080
@@ -226,6 +229,7 @@ services:
       ALERT_MAX_RULES: ${ALERT_MAX_RULES:-50}
       ALERT_EVALUATION_ENABLED: ${ALERT_EVALUATION_ENABLED:-false}
       ALERT_MAIL_WORKER_ENABLED: ${ALERT_MAIL_WORKER_ENABLED:-false}
+      TECHNICAL_MAIL_ENABLED: ${TECHNICAL_MAIL_ENABLED:-false}
       ALERT_MAIL_TTL_SECONDS: ${ALERT_MAIL_TTL_SECONDS:-86400}
       ALERT_MAIL_MAX_ATTEMPTS: ${ALERT_MAIL_MAX_ATTEMPTS:-3}
       ALERT_MAIL_LEASE_SECONDS: ${ALERT_MAIL_LEASE_SECONDS:-120}

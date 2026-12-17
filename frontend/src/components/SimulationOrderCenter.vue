@@ -1,0 +1,178 @@
+<script setup lang="ts">
+import {computed,onMounted,ref,watch} from 'vue'
+import {ApiError} from '../api/auth'
+import {calculateFee} from './simulationFee'
+import {parseYuanToCents} from './simulationReview'
+import {cancelSimulationOrder,getSimulationOrders,settleSimulationOrders,submitSimulationOrder,type SimulationAccount,type SimulationOrder,type SimulationOrderStatus} from '../api/simulation'
+const props=defineProps<{owner:string;account:SimulationAccount|null}>()
+const emit=defineEmits<{(e:'changed'):void;(e:'orders',orders:SimulationOrder[]):void}>()
+const FEE_RATES={commissionWan:'2.5',minimumYuan:'5',stampWan:'5',transferWan:'0.1'}
+const STATUS_LABEL:Record<SimulationOrderStatus,string>={PENDING:'待处理',FILLED:'已成交',CANCELLED:'已撤销',EXPIRED:'已失效',NEEDS_REVIEW:'待核对'}
+const orders=ref<SimulationOrder[]>([]),loaded=ref(false),loading=ref(false),ordersError=ref('')
+const stock=ref(''),side=ref(1),qty=ref(''),limit=ref(''),msg=ref('')
+const submitting=ref(false),cancellingId=ref(''),settling=ref(false)
+const attempt=ref<{id:string;fingerprint:string}|null>(null)
+function money(fen:number|null|undefined){return ((fen??0)/100).toFixed(2)}
+function formatTimestamp(value:string|null){if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?value:d.toLocaleString('zh-CN',{hour12:false})}
+const estimate=computed(()=>{
+ try{
+  if(!/^[1-9]\d*$/.test(qty.value.trim()))return ''
+  const price=parseYuanToCents(limit.value)
+  if(price==null||price<=0)return ''
+  const count=Number(qty.value.trim())
+  if(!Number.isSafeInteger(count))return ''
+  const fee=calculateFee(side.value as 1|-1,count,price,FEE_RATES)
+  const amount=count*price
+  if(!Number.isSafeInteger(amount))return ''
+  return side.value===1
+   ?`预计冻结 ${money(amount+fee.feeFen)} 元（限价金额 ${money(amount)} 元 + 费用上限 ${money(fee.feeFen)} 元）；按实际开盘价成交时按实际费用结算并释放差额`
+   :`预计成交费用 ${money(fee.feeFen)} 元（佣金 ${money(fee.commissionFen)} + 印花税 ${money(fee.stampFen)} + 过户费 ${money(fee.transferFen)}），成交后从卖出所得中扣除`
+ }catch{return ''}
+})
+async function loadOrders(){
+ if(loading.value)return
+ loading.value=true
+ try{
+  const list=await getSimulationOrders()
+  orders.value=list;loaded.value=true;ordersError.value=''
+  emit('orders',list)
+ }catch(e){ordersError.value=(e as Error).message+' 委托列表读取失败，请重新读取。'}
+ finally{loading.value=false}
+}
+onMounted(()=>{void loadOrders()})
+watch(()=>props.owner,()=>{orders.value=[];loaded.value=false;ordersError.value='';msg.value='';attempt.value=null;emit('orders',[]);void loadOrders()})
+function validationError(){
+ const instrument=stock.value.trim().toUpperCase()
+ if(!/^(SH|SZ)[0-9]{6}$/.test(instrument))return '请输入沪深股票代码，例如 SH600030。'
+ if(!/^[1-9]\d*$/.test(qty.value.trim()))return '股数须为正整数。'
+ const count=Number(qty.value.trim())
+ if(!Number.isSafeInteger(count))return '股数过大。'
+ if(side.value===1&&count%100!==0)return '买入数量须为 100 股整数倍；卖出可为任意正整数（含零股）。'
+ const price=parseYuanToCents(limit.value)
+ if(price==null||price<=0)return '限价须为正数，最多两位小数。'
+ if(price>100000000)return '限价超出支持范围。'
+ return null
+}
+async function submitOrder(){
+ if(submitting.value)return
+ msg.value=''
+ const error=validationError()
+ if(error){msg.value=error;return}
+ const instrument=stock.value.trim().toUpperCase()
+ const count=Number(qty.value.trim())
+ const price=parseYuanToCents(limit.value)!
+ const fingerprint=[instrument,side.value,count,price].join('|')
+ if(!attempt.value||attempt.value.fingerprint!==fingerprint)attempt.value={id:crypto.randomUUID(),fingerprint}
+ submitting.value=true
+ try{
+  const created=await submitSimulationOrder({orderId:attempt.value.id,instrumentId:instrument,side:side.value,qty:count,limitPriceFen:price})
+  attempt.value=null
+  qty.value='';limit.value=''
+  msg.value='模拟委托已提交（'+STATUS_LABEL[created.status]+'）：待交易日历确认下一交易日后按开盘价判定。'
+  await loadOrders()
+  emit('changed')
+ }catch(e){
+  if(e instanceof ApiError){
+   if([400,409,422,503].includes(e.status)){
+    attempt.value=null
+    msg.value=e.message
+    if(e.status===409)await loadOrders()
+   }else msg.value=e.message+' 委托提交结果未知，可直接重试（将复用原委托号，避免重复委托）。'
+  }else msg.value=(e as Error).message+' 委托提交结果未知，可重试（将复用原委托号）。'
+ }finally{submitting.value=false}
+}
+function canCancel(order:SimulationOrder){return order.status==='PENDING'||order.status==='NEEDS_REVIEW'}
+function freezeText(order:SimulationOrder){
+ if(order.status==='PENDING'||order.status==='NEEDS_REVIEW'){
+  return order.side===1
+   ?`冻结 ${money(order.reserveCashFen)} 元（限价金额 + 费用上限 ${money(order.feeUpperFen)} 元）`
+   :`冻结 ${order.qty} 股可卖股份`
+ }
+ return order.side===1?'买入冻结已释放':'卖出冻结已释放'
+}
+async function cancelOrder(order:SimulationOrder){
+ if(cancellingId.value||!canCancel(order))return
+ if(!window.confirm('撤销该未成交委托？撤销后将释放冻结资金或冻结股份。'))return
+ cancellingId.value=order.orderId;msg.value=''
+ try{
+  const updated=await cancelSimulationOrder(order.orderId)
+  await loadOrders()
+  emit('changed')
+  msg.value='委托已撤销，冻结已释放（'+STATUS_LABEL[updated.status]+'）。'
+ }catch(e){
+  if(e instanceof ApiError&&[400,404,409,503].includes(e.status)){
+   msg.value=e.message
+   if(e.status===409){await loadOrders();emit('changed')}
+  }else msg.value=(e as Error).message+' 撤销结果未知，请重新读取委托列表核对。'
+ }finally{cancellingId.value=''}
+}
+async function checkDue(){
+ if(settling.value)return
+ settling.value=true;msg.value=''
+ try{
+  orders.value=await settleSimulationOrders();loaded.value=true;ordersError.value=''
+  msg.value='已检查到期委托并刷新委托列表。'
+  emit('changed')
+ }catch(e){
+  msg.value=e instanceof ApiError?e.message:(e as Error).message+' 检查到期委托失败，请稍后重试。'
+ }finally{settling.value=false}
+}
+defineExpose({reload:loadOrders})
+</script>
+<template>
+<section class="order-center" data-test="simulation-order-center">
+<h3>模拟委托与订单中心</h3>
+<p class="hint">与下方手工“添加模拟流水”（补记成交）不同：模拟委托只填写方向、数量和限价，服务端在下一交易日（由交易日历确认）按已发布 RAW 开盘价模拟成交——买入开盘价不高于限价、卖出开盘价不低于限价才成交，否则当日失效；停牌失效，行情未发布等待、缺行情/缺价/服务不可用转“待核对”，不使用旧价格。不连接券商、不自动交易，也不会修改实际持仓。</p>
+<p v-if="account&&account.initialCashFen==null&&side===1" class="hint" data-test="order-cash-hint">当前账号未设置初始资金：买入模拟委托需先设置初始资金；卖出委托只需持有可卖股份。</p>
+<form data-test="order-form" @submit.prevent="submitOrder">
+<label>股票<input v-model.trim="stock" placeholder="SH600030" data-test="order-stock"></label>
+<label>方向<select v-model.number="side" data-test="order-side"><option :value="1">买入</option><option :value="-1">卖出</option></select></label>
+<label>数量（股）<input inputmode="numeric" v-model.trim="qty" data-test="order-qty" placeholder="买入 100 的整数倍"></label>
+<label>限价（元）<input inputmode="decimal" v-model.trim="limit" data-test="order-limit" placeholder="例如 10.50"></label>
+<button type="submit" :disabled="submitting" data-test="order-submit">{{submitting?'正在提交…':'提交模拟委托'}}</button>
+</form>
+<p v-if="estimate" class="hint" data-test="order-estimate">{{estimate}}</p>
+<p class="hint">委托费用按固定模拟费率在服务端计算：佣金万分之 2.5（最低 5 元）、卖出印花税万分之 5、过户费万分之 0.1；买入提交时冻结限价金额与费用上限，卖出冻结可卖股数。冻结资金仍属于账户资产，已计入上方总资产且不重复计入。</p>
+<p v-if="msg" role="alert" class="order-msg" data-test="order-message">{{msg}}</p>
+<div class="order-actions">
+<button type="button" :disabled="settling||loading" @click="checkDue" data-test="order-settle">{{settling?'正在检查到期委托…':'检查到期委托'}}</button>
+<button type="button" :disabled="loading" @click="loadOrders" data-test="order-reload">刷新委托列表</button>
+</div>
+<p v-if="ordersError" role="alert" class="warning" data-test="order-error">{{ordersError}} <button type="button" :disabled="loading" @click="loadOrders" data-test="order-retry">重试读取委托</button></p>
+<p v-else-if="loaded&&!orders.length" class="hint" data-test="order-empty">还没有模拟委托。买入委托需先设置初始资金；提交后可在本列表查看待处理、已成交、已撤销、已失效与待核对状态及原因。</p>
+<ol v-if="orders.length" class="order-list" data-test="order-list">
+<li v-for="o in orders" :key="o.orderId" :class="['order-item',o.status]" data-test="order-item">
+<div class="order-head"><span class="badge" data-test="order-status">{{STATUS_LABEL[o.status]}}</span> <strong>{{o.side===1?'买入':'卖出'}} {{o.instrumentId}}</strong> · {{o.qty}} 股 · 限价 {{money(o.limitPriceFen)}} 元</div>
+<div class="order-meta" data-test="order-meta">提交日 {{o.submittedDate}} · 目标交易日 {{o.targetDate??'待交易日历确认'}} · {{freezeText(o)}}</div>
+<p class="order-reason" data-test="order-reason">{{o.reason}}</p>
+<p v-if="o.status==='FILLED'" class="order-filled" data-test="order-filled">成交流水 #{{o.filledTradeSeq}} · 成交价 {{money(o.filledPriceFen)}} 元 · 费用 {{money(o.filledFeeFen)}} 元 · 成交时间 {{formatTimestamp(o.filledAt)}}</p>
+<div class="order-foot"><span class="order-id">委托号 {{o.orderId}}</span><button v-if="canCancel(o)" type="button" :disabled="cancellingId===o.orderId" @click="cancelOrder(o)" data-test="order-cancel">{{cancellingId===o.orderId?'正在撤销…':'撤销'}}</button></div>
+</li>
+</ol>
+</section>
+</template>
+<style scoped>
+.order-center{margin:14px 0;padding-top:12px;border-top:1px solid var(--border,#e2e8f0)}
+.order-center h3{font-size:1em;margin:0 0 8px}
+.order-center form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}
+.order-center label{font-size:.9em}
+.order-center input,.order-center select{display:block;padding:8px;border-radius:5px;border:1px solid #94a3b8}
+.order-center input{width:145px}
+.order-center button{padding:8px;border-radius:5px;border:1px solid #94a3b8}
+.order-center .hint{color:light-dark(#64748b,#94a3b8);font-size:.92em;line-height:1.6}
+.order-center .warning{color:light-dark(#b45309,#fbbf24)}
+.order-center .order-msg{margin:8px 0;line-height:1.6;color:light-dark(#1e3a5f,#bfdbfe)}
+.order-actions,.order-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}
+.order-list{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}
+.order-item{padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:8px;line-height:1.7}
+.order-head{font-variant-numeric:tabular-nums}
+.order-meta{font-size:.9em;color:light-dark(#64748b,#94a3b8)}
+.order-reason{margin:4px 0;font-size:.92em}
+.order-filled{margin:4px 0;font-size:.92em;color:light-dark(#166534,#86efac)}
+.order-id{font-size:.82em;color:light-dark(#64748b,#94a3b8);word-break:break-all}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.85em;background:light-dark(#eef2f7,#223041);color:light-dark(#1e293b,#e2e8f0)}
+.order-item.FILLED .badge{background:light-dark(#e6f6ec,#1c3a2a);color:light-dark(#166534,#86efac)}
+.order-item.CANCELLED .badge{background:light-dark(#f1f5f9,#2a3340);color:light-dark(#475569,#cbd5e1)}
+.order-item.EXPIRED .badge{background:light-dark(#fff4e5,#3a2c18);color:light-dark(#92400e,#fcd34d)}
+.order-item.NEEDS_REVIEW .badge{background:light-dark(#fdecec,#3d1f22);color:light-dark(#991b1b,#fca5a5)}
+</style>

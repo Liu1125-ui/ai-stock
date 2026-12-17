@@ -1,0 +1,67 @@
+import {mount,flushPromises} from '@vue/test-utils'
+import {it,expect,vi} from 'vitest'
+import PredictionScorecard from './PredictionScorecard.vue'
+import {predictionHistory} from '../../api/predictions'
+import {verificationHistory} from '../../api/verifications'
+vi.mock('../../api/predictions',()=>({predictionHistory:vi.fn()}))
+vi.mock('../../api/verifications',()=>({verificationHistory:vi.fn()}))
+const rec={predictionId:'id',instrumentId:'SH600030',state:'SUCCEEDED',horizon:5,modelSnapshot:{artifactId:'v',revision:1},snapshot:{input:{originRawClose:'100'}}}
+const list={items:[rec],page:1,total:1,size:10}
+it('loads only on demand and stops after close',async()=>{
+ let resolve!:(v:any)=>void
+ vi.mocked(predictionHistory).mockReturnValueOnce(new Promise(r=>resolve=r))
+ const wrapper=mount(PredictionScorecard)
+ expect(predictionHistory).not.toHaveBeenCalled()
+ await wrapper.get('button').trigger('click')
+ await wrapper.get('button').trigger('click')
+ resolve(list)
+ await flushPromises()
+ expect(verificationHistory).not.toHaveBeenCalled()
+})
+it('shows partial failure and retries, with no network when filtering',async()=>{
+ vi.mocked(predictionHistory).mockResolvedValue(list as any)
+ vi.mocked(verificationHistory).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({predictionId:'id',current:{result:{points:[{
+ state:'VERIFIED',step:1,targetDate:new Date().toISOString().slice(0,10),actualPrice:'110',referencePrice:'109',directionHit:true}]}}} as any)
+ const wrapper=mount(PredictionScorecard)
+ await wrapper.get('button').trigger('click')
+ await flushPromises()
+ expect(wrapper.text()).toContain('读取失败')
+ await wrapper.get('[data-retry]').trigger('click')
+ await flushPromises()
+ expect(wrapper.text()).toContain('1.00%')
+ await wrapper.get('[aria-label="预测天数"]').setValue('2')
+ expect(wrapper.text()).toContain('暂无')
+ expect(verificationHistory).toHaveBeenCalledTimes(2)
+})
+
+it('shows T+1..T+5 breakdown with valid sample counts and marks incomplete pagination',async()=>{
+ const today=new Date().toISOString().slice(0,10)
+ const base={state:'VERIFIED',targetDate:today,referencePrice:'109',directionHit:true}
+ vi.mocked(predictionHistory).mockResolvedValue(list as any)
+ vi.mocked(verificationHistory).mockResolvedValue({predictionId:'id',current:{result:{points:[
+  {...base,step:1,actualPrice:'110'},{...base,step:3,actualPrice:'108'},
+ ]}}} as any)
+ const wrapper=mount(PredictionScorecard)
+ await wrapper.get('button').trigger('click')
+ await flushPromises()
+ const table=wrapper.get('[data-test="scorecard-by-step"]')
+ const rows=table.findAll('tbody tr')
+ expect(rows).toHaveLength(5)
+ expect(rows[0]!.text()).toContain('T+1')
+ expect(rows[0]!.get('[data-test="step-count"]').text()).toBe('1')
+ expect(rows[1]!.get('[data-test="step-count"]').text()).toBe('0')
+ expect(rows[2]!.get('[data-test="step-count"]').text()).toBe('1')
+ expect(rows[3]!.get('[data-test="step-count"]').text()).toBe('0')
+ expect(rows[2]!.text()).toContain('8.00%')
+ expect(wrapper.text()).toContain('有效样本数')
+ expect(wrapper.text()).toContain('同一批同时具备两种误差')
+ wrapper.unmount()
+ // 分页读取失败时标注统计不完整及来源
+ vi.mocked(predictionHistory).mockRejectedValueOnce(new Error('page2 failed'))
+ const second=mount(PredictionScorecard)
+ await second.get('button').trigger('click')
+ await flushPromises()
+ expect(second.get('[data-test="scorecard-incomplete"]').text()).toContain('分页读取失败')
+ expect(second.get('[data-test="scorecard-incomplete"]').text()).toContain('统计不完整')
+ second.unmount()
+})
