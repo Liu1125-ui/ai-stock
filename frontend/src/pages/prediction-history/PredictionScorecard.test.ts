@@ -88,3 +88,17 @@ it('reads all visible pages so early qualifying records are not lost to a recent
   expect(wrapper.text()).toContain('10 个有效样本')
  }finally{wrapper.unmount()}
 })
+it('filters dates and pending fallback points by step without counting future days',async()=>{
+ const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10)
+ const other={...rec,predictionId:'other',snapshot:{...rec.snapshot,prediction:{points:[{step:2,targetDate:today},{step:3,targetDate:'2099-12-31'}]}}}
+ vi.mocked(predictionHistory).mockResolvedValue({...list,items:[rec,other],total:2} as any)
+ vi.mocked(verificationHistory).mockImplementation(async id=>({predictionId:id,expectedPoints:[],current:id==='id'?{result:{points:[{step:1,targetDate:today,state:'VERIFIED',referencePrice:'100',actualPrice:'101'}]}}:null} as any))
+ const wrapper=mount(PredictionScorecard)
+ await wrapper.get('button').trigger('click')
+ await flushPromises()
+ expect(wrapper.text()).toContain('不同目标日期 1 个、待核验点 1 个')
+ await wrapper.get('[aria-label="预测天数"]').setValue('2')
+ expect(wrapper.text()).toContain('不同目标日期 0 个、待核验点 1 个')
+ await wrapper.get('[aria-label="预测天数"]').setValue('1')
+ expect(wrapper.text()).toContain('不同目标日期 1 个、待核验点 0 个')
+})

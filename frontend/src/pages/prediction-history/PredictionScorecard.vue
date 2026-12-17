@@ -6,18 +6,23 @@ import {collect,cutoff,summarize,summarizeByStep,type Sample} from './scorecard'
 
 defineProps<{names?:Map<string,string>}>()
 const open=ref(false),busy=ref(false),failed=ref(0),scanned=ref(0),partial=ref(false)
-const predictions=ref(0),dates=ref(0),pending=ref(0)
+type Target=Pick<Sample,'stock'|'version'|'step'|'date'>
+const waiting=ref<Target[]>([])
 const days=ref(90),stock=ref(''),version=ref(''),step=ref(0)
 const samples=ref<Sample[]>([])
-const stocks=computed(()=>[...new Set(samples.value.map(r=>r.stock))])
-const versions=computed(()=>[...new Set(samples.value.map(r=>r.version))])
+const stocks=computed(()=>[...new Set([...samples.value,...waiting.value].map(r=>r.stock))])
+const versions=computed(()=>[...new Set([...samples.value,...waiting.value].map(r=>r.version))])
 const asOf=ref(new Date())
-const baseFiltered=computed(()=>{
-  const from=cutoff(days.value,asOf.value),through=cutoff(1,asOf.value)
-  return samples.value.filter(r=>r.date>=from&&r.date<=through&&(!stock.value||r.stock===stock.value)
-    &&(!version.value||r.version===version.value))
-})
-const summary=computed(()=>summarize(step.value?baseFiltered.value.filter(r=>r.step===step.value):baseFiltered.value))
+const from=computed(()=>cutoff(days.value,asOf.value))
+const through=computed(()=>cutoff(1,asOf.value))
+const matches=(r:Target)=>r.date>=from.value&&r.date<=through.value
+    &&(!stock.value||r.stock===stock.value)&&(!version.value||r.version===version.value)
+const matchesStep=(r:Target)=>!step.value||r.step===step.value
+const baseFiltered=computed(()=>samples.value.filter(matches))
+const selected=computed(()=>baseFiltered.value.filter(matchesStep))
+const summary=computed(()=>summarize(selected.value))
+const dates=computed(()=>new Set(selected.value.map(r=>r.date)).size)
+const pending=computed(()=>waiting.value.filter(matches).filter(matchesStep).length)
 const byStep=computed(()=>summarizeByStep(baseFiltered.value))
 const incomplete=computed(()=>partial.value||failed.value>0)
 function percent(n:number){return (100*n).toFixed(2)+'%'}
@@ -33,7 +38,7 @@ async function load(){
   busy.value=true
   partial.value=false
   failed.value=scanned.value=0
-  predictions.value=dates.value=pending.value=0
+  waiting.value=[]
   samples.value=[]
   asOf.value=new Date()
   const records=new Map<string,PredictionRecord>()
@@ -45,14 +50,15 @@ async function load(){
       for(const row of list.items){
         if(!row.hidden)records.set(row.predictionId,row)
       }
-      if(!list.items.length||list.page*list.size>=list.total)break
+      if(list.page*list.size>=list.total)break
+      if(!list.items.length||page===200){partial.value=true;break}
     }
   }catch{
     if(id!==generation)return
     partial.value=true
   }
   scanned.value=records.size
-  predictions.value=records.size
+  const outstanding:Target[]=[]
   const queue=[...records.values()].filter(r=>r.horizon===5&&r.state==='SUCCEEDED')
   async function worker(){
     while(id===generation){
@@ -62,17 +68,28 @@ async function load(){
         const check=await verificationHistory(record.predictionId)
         if(id!==generation)return
         if(check.predictionId!==record.predictionId||!record.snapshot){failed.value++;continue}
-        if(check.current){
-          data.push(...collect(record,check.current.result.points))
-          pending.value+=check.current.result.points.filter(p=>p.state==='WAITING'||p.state==='PENDING').length
-        }else pending.value+=(check.expectedPoints||[]).filter(p=>p.state==='WAITING'||p.state==='PENDING').length
+        const current=check.current?.result.points??[]
+        data.push(...collect(record,current))
+        // 当前核验覆盖预期点，缺失的步长才从原始预测补齐。
+        const targets=new Map<number,string>()
+        for(const p of record.snapshot.prediction?.points??[])targets.set(p.step,p.targetDate)
+        for(const p of [...(check.expectedPoints??[]),...current]){
+          if(p.state==='WAITING'||p.state==='PENDING')targets.set(p.step,p.targetDate)
+          else targets.delete(p.step)
+        }
+        const model=record.modelSnapshot
+        for(const [step,date] of targets){
+          if(Number.isInteger(step)&&step>=1&&step<=5)outstanding.push({
+            stock:record.instrumentId,version:[record.modelId,model.artifactId,'r'+model.revision].join(' · '),step,date
+          })
+        }
       }catch{if(id===generation)failed.value++}
     }
   }
   await Promise.all([worker(),worker(),worker()])
   if(id!==generation)return
   samples.value=data
-  dates.value=new Set(data.map(row=>row.date)).size
+  waiting.value=outstanding
   if(!stocks.value.includes(stock.value))stock.value=''
   if(!versions.value.includes(version.value))version.value=''
   busy.value=false
@@ -85,7 +102,7 @@ async function load(){
     <p v-if="busy">正在读取本人预测和核验记录…</p>
     <template v-else>
       <p v-if="incomplete" role="alert" data-test="scorecard-incomplete">{{partial?'历史列表分页读取失败，仅统计已成功读取的记录。':''}}{{failed?failed+' 条核验读取失败。':''}}统计不完整，结果可能偏少或偏差。 <button data-retry @click="load">重试</button></p>
-      <p>已读取本人全部 {{scanned}} 条可见预测（不再截取最近 50 条）；有效点 {{summary.count}} 个、不同目标日期 {{dates}} 个、待核验点 {{pending}} 个。按目标交易日筛选，仅统计已有实际价格的五日预测；模型与价格不变基线只比较同一批同时具备两种误差的有效日期。</p>
+      <p>{{partial?"已读取本人部分":"已读取本人全部"}} {{scanned}} 条可见预测；有效点 {{summary.count}} 个、不同目标日期 {{dates}} 个、待核验点 {{pending}} 个。不同目标日期按有效点去重，待核验点仅计所选期间内截至今天的目标。误差仅统计已有实际价格的五日预测；模型与价格不变基线只比较同一批同时具备两种误差的有效日期。</p>
       <div class="filters">
         <select v-model="days" aria-label="统计期间"><option v-for="d in [30,90,180]" :key="d" :value="d">近 {{d}} 天</option></select>
         <select v-model="stock" aria-label="股票"><option value="">全部股票</option><option v-for="s in stocks" :key="s" :value="s">{{names?.get(s) || s}}</option></select>
