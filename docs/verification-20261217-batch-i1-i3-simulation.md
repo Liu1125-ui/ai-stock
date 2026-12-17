@@ -19,12 +19,13 @@
 - `SimulationOrderCutoffMysqlTest`（新增，`-Pauth-integration`）：**4 项通过**——截止前一秒/瞬间/后一秒买卖各一笔、重复撤销只释放一次、迟到撤销不改流水；周末/节假日/日历缺失；停牌/服务中断/恢复；行情阻塞不占锁 + 截后并发撤单与双结算 20 轮 + 截前等待/撤单 20 轮。
 - `SimulationOrdersMysqlTest`：**6 项通过**（原 5 项 + 并发；其中“待核对截后可撤”旧断言已按 I1 规则改为截后拒绝、冻结保留）。
 - 前端 `SimulationOrderCenter.test.ts`：**12 项通过**（新增截止时间展示/过截止禁用/提示）；`HelpPage.test.ts` 通过；全量前端 **175 文件 / 839 项通过**。
+- **浏览器复验（交付后）**：`runtime/batch-b/acceptance/ui_acceptance.cjs` → `UI_ACCEPTANCE_OK`（10 项）：桌面订单中心、买入重试复用委托号、冻结/总资产、手工冻结守卫、键盘检查到期/撤销释放、真实行情夹具成交（2026-12-15 开盘 25.29）、卖出冻结/超卖拦截、跨账号隔离、375px 无溢出、深色模式；临时账号清理 `accounts=2`。该脚本为 B 批既有夹具（2026-12-15），不是 I4 自然次日成交。
 - 后端全量 `mvn -B -Pcli-build test`：**BUILD SUCCESS，1116 项、1 跳过**；`SimulationOrdersMysqlTest`/`SimulationOrderCutoffMysqlTest` 为独立 MySQL 测试，未计入非 MySQL 全量。
 - 证据：`runtime/i1-cutoff-tests.log`、`backend/stock-user-service/target/surefire-reports/*SimulationOrder*`、`runtime/i1-backend-full.log`、`runtime/i1-frontend-full.log`。
 
 ## 四、未完成/边界
 
 - 未做“正常/行情延迟/超时”三组正式事务时长、锁等待、接口 P95、重试次数、积压订单的负载对比；仅用阻塞测试证明外部调用不占用户锁、20 轮竞争无重复成交；P95/积压数据**未实测**。
-- 未跑 batch-b 整页浏览器脚本（其旧断言/夹具需单独适配）；I1 前端改动由组件测试与构建验证，未做本轮真实浏览器复测。
+- batch-b 整页浏览器脚本已复跑并通过（见上）；其夹具为 2026-12-15，不代表自然次日成交。
 - “异常时自动暂停新委托/结算”沿用现有 `aistock.simulation.orders.enabled/settle-enabled` 开关与运维暂停，未新增故障自动熔断；单用户失败隔离已有测试。
 - 自然次日真实日线跨日成交见 I4 清单，未用夹具冒充自然结果。
