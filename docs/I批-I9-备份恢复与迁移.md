@@ -25,8 +25,11 @@
 ## 三、V21 兼容（问题 23）
 
 - 当前 prediction V21 为 `V21__hk_forecast_input_binding.sql`；历史旧副本 `runtime/stock-sync-1212/.../V21__forecast_akshare_input_reference.sql` 曾用于 AKShare 引用；market V21 为 `V21__stock_valuation_snapshot.sql`，user V21 为 `V21__feedback.sql`。
-- 旧 V21 数据库副本未找到/未恢复，未做旧 V21 升级实测；**不得直接改 Flyway 校验和或删历史**；若需兼容旧 V21，须制定保留字段/数据的专项迁移方案，先阻断直接升级；本轮标记**未验收**。
-- 空库/现有副本/旧 V21 三场景：现有副本=恢复库验证通过；空库未做；旧 V21 未做。
+- 旧 V21 数据库副本未找到，但用 `runtime/stock-sync-1212` 旧迁移链（V1–V21）在隔离库 `aistock-i9-v21` 构造了旧库并实测：
+  - 旧链成功到 V21（`21 - forecast akshare input reference`），当前 prediction 镜像按正常路径启动时 **Flyway 校验失败**：`Migration checksum mismatch for migration version 21`；库仍停在 21，未被修改；
+  - 结论：旧 V21 库**不能直接升级**；不得改校验和/删历史；需专项方案（推荐备份/归档旧库后按当前链新建库并 ETL 保留业务数据；若必须原地升级，需经审批的兼容迁移/保留 akshare 字段并处理 V21 历史，不得静默 repair）；
+  - 本轮未执行专项迁移，旧 V21 升级标记**阻断/未验收**。
+- 空库/现有副本/旧 V21 三场景：现有副本=恢复库验证通过；空库=4 服务迁移成功（36/22/26/12）；旧 V21=实测校验冲突并阻断。
 
 ## 三补：空库迁移实测（19:30）
 
