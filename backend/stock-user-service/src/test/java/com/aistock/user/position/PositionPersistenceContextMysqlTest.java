@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("mysql") class PositionPersistenceContextMysqlTest {
  @Test void flywayCreatesPositionTables(){
   var jdbc=new AuthDatabaseFixture().jdbc();
-  assertEquals(3,jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('position_book','position','position_operation_receipt')",Integer.class));
+  assertEquals(4,jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('position_book','position','position_operation_receipt','position_import_operation')",Integer.class));
  }
 
  @Test void realMapperKeepsDecimalAndSharesJdbcRollback(){
@@ -42,10 +42,11 @@ import static org.junit.jupiter.api.Assertions.*;
   var owner=UUID.randomUUID().toString();
   jdbc.update("INSERT INTO user_account(user_id,email,email_normalized,email_verified_at,password_hash,role_code,status,nickname,credential_version,created_at) VALUES (?,?,?,now(3),'fixture','USER','ENABLED','fixture',1,now(3))",owner,owner+"@example.com",owner+"@example.com");
   jdbc.update("insert into watchlist values(?,'SH600030',now(3))",owner);
-  org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load().migrate();
+  var latest=org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load();
+  latest.migrate();
   assertEquals(1,jdbc.queryForObject("select count(*) from watchlist where user_id=?",Integer.class,owner));
-  assertEquals("3",jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1",String.class));
-  org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load().migrate();
+  assertEquals(1,jdbc.queryForObject("select count(*) from flyway_schema_history where success=1 and version='3'",Integer.class));
+  assertEquals(0,latest.migrate().migrationsExecuted);
   assertEquals(1,jdbc.queryForObject("select count(*) from watchlist where user_id=?",Integer.class,owner));
  }
 }

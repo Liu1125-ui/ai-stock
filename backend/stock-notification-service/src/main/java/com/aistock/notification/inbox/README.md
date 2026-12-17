@@ -15,5 +15,7 @@
 
 分页最多100000页。新接口拒绝未知或重复查询参数，写请求继承Origin、会话及CSRF验证，体积上限4096字节；路径及HTTP方法精确匹配。响应沿用统一ApiResponse，快照金额及变化计算源值为字符串、日期和时间为ISO格式。未读计数允许在下一次请求因并发更新而变化。
 
+2026-12-16 起，`/api/v1/messages/unread-count` 返回预警消息与 `account_notice` 预测通知的合计未读数；`/api/v1/messages` 列表、列表内 unreadCount、分页、已读和批量已读仍只处理预警消息。预测通知使用 `/api/v1/messages/notices` 独立接口，避免改变现有预警组件语义。
+
 ## 边界
 不创建消息、不发送邮件、不调用模型；创建逻辑仍在预警评价事务中。evaluationAvailability由ALERT_EVALUATION_ENABLED控制，默认false，须与已部署的planner/worker一起启用；email deliveryAvailability仍为NOT_ENABLED。NotificationResponseLimit只限制通知服务的内部身份响应，保持原64KiB保护，不用它处理公开消息分页。

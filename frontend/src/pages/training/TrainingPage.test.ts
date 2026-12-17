@@ -3,6 +3,7 @@ import {flushPromises,mount} from '@vue/test-utils'
 import {createPinia} from 'pinia'
 import {beforeEach,expect,it,vi} from 'vitest'
 import * as api from '../../api/training'
+import {modelApplicability,modelComparison} from '../../api/modelEvaluation'
 import {useAuthStore} from '../../stores/auth'
 import TrainingPage from './TrainingPage.vue'
 
@@ -10,6 +11,7 @@ vi.mock('../../api/training',()=>({
   submitTraining:vi.fn(),trainingHistory:vi.fn(),trainingMetrics:vi.fn(),
   trainingOptions:vi.fn(),trainingStatus:vi.fn(),
 }))
+vi.mock('../../api/modelEvaluation',()=>({modelComparison:vi.fn(),modelApplicability:vi.fn()}))
 
 const requestId='00000000-0000-0000-0000-000000000001'
 const taskId='00000000-0000-0000-0000-000000000002'
@@ -28,6 +30,8 @@ function page(experimentAllowed:boolean){
 
 beforeEach(()=>{
   vi.resetAllMocks()
+  vi.mocked(modelComparison).mockResolvedValue({ruleVersion:'model-comparison-v1',notice:'仅作历史统计。',items:[],excluded:[]})
+  vi.mocked(modelApplicability).mockResolvedValue({ruleVersion:'model-applicability-v1',notice:'仅作历史统计。',marketStateRule:'近 20 个交易日涨跌幅不低于 2% 记为强势。',minSamples:10,groups:[],verifiedRecords:0,classifiedRecords:0,unclassifiedRecords:0,unclassifiedReasons:{}})
   sessionStorage.clear()
   vi.mocked(api.trainingHistory).mockResolvedValue({items:[record],nextCursor:null})
   vi.mocked(api.trainingOptions).mockResolvedValue(['five-day'])
@@ -74,5 +78,43 @@ it('reuses the original request number after an interrupted response',async()=>{
     expect(submit.mock.calls[0]?.[1]).toEqual(['five-day','five-day-seed-43'])
     expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0])
     expect(wrapper.text()).toContain('排队中')
+  } finally {wrapper.unmount()}
+})
+
+it('explains the current held-out preset and distinguishes waiting for scheduling',async()=>{
+  const preset='five-day-heldout-seed-42'
+  vi.mocked(api.trainingOptions).mockResolvedValue([preset])
+  vi.mocked(api.trainingStatus).mockResolvedValue([{...baseTask,configurationId:preset,state:'AWAITING_DISPATCH'}])
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    expect(wrapper.get('fieldset').text()).toContain('五日 Transformer · 种子 42')
+    expect(wrapper.text()).toContain('已归档的历史快照')
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('任务已保存，调度器接收后开始排队。')
+    expect(wrapper.find('.training-task button').exists()).toBe(false)
+  } finally {wrapper.unmount()}
+})
+
+it('shows holdout sample count and whether the model beats the shown baseline',async()=>{
+  vi.mocked(api.trainingStatus).mockResolvedValue([{...baseTask,state:'SUCCEEDED',modelId:'candidate-id'}])
+  vi.mocked(api.trainingMetrics).mockResolvedValue({
+    seed:42,selectedEpoch:1,trainingSamples:15,elapsedSeconds:2.5,
+    epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation}],
+    holdout:{...evaluation,from:'2026-07-01',through:'2026-11-13',samples:173},
+  })
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.training-task button').trigger('click')
+    await flushPromises()
+    const table=wrapper.get('.holdout-table')
+    expect(table.text()).toContain('173')
+    expect(table.text()).toContain('比基线高 0.07 个百分点')
+    expect(wrapper.text()).toContain('2026-07-01 至 2026-11-13')
+    expect(wrapper.text()).toContain('价格不变基线')
   } finally {wrapper.unmount()}
 })

@@ -28,4 +28,24 @@ public final class ModelRepository {
     public Operation operation(UUID id){return jdbc.query("select actor_id,request_hash,result_json from model_release_event where operation_id=?",(r,n)->{try{return new Operation(UUID.fromString(r.getString("actor_id")),r.getString("request_hash"),mapper.readValue(r.getString("result_json"),ActionResult.class));}catch(java.io.IOException e){throw new BusinessException("MODEL_METADATA_INVALID","操作记录暂不可用",HttpStatus.INTERNAL_SERVER_ERROR);}},id.toString()).stream().findFirst().orElse(null);}
     public void event(Event e,String hash,ActionResult result){jdbc.update("insert into model_release_event(event_id,operation_id,actor_id,model_id,action_code,reason,request_hash,result_json,created_at) values(?,?,?,?,?,?,?,?,?)",e.eventId().toString(),e.operationId()==null?null:e.operationId().toString(),e.actorId()==null?null:e.actorId().toString(),e.modelId().toString(),e.action(),e.reason(),hash,json(mapper,result),Timestamp.from(e.createdAt()));}
     public List<Event> events(UUID id){find(id,false);return jdbc.query("select * from model_release_event where model_id=? order by event_sequence",(r,n)->new Event(UUID.fromString(r.getString("event_id")),r.getString("operation_id")==null?null:UUID.fromString(r.getString("operation_id")),r.getString("actor_id")==null?null:UUID.fromString(r.getString("actor_id")),id,r.getString("action_code"),r.getString("reason"),r.getTimestamp("created_at").toInstant()),id.toString());}
+    /**
+     * Administrator audit read projection. {@code traceId} maps to the exact
+     * {@code operation_id}; only whitelisted columns are selected and neither
+     * {@code reason} nor {@code result_json} is returned. Newest events come
+     * first, with {@code event_sequence} as the deterministic tie-break.
+     */
+    public List<ModelAudit> audits(String traceId,int limit){
+        var args=new ArrayList<Object>();
+        String where="";
+        if(traceId!=null){where=" where operation_id=?";args.add(traceId);}
+        args.add(limit);
+        return List.copyOf(jdbc.query(
+                "select event_id,operation_id,actor_id,model_id,action_code,created_at from model_release_event"+where+" order by created_at desc,event_sequence desc limit ?",
+                (r,n)->new ModelAudit(UUID.fromString(r.getString("event_id")),
+                        r.getString("operation_id")==null?null:UUID.fromString(r.getString("operation_id")),
+                        UUID.fromString(r.getString("model_id")),
+                        r.getString("actor_id")==null?null:UUID.fromString(r.getString("actor_id")),
+                        r.getString("action_code"),r.getTimestamp("created_at").toInstant(),"MODEL"),
+                args.toArray()));
+    }
 }

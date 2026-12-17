@@ -32,6 +32,42 @@ import org.springframework.transaction.support.TransactionTemplate;
             return result;
         });
     }
+    String automaticPreparationKey(Claim claim) {
+        String expected="daily-"+claim.instrumentId()+"-"+claim.targetDate();
+        return jdbc.queryForList("select idempotency_key from scheduled_task where task_id=? and task_type='MARKET_REFRESH' and current_attempt=? and idempotency_key=?",
+                String.class,claim.taskId(),claim.attemptId(),expected).stream().findFirst().orElse(null);
+    }
+    public Map<String,String> dailyPreparation(String ids, Instant now) {
+        var requested = ids == null ? new String[0] : ids.split(",", -1);
+        if (requested.length == 0 || requested.length > 100 ||
+            Arrays.stream(requested).anyMatch(id -> !id.matches("(SH|SZ)[0-9]{6}"))) {
+            throw error("TASK_REQUEST_INVALID", HttpStatus.BAD_REQUEST);
+        }
+        var local = now.atZone(ZoneId.of("Asia/Shanghai"));
+        var target = local.toLocalDate().minusDays(local.getHour() < 20 ? 1 : 0);
+        var keys = Arrays.stream(requested).distinct().map(id -> "daily-" + id + "-" + target).toList();
+        var placeholders = String.join(",", Collections.nCopies(keys.size(), "?"));
+        var result = new HashMap<String,String>();
+        jdbc.query("SELECT instrument_id,state,error_code FROM scheduled_task WHERE task_type='MARKET_REFRESH' "
+            + "AND idempotency_key IN (" + placeholders + ")", row -> {
+            String state = switch (row.getString("state")) {
+                case "QUEUED", "RUNNING", "RECONCILING" -> "PREPARING";
+                case "RETRY_WAIT" -> "RETRYING";
+                case "SUCCEEDED", "EMPTY" -> "COMPLETED";
+                case "FAILED" -> switch (Objects.toString(row.getString("error_code"), "")) {
+                    case "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "SOURCE_TIMEOUT" -> "SOURCE_UNAVAILABLE";
+                    case "AKSHARE_FORECAST_MODEL_UNAVAILABLE" -> "MODEL_UNAVAILABLE";
+                    case "FORECAST_WINDOW_INCOMPLETE" -> "INSUFFICIENT_HISTORY";
+                    case "FORECAST_CALENDAR_INVALID" -> "CALENDAR_UNAVAILABLE";
+                    default -> "FAILED";
+                };
+                default -> "FAILED";
+            };
+            result.put(row.getString("instrument_id"), state);
+        }, keys.toArray());
+        return Map.copyOf(result);
+    }
+
     public Task createAdminRefresh(String stock,LocalDate target,UUID operation,com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint c,Instant now) {
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("admin refresh requires caller transaction");
         String id=UUID.randomUUID().toString();
@@ -64,9 +100,22 @@ import org.springframework.transaction.support.TransactionTemplate;
          ||s.planAsOf().isBefore(now.minusSeconds(5))||s.planAsOf().isAfter(now.plusSeconds(5))
          ||cycle==null||!cycle.equals(local.toLocalDate())||!cycle.equals(s.planAsOf().atZone(ZoneId.of("Asia/Shanghai")).toLocalDate())
          ||local.getHour()<20||limit<1||limit>3)throw error("TASK_REQUEST_INVALID",HttpStatus.UNPROCESSABLE_ENTITY);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return createComparisonInTransaction(s, cycle, limit, now);
+            } catch (org.springframework.dao.CannotAcquireLockException failure) {
+                // MySQL has rolled back a deadlock victim, so retry the entire registration.
+                if (attempt == 3 || !(failure.getMostSpecificCause() instanceof SQLException sql)
+                    || sql.getErrorCode() != 1213) throw failure;
+            }
+        }
+    }
+
+    private Task createComparisonInTransaction(ComparisonTaskRecords.Snapshot s, LocalDate cycle,
+                                               int limit, Instant now) {
         return tx.execute(status->{
          var key="comp-update:"+cycle+":"+s.instrumentId()+":v1";var id=UUID.randomUUID().toString();
-         int inserted=jdbc.update("insert into scheduled_task(task_id,task_type,instrument_id,target_date,idempotency_key,state,attempt_count,next_at,created_at,updated_at) values(?,'COMPARISON_UPDATE',?,?,?,'QUEUED',0,?,?,?) on duplicate key update task_id=task_id",
+         jdbc.update("insert into scheduled_task(task_id,task_type,instrument_id,target_date,idempotency_key,state,attempt_count,next_at,created_at,updated_at) values(?,'COMPARISON_UPDATE',?,?,?,'QUEUED',0,?,?,?) on duplicate key update task_id=task_id",
           id,s.instrumentId(),s.end(),key,ts(now),ts(now),ts(now));
          var saved=jdbc.queryForObject("select * from scheduled_task where idempotency_key=? for update",this::map,key);
          if(saved==null||!"COMPARISON_UPDATE".equals(saved.taskType())||!s.instrumentId().equals(saved.instrumentId()))throw error("TASK_KEY_CONFLICT",HttpStatus.CONFLICT);
@@ -167,9 +216,23 @@ import org.springframework.transaction.support.TransactionTemplate;
          jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",
           retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(total==1?comparisonRetryFirst:comparisonRetrySecond)),ts(now),t.taskId());return;
         }
-        boolean retry=t.attemptCount()<3;
-        jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",retry?"RETRY_WAIT":"FAILED",code,ts(now.plusSeconds(t.attemptCount()==1?60:120)),ts(now),t.taskId());
+        boolean delayedRecovery = eligibleForDailyRecovery(t, code);
+        boolean retry = t.attemptCount() < 3 || delayedRecovery;
+        long delaySeconds = t.attemptCount() == 1 ? 60 : 120;
+        if (delayedRecovery) delaySeconds = Duration.ofMinutes(30).toSeconds();
+        jdbc.update("UPDATE scheduled_task SET revision=revision+1,state=?,error_code=?,current_attempt=NULL,lease_until=NULL,next_at=?,updated_at=? WHERE task_id=?",
+            retry ? "RETRY_WAIT" : "FAILED", code, ts(now.plusSeconds(delaySeconds)), ts(now), t.taskId());
     }
+
+    private boolean eligibleForDailyRecovery(Task task, String code) {
+        if (!"MARKET_REFRESH".equals(task.taskType()) || task.attemptCount() != 3 ||
+            !Set.of("SOURCE_UNAVAILABLE", "SOURCE_TIMEOUT", "SOURCE_BUSY").contains(code)) return false;
+        var expectedKey = "daily-" + task.instrumentId() + "-" + task.targetDate();
+        var savedKey = jdbc.queryForObject("SELECT idempotency_key FROM scheduled_task WHERE task_id=?",
+            String.class, task.taskId());
+        return expectedKey.equals(savedKey) && attemptTotal(task.taskId()) == 3;
+    }
+
     public Task retry(String id,Instant now) {
         // Manual refresh retries require actor, operation id and expected revision through the audited command.
         if(new com.aistock.scheduler.adminrefresh.AdminMarketRefreshAdmission(jdbc,60).scope(id)!=null)throw error("TASK_ACTION_NOT_ALLOWED",HttpStatus.CONFLICT);

@@ -19,20 +19,38 @@ async function render(quotes:Record<string,Summary>={SH600030:base},pinia=create
  const wrapper=mount(WatchlistCards,{props:{items,summaries:quotes},global:{plugins:[router,ElementPlus,pinia]}})
  return {wrapper,router}
 }
-it('uses verified server metadata for watchlist names',async()=>{
+it('shows the Chinese name above the stock code without verification text',async()=>{
  const quote={...base,displayName:'中信证券',displayNameVerified:true,listingStatus:'ACTIVE'}
  const {wrapper}=await render({SH600030:quote});await flushPromises()
- try{expect(wrapper.text()).toContain('中信证券');expect(wrapper.text()).toContain('名称已核验');expect(wrapper.text()).not.toContain('名称待核验')}finally{wrapper.unmount()}
+ try{expect(wrapper.findAll('.stock-title,.stock-code').map(line=>line.text())).toEqual(['中信证券','SH600030']);expect(wrapper.text()).not.toContain('名称已核验');expect(wrapper.text()).not.toContain('名称待核验')}finally{wrapper.unmount()}
 })
-it('keeps an explicit unverified label when metadata is unavailable',async()=>{
+it('uses the code as the only title when metadata is unavailable',async()=>{
  const {wrapper}=await render({});await flushPromises()
- try{expect(wrapper.text()).toContain('SH600030');expect(wrapper.text()).toContain('名称待核验');expect(wrapper.text()).not.toContain('名称已核验')}finally{wrapper.unmount()}
+ try{expect(wrapper.get('.stock-title').text()).toBe('SH600030');expect(wrapper.find('.stock-code').exists()).toBe(false);expect(wrapper.text()).not.toContain('名称待核验')}finally{wrapper.unmount()}
 })
 it('navigates a supported stock to the existing five-day prediction form',async()=>{
  vi.mocked(publishedModels).mockResolvedValue({items:[model],headRevision:1})
  const {wrapper,router}=await render();await flushPromises()
  try{const link=wrapper.get('a[href="/market/SH600030/predict"]');expect(link.text()).toBe('发起预测');await link.trigger('click');await flushPromises();expect(router.currentRoute.value.path).toBe('/market/SH600030/predict')}finally{wrapper.unmount()}
 })
+it('shows backend preparation and failure without opening prediction until inputs are available',async()=>{
+ vi.mocked(publishedModels).mockResolvedValue({items:[model],headRevision:1})
+ const missing={...base,state:'NO_DATA' as const,forecastReadiness:'NO_DATA' as const}
+ const {wrapper}=await render({SH600030:missing})
+ try{
+  await flushPromises()
+  await wrapper.setProps({items:[{...items[0],marketPreparation:'RETRYING'}]})
+  expect(wrapper.text()).toContain('系统将自动重试')
+  expect(wrapper.find('a[href$="/predict"]').exists()).toBe(false)
+  await wrapper.setProps({items:[{...items[0],marketPreparation:'SOURCE_UNAVAILABLE'}]})
+  expect(wrapper.text()).toContain('数据源暂不可用')
+  await wrapper.setProps({summaries:{SH600030:{...base,forecastReadiness:'READY'}}})
+  expect(wrapper.get('a[href$="/predict"]').text()).toBe('发起预测')
+  expect(wrapper.text()).not.toContain('数据源暂不可用')
+  expect(createPrediction).not.toHaveBeenCalled()
+ }finally{wrapper.unmount()}
+})
+
 it('does not offer a prediction link when no published model supports the stock',async()=>{
  vi.mocked(publishedModels).mockResolvedValue({items:[{...model,instruments:['SZ000002']}],headRevision:1})
  const {wrapper}=await render();await flushPromises()

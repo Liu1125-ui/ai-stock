@@ -58,6 +58,55 @@ def test_transport_error_is_explicit_and_preserves_no_success():
     sdk=SDK();sdk.error='10002008'
     r=provider(sdk).collect(REQUEST);assert r['state']=='SOURCE_TIMEOUT' and r['candidate'] is None
 
+@pytest.mark.parametrize(('column', 'bad_value'), [
+    (0, '2026-09-30'),
+    (1, 'sh.600519'),
+    (5, 'NaN'),
+    (5, '0'),
+    (6, '-1'),
+    (8, '2'),
+    (9, '2'),
+])
+def test_invalid_daily_bar_cannot_become_forecast_input(monkeypatch, column, bad_value):
+    sdk = SDK()
+    query = sdk.query_history_k_data_plus
+
+    def corrupt(*args, **kwargs):
+        result = query(*args, **kwargs)
+        result.rows[0][column] = bad_value
+        return result
+
+    monkeypatch.setattr(sdk, 'query_history_k_data_plus', corrupt)
+    assert provider(sdk).collect(REQUEST) == {
+        'state': 'SOURCE_INVALID', 'candidate': None, 'errorCode': 'SOURCE_INVALID',
+    }
+    assert sdk.flags == ['3']
+    assert sdk.logouts == 1
+
+
+@pytest.mark.parametrize(('error', 'status'), [
+    (TimeoutError, 'SOURCE_TIMEOUT'),
+    (OSError, 'SOURCE_UNAVAILABLE'),
+])
+def test_failed_source_connection_keeps_primary_error_when_logout_fails(monkeypatch, error, status):
+    sdk = SDK()
+
+    def unavailable():
+        raise error('test connection failure')
+
+    def broken_logout():
+        sdk.logouts += 1
+        raise OSError('test logout failure')
+
+    monkeypatch.setattr(sdk, 'login', unavailable)
+    monkeypatch.setattr(sdk, 'logout', broken_logout)
+    assert provider(sdk).collect(REQUEST) == {
+        'state': status, 'candidate': None, 'errorCode': status,
+    }
+    assert sdk.flags == []
+    assert sdk.logouts == 1
+
+
 def test_bad_range_and_future_prices_rejected_without_sdk_call():
     sdk=SDK();r=provider(sdk).collect({**REQUEST,'end':'2099-01-01'})
     assert r['state']=='SOURCE_INVALID' and sdk.flags==[]
@@ -98,3 +147,27 @@ def test_slow_source_does_not_block_health_on_same_event_loop(monkeypatch):
             await task
             assert healthy.status_code==200 and elapsed<.5
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(("last_available_day", "expected"), [
+    ("2026-10-14", "AVAILABLE"),
+    ("2026-10-13", "SOURCE_INVALID"),
+])
+def test_short_calendar_tail_requires_five_future_trading_days(monkeypatch, last_available_day, expected):
+    sdk = SDK()
+    query = sdk.query_trade_dates
+
+    def partial_calendar(*args, **kwargs):
+        result = query(*args, **kwargs)
+        result.rows = [row for row in result.rows if row[0] <= last_available_day]
+        return result
+
+    monkeypatch.setattr(sdk, "query_trade_dates", partial_calendar)
+    result = provider(sdk).collect(REQUEST)
+    assert result["state"] == expected
+    if expected == "AVAILABLE":
+        calendar = result["candidate"]["calendar"]
+        assert calendar[-1]["date"] == last_available_day
+        assert [day["date"] for day in calendar if day["open"] and day["date"] > REQUEST["end"]][-1] == last_available_day
+    else:
+        assert result["candidate"] is None

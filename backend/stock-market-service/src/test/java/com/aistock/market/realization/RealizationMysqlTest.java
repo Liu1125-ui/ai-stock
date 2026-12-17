@@ -44,4 +44,12 @@ import static com.aistock.market.realization.RealizationRecords.*;
   assertEquals(0,f.jdbc().queryForObject("select count(*) from realization_version",Integer.class));
  }
 
+ @Test void stalePublishedRawWaitsWithoutCallingCollector(){
+  var bars=List.of(bars().get(0));
+  new PublicationService(market,new CandidateValidator()).publish(new MarketCandidate(UUID.randomUUID().toString(),"SH600030","SH600030","中信证券",true,"ACTIVE","baostock","RAW",NOW.instant(),null,"a".repeat(64),bars,List.of(),0L));
+  var collector=org.mockito.Mockito.mock(RealizationCollector.class);
+  var result=service(collector).prepare(request());
+  assertEquals("REALIZATION_RAW_UNAVAILABLE",result.errorCode());
+  org.mockito.Mockito.verifyNoInteractions(collector);
+ }
 }

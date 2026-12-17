@@ -3,6 +3,7 @@ package com.aistock.user.account;
 import com.aistock.common.BusinessException;
 import com.aistock.user.session.SessionRepository;
 import java.time.Clock;
+import java.util.Base64;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,21 +21,30 @@ public final class ProfileService {
         this.jdbc=jdbc;this.clock=clock;users=new UserRepository(jdbc);sessions=new SessionRepository(jdbc);
         tx=new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
     }
-    public ProfileView me(UUID id){return view(users.findById(id).filter(a->a.status().equals("ENABLED")).orElseThrow(ProfileService::unauthorized));}
+    public ProfileView me(UUID id){
+        var profile=users.findEnabledProfile(id).orElseThrow(ProfileService::unauthorized);
+        byte[] image=profile.avatarImage();
+        return view(profile.account(),image==null?null:Base64.getEncoder().encodeToString(image));
+    }
     public ProfileView rename(UUID id,String nickname,long revision){
         return update(id,nickname,revision,null);
     }
     private static final java.util.Set<String> AVATAR_STYLES=java.util.Set.of("ocean","jade","plum","amber");
     public ProfileView update(UUID id,String nickname,long revision,String avatarStyle){
+        return update(id,nickname,revision,avatarStyle,null);
+    }
+    public ProfileView update(UUID id,String nickname,long revision,String avatarStyle,String avatarImage){
         String stored=UserRepository.validateNickname(nickname);
         if(avatarStyle!=null&&!"default".equals(avatarStyle)&&!AVATAR_STYLES.contains(avatarStyle))
             throw new BusinessException("VALIDATION_FAILED","请选择有效的头像样式",HttpStatus.BAD_REQUEST);
+        byte[] image=avatarImage==null||avatarImage.isEmpty()?null:AvatarImage.normalize(avatarImage);
         return tx.execute(status->{
             var account=lockEnabled(id);
             checkRevision(account,revision);
             users.rename(id,stored,revision);
             if(avatarStyle!=null)users.updateAvatar(id,"default".equals(avatarStyle)?null:avatarStyle);
-            return view(users.findById(id).orElseThrow());
+            if(avatarImage!=null)users.updateAvatarImage(id,image);
+            return me(id);
         });
     }
     public void changePassword(UUID id,String currentPassword,String newPassword){
@@ -50,7 +60,13 @@ public final class ProfileService {
             sessions.revokeAll(id,clock.instant());});
     }
     private UserRepository.Account lockEnabled(UUID id){return users.lockById(id).filter(a->a.status().equals("ENABLED")).orElseThrow(ProfileService::unauthorized);}
-    public ProfileView view(UserRepository.Account account){return new ProfileView(account.userId(),account.email(),account.nickname(),account.role(),account.status(),true,sessions.experimentAllowed(account.userId()),account.revision(),account.avatarStyle()!=null&&AVATAR_STYLES.contains(account.avatarStyle())?account.avatarStyle():null);}
+    public ProfileView view(UserRepository.Account account){return view(account,null);}
+    private ProfileView view(UserRepository.Account account,String avatarImage){
+        String style=account.avatarStyle();
+        return new ProfileView(account.userId(),account.email(),account.nickname(),account.role(),account.status(),
+                true,sessions.experimentAllowed(account.userId()),account.revision(),
+                style!=null&&AVATAR_STYLES.contains(style)?style:null,avatarImage);
+    }
     public static void checkRevision(UserRepository.Account account,long revision){if(revision<0||account.revision()!=revision)throw new BusinessException("REVISION_CONFLICT","资料已更新，请刷新后重试",HttpStatus.CONFLICT);}
     private static BusinessException unauthorized(){return new BusinessException("AUTH_REQUIRED","请重新登录",HttpStatus.UNAUTHORIZED);}
 }

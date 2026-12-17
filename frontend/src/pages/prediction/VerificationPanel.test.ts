@@ -14,7 +14,7 @@ function mounted(){const pinia=createPinia();const auth=useAuthStore(pinia);auth
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(api.verificationHistory).mockResolvedValue(pending() as any)})
 it('shows five waiting dates without fictional actual or perfect accuracy',async()=>{const {w}=mounted();await flushPromises();expect(w.findAll('tbody tr')).toHaveLength(5);expect(w.text()).toContain('尚未到期');expect(w.text()).toContain('尚无有效样本');expect(w.text()).not.toContain('100%');expect(w.text()).not.toContain('25.600000');w.unmount()})
 it('displays exact partial metrics and breaks actual line across missing points',async()=>{vi.mocked(api.verificationHistory).mockResolvedValue(history() as any);const {w}=mounted();await flushPromises();expect(w.text()).toContain('有效样本 2 / 5');expect(w.text()).toContain('0.2000');expect(w.text()).toContain('停牌');expect(w.findAll('[data-actual-point]')).toHaveLength(2);expect(w.findAll('[data-actual-segment]')).toHaveLength(0);w.unmount()})
-it('keeps saved result when refresh fails and explains last update failure',async()=>{const h=history();h.latestAttempt={state:'FAILED',errorCode:'SOURCE_BUSY'} as any;vi.mocked(api.verificationHistory).mockResolvedValueOnce(h as any).mockRejectedValueOnce(new Error('offline'));const {w}=mounted();await flushPromises();await w.get('[data-refresh]').trigger('click');await flushPromises();expect(w.text()).toContain('0.2000');expect(w.text()).toContain('上次验证');expect(w.text()).toContain('查询失败');w.unmount()})
+it('keeps saved result when refresh fails and explains last update failure',async()=>{const h=history();h.latestAttempt={state:'FAILED',errorCode:'SOURCE_BUSY'} as any;vi.mocked(api.verificationHistory).mockResolvedValueOnce(h as any).mockRejectedValueOnce(new Error('offline'));const {w}=mounted();await flushPromises();await w.get('[data-refresh]').trigger('click');await flushPromises();expect(w.text()).toContain('0.2000');expect(w.text()).toContain('上次验证');expect(w.text()).toContain('查询失败');expect(w.findAll('[role="status"]').some(e=>e.text().includes('SOURCE_BUSY'))).toBe(false);expect(w.get('[data-testid="technical-details"]').text()).toContain('SOURCE_BUSY');w.unmount()})
 it('clears account data synchronously and ignores late response',async()=>{let resolve!:(x:any)=>void;vi.mocked(api.verificationHistory).mockReturnValue(new Promise(r=>resolve=r));const {w,auth}=mounted();auth.profile=null;resolve(history());await flushPromises();expect(w.text()).not.toContain('25.600000');expect(w.text()).not.toContain('source-v');w.unmount()})
 it('latest version selection wins against late prior selection',async()=>{const h=history();h.items.push({...entry('older'),state:'PARTIAL',verifiedCount:2});vi.mocked(api.verificationHistory).mockResolvedValue(h as any);let late!:(x:any)=>void;vi.mocked(api.verificationDetail).mockReturnValueOnce(new Promise(r=>late=r));const {w}=mounted();await flushPromises();await w.get('[data-version]').setValue('older');await w.get('[data-version]').setValue('v');late(entry('older'));await flushPromises();expect(w.text()).toContain('source-v');expect(w.text()).not.toContain('source-older');w.unmount()})
 it('stored evidence with zero valid samples keeps metrics empty',async()=>{const h=history();h.current.result.verifiedCount=0;h.current.result.state='PENDING';h.items[0]!.verifiedCount=0;h.current.result.points=h.current.result.points.map((p,i)=>({...p,state:i<3?'MISSING':'WAITING',actualPrice:null,signedError:null,absoluteError:null}));h.current.result.metrics=Object.fromEntries(Object.keys(h.current.result.metrics).map(k=>[k,null])) as any;vi.mocked(api.verificationHistory).mockResolvedValue(h as any);const {w}=mounted();await flushPromises();expect(w.text()).toContain('尚无有效样本');expect(w.find('.metrics').exists()).toBe(false);expect(w.findAll('[data-actual-point]')).toHaveLength(0);w.unmount()})
@@ -60,4 +60,23 @@ it('keeps a selected historical version on refresh and uses its own cutoff',asyn
   expect(w.text()).toContain('当前验证结果')
   expect(w.text()).toContain('source-v')
  }finally{w.unmount()}
+})
+
+it.each([
+ ['0.005','模型平均误差更小'],
+ ['0.02','未胜过收盘价不变'],
+ ['0.01','平均误差相同'],
+ [null,'暂无可比较的误差数据']
+])('核验结论只比较有效点，模型误差 %s',async(value,message)=>{
+ const data=history()
+ data.current.result.metrics.ratioMae=value
+ vi.mocked(api.verificationHistory).mockResolvedValueOnce(data as any)
+ const {w}=mounted()
+ await flushPromises()
+ const summary=w.get('[aria-label="核验结论"]').text()
+ expect(summary).toContain('已核验 2/5 个交易日，还有 2 天待核验')
+ expect(summary).toContain('另有 1 天未计入')
+ expect(summary).toContain(message)
+ if(value)expect(summary).toContain('1.00%')
+ w.unmount()
 })

@@ -14,6 +14,8 @@ public final class UserRepository {
     public record Account(UUID userId, String email, String nickname, String role,
                           String status, long credentialVersion, long revision, String avatarStyle) { }
 
+    record SelfProfile(Account account, byte[] avatarImage) { }
+
     private static final String COLUMNS = "user_id,email_normalized,nickname,role_code,status,credential_version,revision,avatar_uri";
     private static final RowMapper<Account> MAPPER = (row, index) -> new Account(
             UUID.fromString(row.getString("user_id")), row.getString("email_normalized"),
@@ -45,6 +47,16 @@ public final class UserRepository {
                 MAPPER, id.toString()).stream().findFirst();
     }
 
+    Optional<SelfProfile> findEnabledProfile(UUID id) {
+        return jdbc.query("select " + COLUMNS + ",avatar_image from user_account where user_id=? and status='ENABLED'",
+                (row, index) -> new SelfProfile(MAPPER.mapRow(row, index), row.getBytes("avatar_image")),
+                id.toString()).stream().findFirst();
+    }
+
+    void updateAvatarImage(UUID id, byte[] image) {
+        jdbc.update("update user_account set avatar_image=? where user_id=?", image, id.toString());
+    }
+
     public Optional<Account> lockById(UUID id) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Account row lock requires an active transaction");
@@ -56,6 +68,13 @@ public final class UserRepository {
     public boolean rename(UUID id, String nickname, long revision) {
         return jdbc.update("update user_account set nickname=?,revision=revision+1 where user_id=? and revision=?",
                 validateNickname(nickname), id.toString(), revision) == 1;
+    }
+
+    public boolean resetPassword(UUID id, String passwordHash, long expectedCredentialVersion) {
+        return jdbc.update("""
+                update user_account set password_hash=?,credential_version=credential_version+1,revision=revision+1
+                where user_id=? and credential_version=? and status='ENABLED'
+                """, passwordHash, id.toString(), expectedCredentialVersion) == 1;
     }
 
     void updateAvatar(UUID id, String avatarStyle) {

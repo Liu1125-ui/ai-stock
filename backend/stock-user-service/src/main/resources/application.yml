@@ -11,6 +11,9 @@ spring:
           stock-notification-service:
             connectTimeout: 2000
             readTimeout: 3000
+          stock-prediction-service:
+            connectTimeout: 2000
+            readTimeout: 3000
 aistock:
   watchlist:
     market-preparation-enabled: ${WATCHLIST_MARKET_PREPARATION_ENABLED:false}
@@ -28,6 +31,21 @@ aistock:
     payload-key: ${AUTH_PAYLOAD_KEY:}
   notification:
     url: ${NOTIFICATION_URL:}
+  prediction:
+    url: ${PREDICTION_SERVICE_URL:}
+  portfolio:
+    concentration-threshold-percent: ${PORTFOLIO_CONCENTRATION_THRESHOLD_PERCENT:50}
+    valuation:
+      enabled: ${PORTFOLIO_VALUATION_ENABLED:true}
+      poll-ms: ${PORTFOLIO_VALUATION_POLL_MS:3600000}
+      initial-delay-ms: ${PORTFOLIO_VALUATION_INITIAL_DELAY_MS:120000}
+  simulation:
+    orders:
+      enabled: ${SIMULATION_ORDERS_ENABLED:true}
+      settle-enabled: ${SIMULATION_ORDERS_SETTLE_ENABLED:true}
+      auto-settle-enabled: ${SIMULATION_ORDERS_AUTO_SETTLE_ENABLED:true}
+      settle-poll-ms: ${SIMULATION_ORDERS_SETTLE_POLL_MS:60000}
+      settle-initial-delay-ms: ${SIMULATION_ORDERS_SETTLE_INITIAL_DELAY_MS:60000}
 server:
   port: ${USER_PORT:8081}
 management:

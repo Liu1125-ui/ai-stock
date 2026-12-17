@@ -11,13 +11,15 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/v1/users/me")
 public class ProfileController {
-    public record RenameInput(String nickname,Long revision,String avatarStyle){}
+    public record RenameInput(String nickname,Long revision,String avatarStyle,String avatarImage){
+        @Override public String toString(){return "RenameInput[redacted]";}
+    }
     public record PasswordInput(String currentPassword,String newPassword){@Override public String toString(){return "PasswordInput[redacted]";}}
     private final ProfileService profiles;private final CookieWriter cookies;private final CookieCsrfTokenRepository csrf;
     public ProfileController(ProfileService profiles,CookieWriter cookies,CookieCsrfTokenRepository csrf){this.profiles=profiles;this.cookies=cookies;this.csrf=csrf;}
     @GetMapping public ApiResponse<ProfileView> me(Authentication authentication,@RequestHeader(value="X-Trace-Id",required=false)String trace){return ApiResponse.success(profiles.me(owner(authentication)),TraceIds.normalize(trace));}
     @PatchMapping public ApiResponse<ProfileView> rename(Authentication authentication,@RequestBody RenameInput body,@RequestHeader(value="X-Trace-Id",required=false)String trace){
-        if(body.revision()==null)throw invalid();return ApiResponse.success(profiles.update(owner(authentication),body.nickname(),body.revision(),body.avatarStyle()),TraceIds.normalize(trace));
+        if(body.revision()==null)throw invalid();return ApiResponse.success(profiles.update(owner(authentication),body.nickname(),body.revision(),body.avatarStyle(),body.avatarImage()),TraceIds.normalize(trace));
     }
     @PutMapping("/password") public ApiResponse<Void> password(Authentication authentication,@RequestBody PasswordInput body,HttpServletRequest request,HttpServletResponse response){
         profiles.changePassword(owner(authentication),body.currentPassword(),body.newPassword());cookies.clear(response);csrf.saveToken(null,request,response);

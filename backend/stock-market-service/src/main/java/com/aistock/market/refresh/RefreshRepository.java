@@ -1,5 +1,9 @@
 package com.aistock.market.refresh;
 import com.aistock.common.BusinessException;
+import com.aistock.market.quotation.RawBar;
+import com.aistock.market.quotation.TradingDay;
+import com.aistock.market.version.MarketVersionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.time.*;
 import java.sql.Timestamp;
 import java.util.*;
@@ -10,7 +14,16 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 @Repository public class RefreshRepository {
     private final JdbcTemplate jdbc;private final TransactionTemplate tx;
-    public RefreshRepository(JdbcTemplate jdbc){this.jdbc=jdbc;this.tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));}
+    private final MarketVersionRepository versions;
+
+    public RefreshRepository(JdbcTemplate jdbc) { this(jdbc, new MarketVersionRepository(jdbc)); }
+
+    @Autowired
+    public RefreshRepository(JdbcTemplate jdbc, MarketVersionRepository versions) {
+        this.jdbc = jdbc;
+        this.versions = versions;
+        this.tx = new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
+    }
     public RefreshResult begin(RefreshRequest r,Clock clock) {
         return tx.execute(status->{
             int inserted=jdbc.update("INSERT IGNORE INTO market_refresh_receipt(operation_id,request_hash,instrument_id,target_date,lease_until,state,created_at) VALUES (?,?,?,?,?,'RUNNING',?)",r.operationId(),hash(r),r.instrumentId(),r.targetDate(),Timestamp.from(r.leaseUntil().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)),Timestamp.from(clock.instant()));
@@ -25,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         });
     }
     public Head currentHead(String id) {
-        var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id AND v.instrument_id=h.instrument_id AND v.provider=h.provider AND v.price_basis=h.price_basis JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate()),id);
+        var rows=jdbc.query("SELECT h.version_id,h.revision,v.coverage_start,v.coverage_end FROM instrument_data_head h JOIN market_data_version v ON v.version_id=h.version_id AND v.instrument_id=h.instrument_id AND v.provider=h.provider AND v.price_basis=h.price_basis JOIN instrument i ON i.instrument_id=h.instrument_id WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' AND v.status='AVAILABLE' AND i.demo_only=false",(rs,n)->new Head(rs.getString(1),rs.getLong(2),rs.getDate(3).toLocalDate(),rs.getDate(4).toLocalDate()),id);
         return rows.stream().findFirst().orElse(null);
     }
     public Head head(String id) {
@@ -67,5 +80,19 @@ import org.springframework.transaction.support.TransactionTemplate;
     private RefreshResult result(Map<String,Object> r){return new RefreshResult((String)r.get("operation_id"),(String)r.get("state"),(String)r.get("version_id"),(String)r.get("error_code"));}
     private String hash(RefreshRequest r) {return RefreshRequestHasher.hash(r);}
     private BusinessException error(String code){return new BusinessException(code,"刷新操作标识已使用，请查询原任务",HttpStatus.CONFLICT);}
-    public record Head(String versionId,long revision,LocalDate start) {}
+    IncrementBase incrementBase(String versionId) {
+        var eligible = jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM market_data_version v
+                    JOIN market_version_lifecycle l ON l.version_id = v.version_id
+                    WHERE v.version_id = ? AND v.calendar_start = v.coverage_start
+                      AND v.calendar_end >= v.coverage_end AND l.use_state = 'ENABLED'
+                )
+                """, Boolean.class, versionId);
+        if (!Boolean.TRUE.equals(eligible)) return null;
+        return new IncrementBase(versions.bars(versionId), versions.calendar(versionId));
+    }
+
+    public record Head(String versionId, long revision, LocalDate start, LocalDate end) {}
+    record IncrementBase(List<RawBar> bars, List<TradingDay> calendar) {}
 }

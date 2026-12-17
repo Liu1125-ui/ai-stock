@@ -15,7 +15,14 @@ public final class RefreshRequestHasher {
     public static String hash(RefreshRequest request) {
         try {
             byte[] bytes;
-            if(request.adminConstraint()==null) {
+            if (request.incremental()) {
+                bytes=MAPPER.writeValueAsBytes(List.of("daily-increment-v1",request.operationId(),request.instrumentId(),
+                    request.targetDate().toString(),request.leaseUntil().toString(),
+                    request.preparationKey()==null?"":request.preparationKey()));
+            } else if(request.preparationKey()!=null) {
+                bytes=MAPPER.writeValueAsBytes(List.of("watchlist-preparation-v1",request.operationId(),request.instrumentId(),
+                    request.targetDate().toString(),request.leaseUntil().toString(),request.preparationKey()));
+            } else if(request.adminConstraint()==null) {
                 String legacy="RefreshRequest[operationId="+request.operationId()+", instrumentId="+request.instrumentId()
                     +", targetDate="+request.targetDate()+", leaseUntil="+request.leaseUntil()+"]";
                 bytes=legacy.getBytes(StandardCharsets.UTF_8);

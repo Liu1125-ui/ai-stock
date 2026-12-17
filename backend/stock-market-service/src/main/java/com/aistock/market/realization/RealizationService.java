@@ -7,7 +7,9 @@ public final class RealizationService {
  public Receipt prepare(Request r){validator.request(r);var replay=repo.begin(r,hash(r));if(replay!=null)return replay;try{
   if(!clock.instant().isBefore(r.leaseUntil()))throw RealizationValidator.error("ATTEMPT_EXPIRED");
   if(r.targetDates().get(0).isAfter(r.dueThrough()))return repo.finish(r.operationId(),"SKIPPED_NOT_DUE",null);
-  var head=repo.head(r.instrumentId());com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();
+  var requiredThrough=r.targetDates().stream()
+      .filter(day->!day.isAfter(r.dueThrough())).max(java.time.LocalDate::compareTo).orElseThrow();
+  var head=repo.head(r.instrumentId(),requiredThrough);com.aistock.market.marketlifecycle.MarketEvidenceGate.checkpoint();
   var live=repo.operation(r.operationId());
   if(!"RUNNING".equals(live.state()))return live;
   var source=collector.collect(r,head);

@@ -85,3 +85,11 @@ $directory = 'runtime/market-onboarding/batch-01'
 复用首页股票搜索读取的股票目录。同步范围为 BaoStock 基础资料中状态为上市、代码段属于沪深 A 股的股票。写入仅涉及基础资料，使用同一事务，已登记记录通过重复键保护原资料。验收时分别搜索已有股票和新增股票，核对股票目录、行情版本和预测覆盖范围。
 
 使用装有 BaoStock SDK 的 Python 环境执行。运行 python scripts/sync_stock_directory.py 默认只预检并显示数量，增加 --apply 将目录同步到正在运行的本机 Docker 数据库。容器名称默认 aistock-sdd001-mysql-1，也可用 --container 指定本项目的 MySQL 容器。
+
+## 腾讯控股盘中报价
+
+futu-live-quote.py 在 Windows 本机连接已登录的富途 OpenD（127.0.0.1:11111）。市场服务的 AISTOCK_MARKET_LIVE_PILOT_TOKEN 默认留空，试点关闭。启用本机试点时，通过未提交的本机环境为 Compose 行情服务和采集进程配置同一个随机值，禁止复用其他服务密钥。
+
+装有 futu-api 的 Python 环境可运行 python scripts/futu-live-quote.py。默认把报价和连接状态送往本机行情服务映射端口 18082。可加 --seconds 30 做短时测试。终止采集后页面会标记失联并保留最后报价。首版快照保存在行情进程内存，服务重启后由下一次采集重新填充。行情接口仍要求登录，OpenD 和写入端口用于本机试点。
+
+日常使用「启动系统.cmd」会在所有基础服务就绪后启动或复用采集器。启动脚本使用 aiStock 的 .venv-model 和项目运行目录 runtime/futu-live-sdk，采集日志保存在 runtime/futu-live-collector.log。

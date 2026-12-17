@@ -30,3 +30,23 @@ it('links to the original prediction and discards a prior account response',asyn
   expect(wrapper.find('[data-record="old-record"]').exists()).toBe(false)
   wrapper.unmount()
 })
+
+it('follows the existing prediction in the message center and skips hidden rows',async()=>{
+ const pinia=createPinia(),auth=useAuthStore(pinia)
+ auth.profile={userId:'current'} as typeof auth.profile
+ const data=history('SH600030','existing')
+ data.items.push({...data.items[0]!,predictionId:'other',hidden:true,instrumentId:'SH600007'})
+ vi.mocked(predictionHistory).mockResolvedValueOnce(data)
+ const listener=vi.fn()
+ window.addEventListener('stock:waiting',listener)
+ const w=mount(RecentPredictions,{props:{inboxMode:true},global:{plugins:[pinia],stubs:{RouterLink:{template:'<span><slot/></span>'}}}})
+ try{
+  await flushPromises()
+  expect(listener).toHaveBeenCalledTimes(1)
+  expect(w.text()).not.toContain('SH600007')
+  expect(w.text()).toContain('处理中')
+  window.dispatchEvent(new CustomEvent('stock:completed',{detail:{predictionId:'existing',state:'SUCCEEDED'}}))
+  await flushPromises()
+  expect(w.text()).toContain('已生成')
+ }finally{w.unmount();window.removeEventListener('stock:waiting',listener)}
+})

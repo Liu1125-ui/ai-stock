@@ -24,10 +24,10 @@ onMounted(() => { void engineering.load() })
 </template>
 
 <style scoped>
-.page { min-height: 100vh; padding: 56px 24px; background: #f4f7fb; color: #17253d; }
+.page { min-height: 100vh; padding: 56px 24px; background:light-dark(#f4f7fb,#172231); color:light-dark(#17253d,#dbe7f7); }
 .panel { max-width: 760px; margin: 0 auto; border-radius: 16px; }
 h1 { margin: 0 0 18px; font-size: 28px; }
-p { line-height: 1.8; color: #526179; }
+p { line-height: 1.8; color:light-dark(#526179,#dbe7f7); }
 .el-button { margin: 12px 0 18px; }
 .el-alert { margin-bottom: 16px; }
 </style>

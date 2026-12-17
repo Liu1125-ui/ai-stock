@@ -8,6 +8,48 @@ import static com.aistock.prediction.portfolioanalysis.PortfolioTestEvidence.*;
  JdbcTemplate jdbc;PortfolioRepository repo;ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
  @BeforeEach void setup(){String url=System.getenv("PREDICTION_TEST_DB_URL"),password=System.getenv("PREDICTION_TEST_DB_PASSWORD");if(!"jdbc:mysql://127.0.0.1:13316/stock_prediction_test?serverTimezone=UTC".equals(url)||password==null||password.isBlank())throw new IllegalStateException("Only isolated prediction DB allowed");jdbc=new JdbcTemplate(new DriverManagerDataSource(url,"root",password));assertEquals("stock_prediction_test",jdbc.queryForObject("select database()",String.class));Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load().migrate();jdbc.update("delete from portfolio_market_use");jdbc.update("delete from portfolio_analysis_operation");jdbc.update("delete from portfolio_analysis_result");repo=new PortfolioRepository(jdbc,mapper);}
  PortfolioRecords.Claim claim(UUID id){return repo.claim(OWNER,id,NOW,DATE,new BigDecimal("50"));}
+ @Test void newPositionRevisionLeavesPreviousValuationUnchanged(){
+  var sources=org.mockito.Mockito.mock(PortfolioSources.class);
+  var clock=Clock.fixed(NOW,ZoneOffset.UTC);
+  var service=new PortfolioService(repo,sources,clock,new BigDecimal("50"),1);
+  var actor=new com.aistock.prediction.modelcatalog.ModelRecords.Actor(OWNER,"USER");
+  var token=new PortfolioRecords.SessionToken("a".repeat(43));
+  var first=position("SH600030","100","10");
+  var second=position("SH600276","200","10");
+  var next=new PortfolioRecords.PositionItem(first.positionId(),first.instrumentId(),"110","10","2");
+  var revised=new PortfolioRecords.PositionSnapshot(OWNER,"stock-user-service","3",List.of(next,second));
+  var cutoff=LocalDate.parse("2026-09-28");
+  var quoteBatch=new PortfolioRecords.QuoteBatch(cutoff,NOW,List.of(quote("SH600030","12",DATE),quote("SH600276","9",DATE)));
+  org.mockito.Mockito.when(sources.snapshot(token)).thenReturn(snapshot(first,second),revised);
+  org.mockito.Mockito.when(sources.quotes(List.of("SH600030","SH600276"),cutoff)).thenReturn(quoteBatch);
+  org.mockito.Mockito.when(sources.revision(token)).thenReturn(
+      new PortfolioRecords.PositionRevision(OWNER,"stock-user-service","2"),
+      new PortfolioRecords.PositionRevision(OWNER,"stock-user-service","3"));
+  var requestA=new PortfolioRecords.Request(UUID.randomUUID());
+  var operationA=service.create(actor,token,requestA).operation();
+  var savedA=service.get(actor,operationA.analysisId());
+  assertEquals("3000.00",savedA.at("/totals/costAmount").asText());
+  assertEquals("3000.00",savedA.at("/totals/marketValue").asText());
+  assertEquals("0.00",savedA.at("/totals/returnPercent").asText());
+  assertEquals("200.00",savedA.at("/lines/0/floatingProfit").asText());
+  assertEquals("-200.00",savedA.at("/lines/1/floatingProfit").asText());
+  assertEquals("40.00",savedA.at("/lines/0/weightPercent").asText());
+  assertEquals("60.00",savedA.at("/lines/1/weightPercent").asText());
+  var operationB=service.create(actor,token,new PortfolioRecords.Request(UUID.randomUUID())).operation();
+  var savedB=service.get(actor,operationB.analysisId());
+  assertNotEquals(operationA.analysisId(),operationB.analysisId());
+  assertEquals("3",savedB.path("bookRevision").asText());
+  assertEquals("3100.00",savedB.at("/totals/costAmount").asText());
+  assertEquals("3120.00",savedB.at("/totals/marketValue").asText());
+  assertEquals("20.00",savedB.at("/totals/floatingProfit").asText());
+  assertEquals(DATE.toString(),savedB.at("/lines/0/quote/priceDate").asText());
+  assertEquals(savedA,service.get(actor,operationA.analysisId()));
+  assertEquals(operationA,service.create(actor,token,requestA).operation());
+  assertEquals(2,service.list(actor,null,null).items().size());
+  var other=new com.aistock.prediction.modelcatalog.ModelRecords.Actor(UUID.randomUUID(),"USER");
+  assertEquals(404,assertThrows(com.aistock.common.BusinessException.class,
+      ()->service.get(other,operationA.analysisId())).status().value());
+ }
  @Test void successIsImmutableAndOwnerScopedWhileReplayNeverExecutesAgain(){var id=UUID.randomUUID();var c=claim(id);assertTrue(c.execute());assertFalse(c.replayed());var done=repo.complete(OWNER,id,c.generation(),calculation(),normal(),prices(),Clock.fixed(NOW,ZoneOffset.UTC));assertEquals("SUCCEEDED",done.state());var replay=claim(id);assertFalse(replay.execute());assertTrue(replay.replayed());assertEquals(done.analysisId(),replay.operation().analysisId());assertEquals("5000.00",repo.get(OWNER,done.analysisId()).path("totals").path("marketValue").asText());assertThrows(com.aistock.common.BusinessException.class,()->repo.get(UUID.randomUUID(),done.analysisId()));assertEquals(1,jdbc.queryForObject("select count(*) from portfolio_analysis_result",Integer.class));}
  @Test void expiredAndFailedRequestsCannotBeTakenOver(){var id=UUID.randomUUID();claim(id);var op=repo.operation(OWNER,id,NOW.plusSeconds(46));assertEquals("FAILED",op.state());assertEquals("PORTFOLIO_OPERATION_EXPIRED",op.errorCode());assertFalse(repo.claim(OWNER,id,NOW.plusSeconds(46),DATE,new BigDecimal("60")).execute());var another=UUID.randomUUID();var c=claim(another);repo.fail(OWNER,another,c.generation(),"PORTFOLIO_CHANGED",Clock.fixed(NOW,ZoneOffset.UTC));assertFalse(claim(another).execute());assertEquals(0,jdbc.queryForObject("select count(*) from portfolio_analysis_result",Integer.class));}
  @Test void concurrentRequestHasExactlyOneExecutor()throws Exception{var id=UUID.randomUUID();var executor=Executors.newFixedThreadPool(2);try{var start=new CountDownLatch(1);var a=executor.submit(()->{start.await();return claim(id);});var b=executor.submit(()->{start.await();return claim(id);});start.countDown();assertEquals(1,(a.get(5,TimeUnit.SECONDS).execute()?1:0)+(b.get(5,TimeUnit.SECONDS).execute()?1:0));}finally{executor.shutdownNow();}}

@@ -10,8 +10,17 @@ final class VerificationValidator {
  record Fixed(BigDecimal origin,List<BigDecimal> prices){}
  Fixed validate(JsonNode snapshot,Evidence e){
   try{
-   if(snapshot==null||e==null||e.versionId()==null||!e.versionId().matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")||e.instrumentId()==null||!e.instrumentId().matches("(SH|SZ)[0-9]{6}")||!"baostock".equals(e.provider())||!"baostock-backward-close-over-raw-v1".equals(e.definition())||e.originDate()==null||e.dueThrough()==null||e.dueThrough().isBefore(e.originDate())||e.dueThrough().isAfter(e.originDate().plusDays(90))||e.targetDates()==null||e.targetDates().size()!=5||e.observations()==null||e.observations().size()>5)throw invalid();
+   if(snapshot==null||e==null||e.versionId()==null||!e.versionId().matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")||e.instrumentId()==null||!e.instrumentId().matches("(SH|SZ)[0-9]{6}")||e.originDate()==null||e.dueThrough()==null||e.dueThrough().isBefore(e.originDate())||e.dueThrough().isAfter(e.originDate().plusDays(90))||e.targetDates()==null||e.targetDates().size()!=5||e.observations()==null||e.observations().size()>5)throw invalid();
    var input=snapshot.path("input");var prediction=snapshot.path("prediction");
+   var provider=input.path("provider").asText("baostock");
+   if(!provider.equals(e.provider()))throw invalid();
+   var expectedDefinition=switch(provider){
+    case "baostock" -> "baostock-backward-close-over-raw-v1";
+    case AkshareVerificationEvidence.PROVIDER -> AkshareVerificationEvidence.DEFINITION;
+    default -> "";
+   };
+   if(!expectedDefinition.equals(e.definition()) || AkshareVerificationEvidence.PROVIDER.equals(provider)
+       && !expectedDefinition.equals(input.path("definition").asText()))throw invalid();
    if(!input.isObject()||!prediction.isObject()||!prediction.path("formalInference").isBoolean()||!prediction.path("formalInference").booleanValue()||!prediction.path("validationOnly").isBoolean()||prediction.path("validationOnly").booleanValue()||!"ORIGIN_SHARE_BASIS".equals(text(prediction,"referenceBasis"))||!e.instrumentId().equals(text(input,"instrumentId"))||!e.instrumentId().equals(text(prediction,"instrumentId"))||!e.originDate().toString().equals(text(input,"originDate"))||!e.originDate().toString().equals(text(prediction,"originDate")))throw invalid();
    var p0=number(text(input,"originRawClose"));if(p0.compareTo(number(text(prediction,"originRawClose")))!=0)throw invalid();positive(e.originRawClose());positive(e.originBackwardClose());
    var dates=input.path("targetDates");var points=prediction.path("points");if(!dates.isArray()||dates.size()!=5||!points.isArray()||points.size()!=5)throw invalid();

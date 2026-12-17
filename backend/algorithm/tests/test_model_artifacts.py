@@ -127,3 +127,27 @@ def test_rolling_artifact_uses_new_cutoff_and_preserves_legacy(bundle,window):
                         {'schemaVersion':1}):
         with pytest.raises(InferenceError):
             VersionedArtifactStore(root).load(artifact,write({**data,**replacement}))
+
+
+
+def test_akshare_review_artifact_binds_existing_weights_and_report(bundle):
+    from app.inference.akshare_review_artifacts import ReviewArtifactStore, assemble_review, encoded
+    from app.inference.artifacts import InferenceError
+
+    root, parent_folder, model = bundle
+    report = dict(artifact=ARTIFACT, start="2025-01-02", end="2026-11-30", stocks=[
+        dict(instrument="SH600030", all={"origins": 5, "akshare": {"maePctPoints": 1.4, "directionPct": 55},
+             "unchanged": {"maePctPoints": 1.5}}),
+    ])
+    evidence = encoded(report)
+    manifest = assemble_review(ARTIFACT, manifest_hash(parent_folder), model, evidence)
+    folder = root / manifest["artifactId"]
+    folder.mkdir()
+    (folder / "manifest.json").write_bytes(encoded(manifest))
+    (folder / "evidence.json").write_bytes(evidence)
+    stored, _, _, _ = ReviewArtifactStore(root).load(manifest["artifactId"], manifest_hash(folder))
+    assert stored["instruments"] == ["SH600030"] and stored["sourceDefinition"].startswith("akshare-")
+    assert stored["checkpointHash"] == model["checkpointHash"]
+    (folder / "evidence.json").write_bytes(evidence + b" ")
+    with pytest.raises(InferenceError):
+        ReviewArtifactStore(root).load(manifest["artifactId"], manifest_hash(folder))

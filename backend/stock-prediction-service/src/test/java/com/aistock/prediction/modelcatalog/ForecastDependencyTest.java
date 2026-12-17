@@ -34,4 +34,93 @@ class ForecastDependencyTest {
   }finally{server.stop(0);}
  }
 
+
+ @Test void akshareInferenceReadsFixedCandidateAndRejectsChangedDigest() throws Exception {
+  var version=UUID.randomUUID().toString();
+  var expectedHash="a".repeat(64);
+  var window=(com.fasterxml.jackson.databind.node.ObjectNode)ForecastMysqlTest.window();
+  window.put("provider","akshare-sina").put("definition","akshare-sina-backward-close-over-raw-v1")
+    .put("akshareCandidateVersionId",version).put("sourcePayloadHash",expectedHash);
+  var model=new ModelRecords.Version(UUID.randomUUID(),"fixture","a".repeat(64),"c".repeat(64),"PUBLISHED",1,true,
+    "e".repeat(64),ModelCatalogMysqlTest.manifest("fixture"),ModelCatalogMysqlTest.candidate(42).evaluation(),ForecastMysqlTest.NOW);
+  var seen=new java.util.concurrent.CopyOnWriteArrayList<String>();
+  var different=new AtomicBoolean(true);
+  var unavailable=new AtomicReference<String>();
+  var registeredInput=UUID.randomUUID().toString();
+  var posted=new AtomicReference<com.fasterxml.jackson.databind.JsonNode>();
+  var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+  server.createContext("/",exchange->{
+   var uri=exchange.getRequestURI();
+   seen.add(uri.toString());
+   var out=ForecastMysqlTest.M.createObjectNode();
+   var error=unavailable.get();
+   if(error!=null){
+    var bytes=ForecastMysqlTest.M.writeValueAsBytes(out.put("code",error));
+    exchange.sendResponseHeaders(error.endsWith("NOT_FOUND")?404:409,bytes.length);
+    exchange.getResponseBody().write(bytes);
+    exchange.close();
+    return;
+   }
+   if(uri.getPath().endsWith("/inputs")){
+    posted.set(ForecastMysqlTest.M.readTree(exchange.getRequestBody().readAllBytes()));
+    out.put("code","OK").putObject("data").put("inputVersionId",registeredInput).putObject("candidate")
+      .put("instrumentId","SH600030").put("versionId",version).put("sourcePayloadHash",expectedHash);
+   }else if(uri.getPath().contains("akshare-forecast-candidates")){
+    var hash=different.get()?"b".repeat(64):expectedHash;
+    out.put("code","OK");
+    var candidate=out.putObject("data").put("versionId",version).put("instrumentId","SH600030").put("sourcePayloadHash",hash);
+    candidate.put("targetDate","2026-09-30");
+    var payload=candidate.putObject("window").put("sourcePayloadHash",hash).put("instrumentId","SH600030")
+      .put("provider","akshare-sina").put("definition",window.path("definition").asText()).put("priceBasis","RAW");
+    payload.set("targetDates",window.path("targetDates"));
+    var bars=payload.putArray("bars");
+    for(int j=0;j<60;j++) bars.addObject().putObject("raw").put("date","2026-09-30").put("close","25.86");
+   }else{
+    out.put("state","AVAILABLE").set("result",ForecastMysqlTest.result(model,window));
+   }
+   var bytes=ForecastMysqlTest.M.writeValueAsBytes(out);
+   exchange.sendResponseHeaders(200,bytes.length);
+   exchange.getResponseBody().write(bytes);
+   exchange.close();
+  });
+  server.start();
+  try{
+   var url="http://127.0.0.1:"+server.getAddress().getPort();
+   var dependencies=new HttpForecastDependencies(url,url,"fixture",ForecastMysqlTest.M);
+   var manifest=(com.fasterxml.jackson.databind.node.ObjectNode)model.manifest().deepCopy();
+   manifest.put("sourceDefinition","akshare-sina-backward-close-over-raw-v1");
+   var akshare=new ModelRecords.Version(model.modelId(),model.artifactId(),model.manifestHash(),model.checkpointHash(),
+       model.state(),model.revision(),model.everPublished(),model.registrationHash(),manifest,model.evaluation(),model.createdAt());
+   for(var code:List.of("AKSHARE_CANDIDATE_NOT_FOUND","AKSHARE_CANDIDATE_NOT_CURRENT")){
+    unavailable.set(code);
+    assertEquals(code,assertThrows(BusinessException.class,
+        ()->dependencies.prepare(akshare,"SH600030",UUID.randomUUID())).code());
+   }
+   unavailable.set(null);
+   seen.clear();
+   different.set(false);
+   var prepared=dependencies.prepare(akshare,"SH600030",UUID.randomUUID());
+   assertEquals(version,prepared.path("akshareCandidateVersionId").asText());
+   assertEquals("2026-09-30",prepared.path("originDate").asText());
+   assertEquals("CANDIDATE_READY",prepared.path("state").asText());
+   assertTrue(prepared.path("inputVersionId").isMissingNode());
+   assertEquals(List.of("/internal/v1/market/akshare-forecast-candidates/current?instrumentId=SH600030"),seen);
+   seen.clear();
+   assertEquals(registeredInput,dependencies.registerAkshare("SH600030",UUID.randomUUID(),
+       new com.aistock.prediction.forecast.ForecastRecords.AkshareInputReference(version,expectedHash)));
+   assertEquals(version,posted.get().path("candidateVersionId").asText());
+   assertEquals(expectedHash,posted.get().path("sourcePayloadHash").asText());
+   assertEquals(List.of("/internal/v1/market/akshare-forecast-candidates/inputs"),seen);
+   seen.clear();
+   different.set(true);
+   assertEquals("MODEL_INPUT_INCOMPATIBLE",assertThrows(BusinessException.class,()->dependencies.infer(model,window)).code());
+   var path="/internal/v1/market/akshare-forecast-candidates/"+version+"?instrumentId=SH600030";
+   assertEquals(List.of(path),seen);
+
+   different.set(false);
+   assertEquals(5,dependencies.infer(model,window).path("points").size());
+   assertEquals(List.of(path,path,"/internal/v1/akshare-infer"),seen);
+  }finally{server.stop(0);}
+ }
+
 }

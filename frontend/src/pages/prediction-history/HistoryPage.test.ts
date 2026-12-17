@@ -58,3 +58,25 @@ it('shows verified Chinese names for successful and failed history entries',asyn
   ])
  }finally{w.unmount()}
 })
+
+it('keeps loading, failure, retry and result directly after the selected record',async()=>{
+ let fail!:(error:Error)=>void
+ vi.mocked(api.prediction).mockImplementationOnce(()=>new Promise((_,reject)=>{fail=reject})).mockResolvedValueOnce(record)
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+ await flushPromises()
+ const row=w.get('.record-row')
+ await row.get('button').trigger('click')
+ const panel=()=>w.get('.record-row + .detail-row')
+ expect(panel().text()).toContain('正在读取详情…')
+ fail(new Error('读取超时'))
+ await flushPromises()
+ expect(panel().text()).toContain('读取超时')
+ await panel().get('button').trigger('click')
+ await flushPromises()
+ expect(api.prediction).toHaveBeenNthCalledWith(2,'one')
+ expect(panel().get('details').text()).toContain('fixture-one')
+ expect(panel().text()).not.toContain('读取超时')
+ await row.get('button').trigger('click')
+ expect(w.find('details').exists()).toBe(false)
+ w.unmount()
+})

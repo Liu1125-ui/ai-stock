@@ -3,6 +3,7 @@ import {onUnmounted, ref, watch} from 'vue'
 import {predictionHistory, type PredictionRecord} from '../../api/predictions'
 import {useAuthStore} from '../../stores/auth'
 
+const props = defineProps<{inboxMode?: boolean}>()
 const auth = useAuthStore()
 const rows = ref<PredictionRecord[]>([])
 const status = ref<'loading'|'ready'|'error'>('loading')
@@ -18,7 +19,9 @@ async function load() {
   try {
     const result = await predictionHistory()
     if (current !== generation || owner !== auth.profile?.userId) return
-    rows.value = result.items.slice(0, 3)
+    rows.value = result.items.filter(row=>!row.hidden).slice(0,props.inboxMode?5:3)
+    if(props.inboxMode)for(const row of rows.value)if(row.state==='RUNNING')
+      window.dispatchEvent(new CustomEvent('stock:waiting',{detail:row.predictionId}))
     status.value = 'ready'
   } catch {
     if (current === generation && owner === auth.profile?.userId) status.value = 'error'
@@ -31,15 +34,24 @@ function displayDate(value: string) {
   return Number.isNaN(date.getTime()) ? value : dateFormat.format(date)
 }
 watch(() => auth.profile?.userId, load, {immediate: true, flush: 'sync'})
-onUnmounted(() => {generation++})
+function completed(event:Event){
+ const data=(event as CustomEvent<PredictionRecord>).detail
+ const item=rows.value.find(r=>r.predictionId===data.predictionId)
+ if(item)item.state=data.state
+ else if(props.inboxMode)void load()
+}
+window.addEventListener('stock:completed',completed)
+onUnmounted(() => {generation++;window.removeEventListener('stock:completed',completed)})
 </script>
 
 <template>
   <section v-if="auth.profile" class="recent-predictions" aria-labelledby="recent-forecast-heading">
     <header>
-      <h2 id="recent-forecast-heading">近期预测</h2>
+      <h2 id="recent-forecast-heading">{{inboxMode?'预测通知':'近期预测'}}</h2>
+      <button v-if="inboxMode" type="button" @click="load">刷新预测状态</button>
       <router-link to="/predictions">查看全部</router-link>
     </header>
+    <p v-if="inboxMode" class="hint">最近五条可见预测 · 时间为提交日期。点击股票查看详情，预测通知不计入预警未读数。</p>
     <p v-if="status === 'loading'" class="hint" role="status">正在读取预测记录…</p>
     <p v-else-if="status === 'error'" class="hint" role="status">
       预测记录暂时无法读取 <el-button text @click="load">重试</el-button>

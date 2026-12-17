@@ -30,3 +30,10 @@ $nonzero = $false
 try { $null = Invoke-BoundedProcess -FileName (Get-Process -Id $PID).Path -Arguments @('-NoProfile','-Command','exit 4') } catch { $nonzero = $true }
 Assert $nonzero 'Nonzero native exit must propagate'
 'PASS: hung CLI timeout and nonzero exit'
+
+
+Assert (Test-FutuCollectorCommand 'C:\Python\python.exe -u scripts/futu-live-quote.py') 'Existing relative collector command must be recognized'
+Assert (Test-FutuCollectorCommand '"C:\Python\python.exe" -u "E:\aiStock\Project Files\scripts\futu-live-quote.py"') 'Absolute collector command must be recognized'
+Assert (-not (Test-FutuCollectorCommand 'python.exe scripts/futu-live-quote.py.bak')) 'A different script must not count as the collector'
+Assert (-not (Test-FutuCollectorCommand $null)) 'A missing process command must not count as the collector'
+'PASS: collector process identity'

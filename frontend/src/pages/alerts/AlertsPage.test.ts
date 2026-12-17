@@ -39,3 +39,39 @@ it('shows a recorded check separately from saved rule state and delivery',async(
   expect(w.text()).toContain('邮件投递状态见对应消息')
  }finally{w.unmount()}
 })
+
+it('keeps loaded rules during a refresh failure and clears that error on recovery',async()=>{
+ const w=await setup()
+ try{
+  await flushPromises()
+  vi.mocked(api.listAlerts).mockRejectedValueOnce(new Error('预警列表连接失败'))
+  const refresh=()=>w.findAll('button').find(button=>button.text()==='刷新列表')!.trigger('click')
+  await refresh()
+  await flushPromises()
+  expect(w.text()).toContain('预警列表连接失败')
+  expect(w.text()).toContain('2026-10-09')
+  await refresh()
+  await flushPromises()
+  expect(w.text()).not.toContain('预警列表连接失败')
+  expect(w.text()).toContain('2026-10-09')
+ }finally{w.unmount()}
+})
+
+import {searchInstruments} from '../../api/market'
+vi.mock('../../api/market',()=>({searchInstruments:vi.fn()}))
+it('selects by name without submitting, then saves the canonical code',async()=>{
+ const w=await setup()
+ try{
+  vi.mocked(searchInstruments).mockResolvedValue({items:[{displayName:'贵州茅台',instrumentId:'SH600519',listingStatus:'ACTIVE',category:'STOCK'}]} as Awaited<ReturnType<typeof searchInstruments>>)
+  const input=w.get('#alert-stock')
+  await input.setValue('茅台')
+  await vi.waitFor(()=>expect(w.find('[role=option]').exists()).toBe(true))
+  await input.trigger('keydown',{key:'ArrowDown'})
+  await input.trigger('keydown',{key:'Enter'})
+  expect(api.createAlert).not.toHaveBeenCalled()
+  await w.get('input[data-testid="threshold"]').setValue('30')
+  await w.get('[data-testid="create-alert"]').trigger('click')
+  await flushPromises()
+  expect(api.createAlert).toHaveBeenCalledWith(expect.objectContaining({instrumentId:'SH600519'}))
+ }finally{w.unmount()}
+})

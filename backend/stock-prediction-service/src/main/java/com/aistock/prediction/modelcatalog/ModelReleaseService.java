@@ -16,6 +16,10 @@ public final class ModelReleaseService {
         var requestHash=digest(mapper,Map.of("modelId",modelId,"action",action,"input",input));
         var previous=repo.operation(input.operationId());if(previous!=null)return replay(previous,actor,requestHash);
         var before=repo.find(modelId,false);
+        if(inspect && akshareReview(before.artifactId())) {
+            throw new BusinessException("AKSHARE_FORMAL_INFERENCE_UNAVAILABLE",
+                    "AKShare 正式推理尚未接通，该模型仍可查看审核材料",HttpStatus.CONFLICT);
+        }
         if(inspect){var manifest=inspector.inspect(before.artifactId(),before.manifestHash());checkManifest(before.artifactId(),manifest);if(!before.manifest().equals(ModelReleaseService::compareManifestValue,manifest))throw conflict("MODEL_ARTIFACT_CHANGED");}
         return repo.locked(head->{
             var operation=repo.operation(input.operationId());if(operation!=null)return replay(operation,actor,requestHash);

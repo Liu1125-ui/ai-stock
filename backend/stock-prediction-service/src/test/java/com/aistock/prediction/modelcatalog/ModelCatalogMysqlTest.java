@@ -79,4 +79,37 @@ class ModelCatalogMysqlTest {
         code("MODEL_ARTIFACT_INCOMPATIBLE",()->catalog.register(new Registration(id,"e".repeat(64),
             new Evaluation(evaluation.sourceHash(),evaluation.scope(),42,null,"0.02","0.021",null,null,null,changed))));
     }
+
+    @Test void akshareReviewBindsEvidenceAndSupportsAuditedRejection() {
+        var fixture = new ModelDatabaseFixture();
+        var repo = new ModelRepository(fixture.jdbc,MAPPER);
+        var id = "transformer-s3-akshare-review-" + "e".repeat(16);
+        var inspected = (com.fasterxml.jackson.databind.node.ObjectNode)manifest(id);
+        inspected.put("schemaVersion",5).put("sourceDefinition","akshare-sina-backward-close-over-raw-v1")
+                .put("featureDefinition","akshare-sina-six-price-volume-v1");
+        inspected.putArray("instruments").add("SH600030");
+        var stock = new ExpansionEvaluation("SH600030","2025-01-02","2026-11-30",36,"0.02","0.021","0.56");
+        var binding = inspected.putObject("akshareReview").put("parentArtifactId",candidate(42).artifactId())
+                .put("parentManifestHash","a".repeat(64)).put("evidenceHash","b".repeat(64)).put("reviewHash","e".repeat(64));
+        binding.putArray("stocks").add(MAPPER.valueToTree(stock));
+        ArtifactInspector inspector = (artifact, hash) -> inspected;
+        var catalog = new ModelCatalogService(repo,inspector,NOW,MAPPER);
+        var invalid = new Evaluation("f".repeat(64),"AKSHARE_SOURCE_REVIEW",42,null,null,null,null,null,null,null,null,List.of(stock));
+        code("MODEL_ARTIFACT_INCOMPATIBLE", () -> catalog.register(new Registration(id,"a".repeat(64),invalid)));
+
+        var evaluation = new Evaluation("b".repeat(64),"AKSHARE_SOURCE_REVIEW",42,null,null,null,null,null,null,null,null,List.of(stock));
+        var registration = new Registration(id,"a".repeat(64),evaluation);
+        var review = catalog.register(registration);
+        assertEquals("PENDING",review.state());
+        assertEquals(review.modelId(),catalog.register(registration).modelId());
+        assertEquals(List.of(stock),review.evaluation().pool());
+        assertTrue(catalog.published().isEmpty());
+
+        var release = new ModelReleaseService(repo,inspector,NOW,MAPPER);
+        var input = new ActionInput(UUID.randomUUID(),0L,0L,"Historical test evidence is limited",true);
+        var admin = new Actor(UUID.randomUUID(),"ADMIN");
+        code("AKSHARE_FORMAL_INFERENCE_UNAVAILABLE", () -> release.mutate(admin,review.modelId(),"publish",input));
+        assertEquals("REJECTED",release.mutate(admin,review.modelId(),"reject",input).model().state());
+    }
+
 }

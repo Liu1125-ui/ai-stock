@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from fastapi import APIRouter,Header,HTTPException,Request
 from starlette.concurrency import run_in_threadpool
-from .pool_artifacts import valid_artifact_id
+from .akshare_review_artifacts import valid_artifact_id
 router=APIRouter();_INFERENCE_SLOT=threading.BoundedSemaphore(1)
 ERRORS={'MODEL_MARKET_USE_INVALID','MODEL_NOT_PUBLISHED','MODEL_PUBLICATION_UNAVAILABLE','MODEL_PUBLICATION_MISMATCH','MODEL_INPUT_NOT_CURRENT','MODEL_INPUT_UNAVAILABLE','MODEL_ARTIFACT_NOT_CONFIGURED','MODEL_ARTIFACT_INVALID','MODEL_ARTIFACT_NOT_FOUND','MODEL_REQUEST_INVALID','MODEL_MANIFEST_HASH_MISMATCH','MODEL_MANIFEST_INVALID','MODEL_CHECKPOINT_HASH_MISMATCH','MODEL_CHECKPOINT_INVALID','MODEL_INPUT_INVALID','MODEL_INPUT_INCOMPATIBLE','MODEL_OUTPUT_INVALID','MODEL_VALIDATION_FAILED','MODEL_VALIDATION_TIMEOUT','MODEL_VALIDATION_BUSY','MODEL_WORKER_INVALID'}
 
@@ -43,6 +43,24 @@ async def infer_published(request:Request,x_service_token:str|None=Header(defaul
     if usage:body['_marketUse']=usage
     return await run_in_threadpool(run_worker,body)
 
+@router.post('/internal/v1/akshare-infer')
+async def infer_akshare(request: Request, x_service_token: str | None = Header(default=None)):
+    authenticate(x_service_token)
+    if not os.environ.get('PREDICTION_MODEL_AUTHORITY_URL') or not os.environ.get('MARKET_INPUT_AUTHORITY_URL'):
+        raise HTTPException(status_code=503, detail='PUBLISHED_MODEL_NOT_CONFIGURED')
+    keys = {'modelId','artifactId','manifestHash','instrumentId','inputVersionId',
+            'akshareCandidateVersionId','sourcePayloadHash'}
+    body = await read_request(request, x_service_token, keys)
+    try:
+        if any(str(UUID(body[key])) != body[key] for key in ('modelId','inputVersionId','akshareCandidateVersionId')):
+            raise ValueError()
+        if not re.fullmatch(r'(SH|SZ)[0-9]{6}', body['instrumentId']) or not re.fullmatch('[a-f0-9]{64}',body['sourcePayloadHash']):
+            raise ValueError()
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail='MODEL_REQUEST_INVALID') from None
+    return await run_in_threadpool(run_worker, body)
+
+
 @router.post('/internal/v1/model-artifacts/validate')
 async def validate_candidate(request:Request,x_service_token:str|None=Header(default=None)):
     body=await read_request(request,x_service_token,{'artifactId','manifestHash','window'})
@@ -69,6 +87,9 @@ def run_worker(body):
                         or any(result.get(key)!=body[key] for key in ('modelId','instrumentId','inputVersionId'))
                         or type(result.get('publicationRevision')) is not int or result['publicationRevision']<1
                         or result.get('freshness')!='FRESH' or not isinstance(result.get('points'),list) or len(result['points'])!=5):raise ValueError('invalid formal identity')
+                if 'akshareCandidateVersionId' in body and any(result.get(key)!=body[key]
+                        for key in ('akshareCandidateVersionId','sourcePayloadHash')):
+                    raise ValueError('invalid AKShare identity')
                 previous=date.fromisoformat(result['originDate'])
                 for step,point in enumerate(result['points'],1):
                     target=date.fromisoformat(point['targetDate'])

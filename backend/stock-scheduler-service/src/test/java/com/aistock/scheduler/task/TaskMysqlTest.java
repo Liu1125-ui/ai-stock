@@ -56,6 +56,90 @@ import static org.junit.jupiter.api.Assertions.*;
         var running=r.create("SZ000002",date,"running",now);r.claim(now);
         assertThrows(BusinessException.class,()->r.cancel(running.taskId(),now));
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void dailySourceOutageGetsOneDelayedAttempt(boolean sourceRecovered) {
+        var repository = repo();
+        var key = "daily-SH600030-" + date;
+        var task = repository.create("SH600030", date, key, now);
+        var attemptTime = now;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            var claim = repository.claim(attemptTime);
+            assertNotNull(claim);
+            assertTrue(repository.finish(claim,
+                new MarketRefreshClient.Result(claim.attemptId(), "FAILED", null, "SOURCE_UNAVAILABLE"), attemptTime));
+            if (attempt < 3) attemptTime = attemptTime.plusSeconds(attempt == 1 ? 60 : 120);
+        }
+
+        var recoveryTime = attemptTime.plusSeconds(1800);
+        repository = new TaskRepository(jdbc);
+        var waiting = repository.get(task.taskId());
+        assertEquals("RETRY_WAIT", waiting.state());
+        assertEquals(recoveryTime, waiting.nextAt());
+        assertEquals(waiting, repository.create("SH600030", date, key, attemptTime.plusSeconds(30)));
+        assertNull(repository.claim(recoveryTime.minusSeconds(1)));
+        var recovery = repository.claim(recoveryTime);
+        assertNotNull(recovery);
+        assertEquals(task.taskId(), recovery.taskId());
+        assertNull(repository.claim(recoveryTime));
+        var publishedVersion = sourceRecovered ? UUID.randomUUID().toString() : null;
+        var receipt = new MarketRefreshClient.Result(recovery.attemptId(),
+            sourceRecovered ? "AVAILABLE" : "FAILED", publishedVersion,
+            sourceRecovered ? null : "SOURCE_UNAVAILABLE");
+        assertTrue(repository.finish(recovery, receipt, recoveryTime));
+
+        var terminal = repository.get(task.taskId());
+        var terminalState = sourceRecovered ? "SUCCEEDED" : "FAILED";
+        assertEquals(terminalState, terminal.state());
+        assertEquals(publishedVersion, terminal.versionId());
+        assertEquals(List.of("FAILED", "FAILED", "FAILED", terminalState),
+            repository.attempts(task.taskId()).stream().map(row -> row.get("state")).toList());
+        assertEquals(terminal, repository.create("SH600030", date, key, recoveryTime.plusSeconds(30)));
+        assertNull(repository.claim(recoveryTime.plusSeconds(3600)));
+    }
+
+    @Test void dailyPreparationReportsOnlyCurrentAutomaticTasksAndSanitizesFailures() {
+        var repository = repo();
+        var key = "daily-SH600030-" + date;
+        var task = repository.create("SH600030", date, key, now);
+        repository.create("SZ000002", date, "manual-task", now);
+        assertEquals(Map.of("SH600030", "PREPARING"), repository.dailyPreparation("SH600030,SZ000002,SH600030", now));
+        assertTrue(repository.dailyPreparation("SH600030", now.minusSeconds(120)).isEmpty());
+        assertThrows(BusinessException.class, () -> repository.dailyPreparation("HK00700", now));
+        jdbc.update("UPDATE scheduled_task SET state='RETRY_WAIT',error_code='SOURCE_TIMEOUT' WHERE task_id=?", task.taskId());
+        assertEquals("RETRYING", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET state='FAILED',error_code='SOURCE_UNAVAILABLE' WHERE task_id=?", task.taskId());
+        assertEquals("SOURCE_UNAVAILABLE", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET error_code='MARKET_DATA_INCOMPLETE' WHERE task_id=?", task.taskId());
+        assertEquals("FAILED", repository.dailyPreparation("SH600030", now).get("SH600030"));
+        jdbc.update("UPDATE scheduled_task SET state='SUCCEEDED' WHERE task_id=?", task.taskId());
+        assertEquals("COMPLETED", repository.dailyPreparation("SH600030", now).get("SH600030"));
+    }
+
+    @Test void watchlistWorkerCarriesDailyKeyAndReportsPreparedWithoutModel() {
+        var repository=repo();
+        var instrument="SH600030";
+        var key="daily-"+instrument+"-"+date;
+        var task=repository.create(instrument,date,key,now);
+        var market=org.mockito.Mockito.mock(MarketRefreshClient.class);
+        org.mockito.Mockito.when(market.refresh(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("fixture")))
+                .thenAnswer(call->{
+                    var request=call.getArgument(0,MarketRefreshClient.Request.class);
+                    assertEquals(key,request.preparationKey());
+                    assertNull(request.adminConstraint());
+                    return com.aistock.common.ApiResponse.success(new MarketRefreshClient.Result(
+                            request.operationId(),"FAILED",null,"AKSHARE_FORECAST_MODEL_UNAVAILABLE"),"fixture");
+                });
+        var clock=java.time.Clock.fixed(now,java.time.ZoneOffset.UTC);
+        var worker=new TaskWorker(repository,market,null,null,null,clock,"fixture",true,false,true);
+        worker.runOnce();
+        assertEquals("MODEL_UNAVAILABLE",repository.dailyPreparation(instrument,now).get(instrument));
+        assertNull(repository.get(task.taskId()).versionId());
+        worker.runOnce();
+        org.mockito.Mockito.verify(market,org.mockito.Mockito.times(1)).refresh(
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("fixture"));
+    }
+
     @Test void dailyPlanDoesNotDuplicateAndCatchesLatestOnly() {
         var r=repo();var ids=List.of("SH600030","SZ000002");
         r.enqueueDaily(ids,now.minusSeconds(3600));assertEquals(2,r.list().size());

@@ -58,4 +58,16 @@ jobs:
         run: |
           python -m pip install -r requirements.txt -r requirements-inference.txt
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0+cpu
-          python -m pytest tests -q -p no:cacheprovider
+          python -m pip install coverage==7.10.7
+          python -m coverage run -m pytest tests -q -p no:cacheprovider
+          python -m coverage combine
+          python -m coverage report
+          python -m coverage json -o forecast-core-coverage.json
+      - name: Upload forecast core coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: forecast-core-coverage
+          path: backend/algorithm/forecast-core-coverage.json
+          if-no-files-found: error
+      - name: Local live quote collector tests
+        run: python -m pytest tests/test_futu_live_quote.py -q -p no:cacheprovider

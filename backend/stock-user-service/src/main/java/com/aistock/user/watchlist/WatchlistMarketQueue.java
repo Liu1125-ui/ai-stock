@@ -16,8 +16,7 @@ public class WatchlistMarketQueue {
     public WatchlistMarketQueue(JdbcTemplate jdbc) { this.jdbc=jdbc; }
 
     void enqueue(String instrument, Instant now) {
-        var local=now.atZone(MARKET_ZONE);
-        var target=local.toLocalDate().minusDays(local.getHour()<20 ? 1 : 0);
+        var target=targetDate(now);
         jdbc.update("""
             INSERT INTO watchlist_market_queue(instrument_id,target_date,next_attempt_at) VALUES (?,?,?)
             ON DUPLICATE KEY UPDATE
@@ -27,11 +26,32 @@ public class WatchlistMarketQueue {
             """,instrument,target,Timestamp.from(now));
     }
 
+    void enqueueActive(Instant now, int limit) {
+        var stocks=jdbc.queryForList("""
+            SELECT DISTINCT w.instrument_id
+            FROM watchlist w JOIN user_account a ON a.user_id=w.user_id AND a.status='ENABLED'
+            LEFT JOIN watchlist_market_queue q ON q.instrument_id=w.instrument_id
+            WHERE REGEXP_LIKE(w.instrument_id, '^(SH|SZ)[0-9]{6}$', 'c')
+              AND (q.instrument_id IS NULL OR q.target_date<?)
+            ORDER BY w.instrument_id LIMIT ?
+            """,String.class,targetDate(now),limit);
+        for(var instrument:stocks)enqueue(instrument,now);
+    }
+
+    static LocalDate targetDate(Instant now) {
+        var local=now.atZone(MARKET_ZONE);
+        return local.toLocalDate().minusDays(local.getHour()<20 ? 1 : 0);
+    }
+
     List<Request> due(Instant now, int limit) {
         return jdbc.query("""
-            SELECT instrument_id,target_date FROM watchlist_market_queue
-            WHERE delivered=FALSE AND next_attempt_at<=?
-            ORDER BY next_attempt_at,instrument_id LIMIT ?
+            SELECT q.instrument_id,q.target_date FROM watchlist_market_queue q
+            WHERE q.delivered=FALSE AND q.next_attempt_at<=?
+              AND REGEXP_LIKE(q.instrument_id, '^(SH|SZ)[0-9]{6}$', 'c') AND EXISTS (
+                SELECT 1 FROM watchlist w JOIN user_account a ON a.user_id=w.user_id
+                WHERE w.instrument_id=q.instrument_id AND a.status='ENABLED'
+            )
+            ORDER BY q.next_attempt_at,q.instrument_id LIMIT ?
             """,(rs,n)->new Request(rs.getString(1),rs.getDate(2).toLocalDate()),Timestamp.from(now),limit);
     }
 

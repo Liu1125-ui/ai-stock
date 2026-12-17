@@ -27,6 +27,10 @@ public class MarketVersionRepository {
         return publish(c,requestHash,contentHash,null,java.time.Clock.systemUTC());
     }
     public Publication publish(MarketCandidate c,String requestHash,String contentHash,Instant deadline,java.time.Clock clock) {
+        return publish(c, requestHash, contentHash, deadline, clock, null);
+    }
+    public Publication publish(MarketCandidate c, String requestHash, String contentHash,
+            Instant deadline, java.time.Clock clock, String baseVersionId) {
         return transaction.execute(status->{
             checkDeadline(deadline,clock);
             lockReceipt(c,deadline);
@@ -52,6 +56,10 @@ public class MarketVersionRepository {
             var head=jdbc.queryForMap("SELECT * FROM instrument_data_head WHERE instrument_id=? AND provider=? AND price_basis=? FOR UPDATE",c.instrumentId(),c.provider(),c.priceBasis());
             long revision=((Number)head.get("revision")).longValue();
             if(c.expectedRevision()!=null && c.expectedRevision()!=revision) throw conflict("MARKET_REVISION_CONFLICT");
+            if (baseVersionId != null) {
+                if (!baseVersionId.equals(head.get("version_id"))) throw conflict("MARKET_REVISION_CONFLICT");
+                com.aistock.market.marketlifecycle.MarketEvidenceGate.publishable(jdbc, baseVersionId);
+            }
             var end=c.bars().get(c.bars().size()-1).date();
             if(head.get("version_id")!=null) {
                 LocalDate previousEnd=jdbc.queryForObject("SELECT coverage_end FROM market_data_version WHERE version_id=?",(rs,n)->rs.getDate(1).toLocalDate(),head.get("version_id"));
@@ -65,8 +73,7 @@ public class MarketVersionRepository {
                 LocalDate calendarEnd=c.calendar().isEmpty()?null:c.calendar().get(c.calendar().size()-1).date();
                 jdbc.update("INSERT INTO market_data_version(version_id,instrument_id,provider,price_basis,status,quality,content_hash,source_payload_hash,source_version_id,fetched_at,published_at,coverage_start,coverage_end,calendar_start,calendar_end) VALUES (?,?,?,?,'STAGING',?,?,?,?,?,?,?,?,?,?)",
                     version,c.instrumentId(),c.provider(),c.priceBasis(),c.calendar().isEmpty()?"CALENDAR_UNKNOWN":"ROW_VALIDATED",contentHash,c.sourcePayloadHash(),c.sourceVersionId(),Timestamp.from(c.fetchedAt()),now,c.bars().get(0).date(),end,calendarStart,calendarEnd);
-                for(var row:c.bars()) jdbc.update("INSERT INTO market_daily_bar VALUES (?,?,?,?,?,?,?,?,?,?)",version,row.date(),row.open(),row.high(),row.low(),row.close(),row.volumeShares(),row.amountYuan(),row.tradeStatus(),row.sourceAdjustmentRatio());
-                for(var day:c.calendar()) jdbc.update("INSERT INTO market_calendar_day VALUES (?,?,?)",version,day.date(),day.open());
+                insertVersionRows(version, c);
                 jdbc.update("UPDATE market_data_version SET status='AVAILABLE' WHERE version_id=? AND status='STAGING'",version);
                 if("baostock".equals(c.provider())&&"RAW".equals(c.priceBasis()))jdbc.update("INSERT INTO market_version_lifecycle(version_id,use_state,revision,updated_at) VALUES (?,'ENABLED',0,?)",version,now);
             } else {
@@ -97,6 +104,33 @@ public class MarketVersionRepository {
             return new Publication(c.operationId(),version,"AVAILABLE",false,revision);
         });
     }
+    private void insertVersionRows(String version, MarketCandidate candidate) {
+        jdbc.batchUpdate("""
+                INSERT INTO market_daily_bar
+                    (version_id,trade_date,open_price,high_price,low_price,close_price,volume_shares,
+                     amount_yuan,trade_status,source_adjustment_ratio)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+                """, candidate.bars(), 250, (statement, row) -> {
+            statement.setString(1, version);
+            statement.setObject(2, row.date());
+            statement.setBigDecimal(3, row.open());
+            statement.setBigDecimal(4, row.high());
+            statement.setBigDecimal(5, row.low());
+            statement.setBigDecimal(6, row.close());
+            statement.setBigDecimal(7, row.volumeShares());
+            statement.setBigDecimal(8, row.amountYuan());
+            statement.setInt(9, row.tradeStatus());
+            statement.setBigDecimal(10, row.sourceAdjustmentRatio());
+        });
+        jdbc.batchUpdate("""
+                INSERT INTO market_calendar_day(version_id,calendar_date,is_open) VALUES (?,?,?)
+                """, candidate.calendar(), 250, (statement, day) -> {
+            statement.setString(1, version);
+            statement.setObject(2, day.date());
+            statement.setBoolean(3, day.open());
+        });
+    }
+
     public void reject(MarketCandidate c,String requestHash,String errorCode) {
         if(c==null || c.operationId()==null || !c.operationId().matches("[A-Za-z0-9_-]{1,128}")) return;
         transaction.executeWithoutResult(status->{

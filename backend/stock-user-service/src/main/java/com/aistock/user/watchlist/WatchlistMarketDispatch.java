@@ -22,7 +22,9 @@ public class WatchlistMarketDispatch {
     @Scheduled(fixedDelay=30000)
     public void dispatch() {
         if(!enabled||token.isBlank())return;
-        for(var request:queue.due(clock.instant(),5)) {
+        var now=clock.instant();
+        queue.enqueueActive(now,5);
+        for(var request:queue.due(now,5)) {
             try {
                 var response=scheduler.submit(new WatchlistMarketScheduler.Job(
                     request.instrumentId(),request.targetDate(),request.key()),token);

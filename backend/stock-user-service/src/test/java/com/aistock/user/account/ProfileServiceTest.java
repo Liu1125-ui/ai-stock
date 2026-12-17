@@ -49,4 +49,29 @@ import static org.junit.jupiter.api.Assertions.*;
         assertEquals("ocean",profiles.me(id).avatarStyle());
         assertNull(profiles.update(id,"新昵称",2,"default").avatarStyle());
     }
+
+    @Test void customAvatarPersistsOnlyInSelfProfileAndMayBeRemoved() throws Exception {
+        var db = new AuthDatabaseFixture();
+        var users = new UserRepository(db.jdbc());
+        var user = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        users.insertVerifiedOrdinaryUser(user, "avatar-owner@example.com", "unused", "头像用户", db.clock().instant());
+        users.insertVerifiedOrdinaryUser(other, "avatar-other@example.com", "unused", "另一个用户", db.clock().instant());
+        var profiles = new ProfileService(db.jdbc(), db.clock());
+        String original = AvatarImageTest.png(600, 360);
+
+        var saved = profiles.update(user, "头像用户", 0, "jade", original);
+        assertNotNull(saved.avatarImage());
+        assertNotEquals(original, saved.avatarImage());
+        assertEquals(saved.avatarImage(), new ProfileService(db.jdbc(), db.clock()).me(user).avatarImage());
+        assertNull(profiles.me(other).avatarImage());
+        assertNull(profiles.view(users.findById(user).orElseThrow()).avatarImage());
+        assertThrows(BusinessException.class, () -> profiles.update(user, "旧版本用户", 0, "jade", ""));
+        assertThrows(BusinessException.class, () -> profiles.update(user, "新昵称", 1, "jade", "bad"));
+        assertEquals("头像用户", profiles.me(user).nickname());
+        assertEquals(saved.avatarImage(), profiles.rename(user, "新昵称", 1).avatarImage());
+        assertNull(profiles.update(user, "新昵称", 2, "jade", "").avatarImage());
+        assertNull(profiles.me(user).avatarImage());
+        assertEquals("jade", profiles.me(user).avatarStyle());
+    }
 }
