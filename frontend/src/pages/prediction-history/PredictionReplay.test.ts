@@ -103,3 +103,34 @@ it('shows an explicit empty state when no record has verified results',async()=>
  expect(w.find('[data-test="replay-select"]').exists()).toBe(false)
  w.unmount()
 })
+
+it.each([1,4,5])('reveals only available prices for %i verified days, including after pause, back and restart',async count=>{
+ const h=history(ROOT,true)
+ h.current!.result.verifiedCount=count
+ h.current!.result.points.forEach((p,i)=>{
+  p.state=i<count?'VERIFIED':'WAITING'
+  p.actualPrice=i<count?'12.0'+i:null
+ })
+ vi.mocked(predictionHistory).mockResolvedValue({items:[record(ROOT)],total:1,page:1,size:20} as any)
+ vi.mocked(verificationHistory).mockResolvedValue(h as any)
+ const w=mount(PredictionReplay)
+ try{
+  await w.get('.toggle').trigger('click')
+  await flushPromises()
+  await w.get('[data-test="replay-select"]').setValue(ROOT)
+  const verify=(step:number)=>{
+   expect(w.findAll('[data-test="replay-row"]')).toHaveLength(step)
+   for(let i=0;i<5;i++)expect(w.text().includes('12.0'+i)).toBe(i<Math.min(step,count))
+  }
+  const tick=async(ms:number)=>{await vi.advanceTimersByTimeAsync(ms);await nextTick()}
+  verify(0)
+  await tick(900);verify(1)
+  await w.get('[data-test="replay-toggle"]').trigger('click')
+  await tick(1800);verify(1)
+  await w.get('[data-test="replay-toggle"]').trigger('click')
+  await tick(2700);verify(4)
+  await tick(900);verify(5)
+  await w.get('[data-test="replay-prev"]').trigger('click');verify(4)
+  await w.get('[data-test="replay-restart"]').trigger('click');verify(0)
+ }finally{w.unmount()}
+})
