@@ -30,8 +30,8 @@ class AdminMarketQualityMysqlTest {
     static final LocalDate DAY=LocalDate.parse("2026-10-20");
     JdbcTemplate j;AdminMarketReadRepository repo;int seq=0;
     @BeforeEach void init() {j=new MarketDatabaseFixture().jdbc();repo=new AdminMarketReadRepository(j);}
-    @AfterEach void cleanupDemoInstrument() {if(j!=null)j.update("delete from instrument where instrument_id='SH600999'");}
-    private void stock(String id,String name,boolean demo) {j.update("insert into instrument(instrument_id,ticker,display_name,demo_only) values(?,?,?,?)",id,id,name,demo);}
+    @AfterEach void cleanupDemoInstrument() {if(j!=null)j.update("delete from instrument where instrument_id in ('SH600999','SH600998')");}
+    private void stock(String id,String name,boolean demo) {j.update("insert into instrument(instrument_id,ticker,display_name,demo_only,listing_status) values(?,?,?,?,'ACTIVE')",id,id,name,demo);}
     private void stock(String id) {stock(id,id,false);}
     private String version(String id,String provider,Instant at,String status) {
         String v=UUID.randomUUID().toString();int n=++seq;
@@ -61,7 +61,7 @@ class AdminMarketQualityMysqlTest {
      * 返回 instrument_id -> 原因（null 表示覆盖）。
      */
     private TreeMap<String,String> independent(String market,LocalDate date) {
-        var expected=j.queryForList("select instrument_id from instrument where demo_only=false and left(instrument_id,2)=? order by instrument_id",String.class,market);
+        var expected=j.queryForList("select instrument_id from instrument where demo_only=false and listing_status='ACTIVE' and left(instrument_id,2)=? order by instrument_id",String.class,market);
         var result=new TreeMap<String,String>();
         for(var id:expected) {
             var versions=j.queryForList("select version_id from market_data_version where instrument_id=? and status='AVAILABLE' order by published_at desc,version_id desc limit 1",String.class,id);
@@ -124,6 +124,7 @@ class AdminMarketQualityMysqlTest {
         stock("SH601318","SH601318",false);stock("SHE510300","SHE510300",false);stock("SHI000300","SHI000300",false);
         stock("SZ000002","SZ000002",false);stock("SZ000001","SZ000001",false);stock("HK00700","HK00700",false);
         stock("SH600999","SH600999",true);
+        j.update("insert into instrument(instrument_id,ticker,display_name,demo_only) values('SH600998','SH600998','unknown listing',false)");
         validBar(available("SH600030",NOW),DAY);
         bar(available("SH600276",NOW),DAY,"10","12","9","11",null,null,0); // 停牌
         validBar(available("SHE510300",NOW),DAY);
@@ -233,7 +234,7 @@ class AdminMarketQualityMysqlTest {
             versions.add(new Object[]{version,id,"AVAILABLE",String.format("%064x",i),String.format("%064x",100000+i),Timestamp.from(NOW),Timestamp.from(NOW)});
             if(i>=255)bars.add(new Object[]{version,DAY,new BigDecimal("10"),new BigDecimal("12"),new BigDecimal("9"),new BigDecimal("11"),null,null,0});
         }
-        j.batchUpdate("insert into instrument(instrument_id,ticker,display_name,demo_only) values(?,?,?,false)",instruments);
+        j.batchUpdate("insert into instrument(instrument_id,ticker,display_name,demo_only,listing_status) values(?,?,?,false,'ACTIVE')",instruments);
         j.batchUpdate("insert into market_data_version(version_id,instrument_id,provider,price_basis,status,quality,content_hash,source_payload_hash,fetched_at,published_at,coverage_start,coverage_end) values(?,?,'baostock','RAW',?,'ROW_VALIDATED',?,?,?,?,'2026-10-19','2026-10-23')",versions);
         j.batchUpdate("insert into market_daily_bar(version_id,trade_date,open_price,high_price,low_price,close_price,volume_shares,amount_yuan,trade_status) values(?,?,?,?,?,?,?,?,?)",bars);
 
