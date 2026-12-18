@@ -68,9 +68,9 @@ function errorLabel(code:string){return aiErrorLabels[code]??'其他错误'}
 </div>
 </template>
 <style>
-.ai-usage-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:18px 0}
+.ai-usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:18px 0}
 .ai-usage h3{margin:18px 0 8px;font-size:17px}
 .ai-usage .stats-empty{padding:12px 16px;background:var(--canvas);border-radius:8px;font-weight:600}
 .ai-usage .stats-window{margin:10px 0 0}
-@media (max-width:720px){.ai-usage-grid{grid-template-columns:1fr}}
+@media (max-width:720px){.ai-usage-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
