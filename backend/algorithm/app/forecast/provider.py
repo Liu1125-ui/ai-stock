@@ -9,14 +9,14 @@ from app.market.providers import BaostockProvider, _SESSION_LOCK
 FIELDS='date,code,open,high,low,close,volume,amount,adjustflag,tradestatus'
 DEFINITION='baostock-backward-close-over-raw-v1'
 
-def validate_request(req):
+def validate_request(req, *, realization=False):
     if not isinstance(req,dict) or set(req)!=set(('operationId','instrumentId','rawVersionId','start','end','calendarThrough')):
         raise ValueError('Invalid request')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',req.get('operationId','')) or not re.fullmatch(r'(SH|SZ)\d{6}',req.get('instrumentId','')):
         raise ValueError('Invalid identity')
     UUID(req['rawVersionId'])
     start,end,through=[date.fromisoformat(req[k]) for k in ('start','end','calendarThrough')]
-    if not date(1990,1,1)<=start<=end<=datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8))).date() or (end-start).days>1500 or not 5<=(through-end).days<=90:
+    if not date(1990,1,1)<=start<=end<=datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8))).date() or (end-start).days>1500 or (through != end if realization else not 5 <= (through-end).days <= 90):
         raise ValueError('Invalid range')
     return start,end,through
 
@@ -49,8 +49,8 @@ class ForecastSource:
         if future_sessions < 5:
             raise ValueError("Fewer than five future trading days")
 
-    def collect(self,req):
-        try:start,end,through=self.parse_request(req)
+    def collect(self, req, *, realization=False):
+        try:start,end,through=validate_request(req, realization=True) if realization else self.parse_request(req)
         except (ValueError,TypeError,KeyError,AttributeError):return self.error('SOURCE_INVALID')
         code=req['instrumentId'][:2].lower()+'.'+req['instrumentId'][2:]
         with _SESSION_LOCK:
@@ -77,7 +77,11 @@ class ForecastSource:
                 for r in days:
                     if r[0]!=expected.isoformat() or r[1] not in ('0','1') or expected>through:raise ValueError('Calendar incomplete')
                     calendar.append({'date':r[0],'open':r[1]=='1'});expected+=timedelta(days=1)
-                self.validate_calendar_end(calendar, end, through)
+                if realization:
+                    if not calendar or calendar[-1]["date"] != end.isoformat():
+                        raise ValueError("Calendar does not cover realization cutoff")
+                else:
+                    self.validate_calendar_end(calendar, end, through)
                 open_days={r['date'] for r in calendar if r['open']}
                 if any(r[0] not in open_days for r in raw):raise ValueError('Closed date has bar')
                 bars=[]
