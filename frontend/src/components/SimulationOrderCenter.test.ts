@@ -2,15 +2,19 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {flushPromises,mount} from '@vue/test-utils'
 import SimulationOrderCenter from './SimulationOrderCenter.vue'
 import {ApiError} from '../api/auth'
+import {searchInstruments} from '../api/market'
+import type {SimulationOverview} from './simulationReview'
 import {cancelSimulationOrder,getSimulationOrders,settleSimulationOrders,submitSimulationOrder} from '../api/simulation'
 import type {SimulationAccount,SimulationOrder} from '../api/simulation'
 
 vi.mock('../api/simulation',()=>({getSimulationOrders:vi.fn(),submitSimulationOrder:vi.fn(),cancelSimulationOrder:vi.fn(),settleSimulationOrders:vi.fn()}))
+vi.mock('../api/market',()=>({searchInstruments:vi.fn()}))
 
 const account=(over:Partial<SimulationAccount>={}):SimulationAccount=>({initialCashFen:10000000,revision:1,tradeCount:0,initialCashEditable:true,maxInitialCashFen:100000000000,frozenCashFen:0,openOrderCount:0,...over})
 const order=(over:Partial<SimulationOrder>={}):SimulationOrder=>({orderId:'order-1',instrumentId:'SH600030',side:1,qty:100,limitPriceFen:1050,feeUpperFen:501,reserveCashFen:105501,status:'PENDING',reasonCode:'WAITING_CALENDAR',reason:'等待交易日历确认下一交易日',submittedDate:'2026-12-16',targetDate:null,filledTradeSeq:null,filledPriceFen:null,filledFeeFen:null,filledAt:null,createdAt:'2026-12-16T02:00:00Z',updatedAt:'2026-12-16T02:00:00Z',...over})
+const overview=(over:Partial<SimulationOverview>={}):SimulationOverview=>({initialCashFen:1000000,frozenCashFen:0,cashFen:1000000,marketValueFen:null,totalAssetsFen:1000000,realizedFen:0,floatingFen:null,totalPnlFen:null,totalReturnPercent:null,totalFeesFen:0,totalBuyFen:0,totalSellFen:0,netInvestedFen:0,holdings:[],closed:[],valuationComplete:true,hasHoldings:false,...over})
 const settle=async()=>{await flushPromises();await flushPromises()}
-function mountCenter(owner='owner',acc:SimulationAccount|null=account()){return mount(SimulationOrderCenter,{props:{owner,account:acc}})}
+function mountCenter(owner='owner',acc:SimulationAccount|null=account(),view?:SimulationOverview){return mount(SimulationOrderCenter,{props:{owner,account:acc,overview:view}})}
 async function fill(w:ReturnType<typeof mount>,values:{stock?:string;side?:number;qty:string;limit:string}){
  await w.get('[data-test="order-stock"]').setValue(values.stock??'SH600030')
  await w.get('[data-test="order-side"]').setValue(String(values.side??1))
@@ -18,7 +22,7 @@ async function fill(w:ReturnType<typeof mount>,values:{stock?:string;side?:numbe
  await w.get('[data-test="order-limit"]').setValue(values.limit)
 }
 
-beforeEach(()=>{vi.resetAllMocks();vi.mocked(getSimulationOrders).mockResolvedValue([])})
+beforeEach(()=>{vi.resetAllMocks();vi.mocked(getSimulationOrders).mockResolvedValue([]);vi.mocked(searchInstruments).mockResolvedValue({items:[],page:1,size:8,total:0})})
 afterEach(()=>vi.unstubAllGlobals())
 
 it('loads the order list and shows status, freeze, reason and filled details without automatic trading',async()=>{
@@ -256,5 +260,159 @@ it('shows a clear error when checking due orders fails, and resets on owner chan
   expect(getSimulationOrders).toHaveBeenCalledTimes(2)
   expect(w.find('[data-test="order-item"]').exists()).toBe(false)
   expect(w.find('[data-test="order-message"]').exists()).toBe(false)
+ }finally{w.unmount()}
+})
+
+it('searches stocks by name, picks a suggestion with the keyboard and never submits on selection',async()=>{
+ vi.mocked(searchInstruments).mockResolvedValue({items:[{instrumentId:'SH600030',ticker:'600030',displayName:'中信证券',displayNameVerified:true,listingStatus:'ACTIVE',forecastCapability:'NOT_EVALUATED',forecastReason:'',summary:{instrumentId:'SH600030',state:'AVAILABLE',versionId:null,provider:null,priceBasis:'RAW',lastTradeDate:null,close:null,freshness:'UNKNOWN',lastUpdateError:null}}],page:1,size:8,total:1})
+ const w=mountCenter()
+ try{
+  await settle()
+  const input=w.get('[data-test="order-stock"]')
+  await input.setValue('中信')
+  await new Promise(resolve=>setTimeout(resolve,280))
+  await settle()
+  expect(searchInstruments).toHaveBeenCalledWith('中信',1,8)
+  expect(w.find('[data-test="order-stock-suggestions"]').exists()).toBe(true)
+  await input.trigger('keydown',{key:'ArrowDown'})
+  await input.trigger('keydown',{key:'Enter'})
+  expect((w.get('[data-test="order-stock"]').element as HTMLInputElement).value).toBe('SH600030')
+  expect(w.get('[data-test="order-stock-name"]').text()).toContain('中信证券')
+  expect(w.find('[data-test="order-stock-suggestions"]').exists()).toBe(false)
+  expect(submitSimulationOrder).not.toHaveBeenCalled()
+ }finally{w.unmount()}
+})
+
+const suggestionPage = (code: string, name: string) => ({
+ items:[{instrumentId:code,ticker:code.slice(2),displayName:name,displayNameVerified:true,listingStatus:'ACTIVE' as const,forecastCapability:'NOT_EVALUATED' as const,forecastReason:'',summary:{instrumentId:code,state:'AVAILABLE' as const,versionId:null,provider:null,priceBasis:'RAW' as const,lastTradeDate:null,close:null,freshness:'UNKNOWN' as const,lastUpdateError:null}}],
+ page:1,size:8,total:1,
+})
+function deferredSearch(){
+ let resolve!:(page:Awaited<ReturnType<typeof searchInstruments>>)=>void
+ let reject!:(reason:Error)=>void
+ const result=new Promise<Awaited<ReturnType<typeof searchInstruments>>>((ok,fail)=>{resolve=ok;reject=fail})
+ return {result,resolve,reject}
+}
+
+it.each(['SZ000001',''])('ignores an old stock search after replacing the input with %j',async(value)=>{
+ vi.useFakeTimers()
+ const pending=deferredSearch()
+ vi.mocked(searchInstruments).mockReturnValueOnce(pending.result)
+ const w=mountCenter()
+ try{
+  const input=w.get('[data-test="order-stock"]')
+  await input.setValue('旧股票')
+  await vi.advanceTimersByTimeAsync(220)
+  expect(searchInstruments).toHaveBeenCalledTimes(1)
+  await input.setValue(value)
+  pending.resolve(suggestionPage('SH600030','旧股票'))
+  await settle()
+  expect(w.find('[data-test="order-stock-suggestions"]').exists()).toBe(false)
+  expect((input.element as HTMLInputElement).value).toBe(value)
+  expect(submitSimulationOrder).not.toHaveBeenCalled()
+ }finally{w.unmount();vi.useRealTimers()}
+})
+
+it('hides stale matches during debounce and preserves newer matches after an old request rejects',async()=>{
+ vi.useFakeTimers()
+ const first=deferredSearch(),second=deferredSearch()
+ vi.mocked(searchInstruments).mockReturnValueOnce(first.result).mockReturnValueOnce(second.result)
+ const w=mountCenter()
+ try{
+  const input=w.get('[data-test="order-stock"]')
+  await input.setValue('第一只')
+  await vi.advanceTimersByTimeAsync(220)
+  await input.setValue('第二只')
+  await vi.advanceTimersByTimeAsync(220)
+  await input.setValue('第三只')
+  first.resolve(suggestionPage('SH600030','第一只'))
+  await settle()
+  expect(w.find('[data-test="order-stock-suggestions"]').exists()).toBe(false)
+  vi.mocked(searchInstruments).mockResolvedValueOnce(suggestionPage('SZ000001','第三只'))
+  await vi.advanceTimersByTimeAsync(220)
+  await settle()
+  expect(w.get('[data-test="order-stock-suggestions"]').text()).toContain('第三只')
+  second.reject(new Error('obsolete search failed'))
+  await settle()
+  expect(w.get('[data-test="order-stock-suggestions"]').text()).toContain('第三只')
+ }finally{w.unmount();vi.useRealTimers()}
+})
+
+it('does not reopen suggestions on a late response after the input is blurred',async()=>{
+ vi.useFakeTimers()
+ const pending=deferredSearch()
+ vi.mocked(searchInstruments).mockReturnValueOnce(pending.result)
+ const w=mountCenter()
+ try{
+  const input=w.get('[data-test="order-stock"]')
+  await input.setValue('中信')
+  await vi.advanceTimersByTimeAsync(220)
+  await input.trigger('blur')
+  pending.resolve(suggestionPage('SH600030','中信证券'))
+  await settle()
+  expect(w.find('[data-test="order-stock-suggestions"]').exists()).toBe(false)
+  await input.trigger('focus')
+  expect(w.get('[data-test="order-stock-suggestions"]').text()).toContain('中信证券')
+ }finally{w.unmount();vi.useRealTimers()}
+})
+
+
+it('fills buy quick ratios from available cash, frozen and the fee cap without submitting',async()=>{
+ const w=mountCenter('owner',account(),overview({cashFen:1000000,frozenCashFen:0}))
+ try{
+  await settle()
+  await fill(w,{stock:'SH600030',qty:'',limit:'10.00'})
+  expect(w.get('[data-test="order-available"]').text()).toContain('可用资金 10000.00 元')
+  expect(w.get('[data-test="order-available"]').text()).toContain('已扣除未完成买入委托冻结 0.00 元')
+  expect(w.get('[data-test="order-ratio-max"]').text()).toContain('最多可买 900 股')
+  await w.get('[data-test="order-ratio-quarter"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('200')
+  await w.get('[data-test="order-ratio-third"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('300')
+  await w.get('[data-test="order-ratio-half"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('400')
+  expect(w.get('[data-test="order-ratio-note"]').text()).toContain('只填数量，未提交委托')
+  await w.get('[data-test="order-ratio-all"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('900')
+  expect(w.get('[data-test="order-estimate"]').text()).toContain('预计冻结')
+  expect(submitSimulationOrder).not.toHaveBeenCalled()
+ }finally{w.unmount()}
+})
+
+it('shows sell available quantity net of frozen sell orders and fills sell ratios from it',async()=>{
+ vi.mocked(getSimulationOrders).mockResolvedValue([order({orderId:'s1',side:-1,qty:200,status:'PENDING'})])
+ const w=mountCenter('owner',account(),overview({cashFen:500000,holdings:[{id:'SH600030',qty:500}] as SimulationOverview['holdings']}))
+ try{
+  await settle()
+  await fill(w,{stock:'SH600030',side:-1,qty:'',limit:'10.50'})
+  expect(w.get('[data-test="order-available"]').text()).toContain('可用数量 300 股')
+  expect(w.get('[data-test="order-available"]').text()).toContain('未完成卖出委托冻结 200 股')
+  expect(w.get('[data-test="order-ratio-max"]').text()).toContain('最多可卖 300 股')
+  await w.get('[data-test="order-ratio-half"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('150')
+  await w.get('[data-test="order-ratio-quarter"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('75')
+  await w.get('[data-test="order-ratio-all"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('300')
+  expect(submitSimulationOrder).not.toHaveBeenCalled()
+ }finally{w.unmount()}
+})
+
+it('warns about an unsaved draft before unload and clears it on demand',async()=>{
+ const w=mountCenter()
+ try{
+  await settle()
+  expect(w.find('[data-test="order-draft-hint"]').exists()).toBe(false)
+  await w.get('[data-test="order-qty"]').setValue('100')
+  expect(w.get('[data-test="order-draft-hint"]').text()).toContain('尚未提交')
+  const event=new Event('beforeunload',{cancelable:true})
+  window.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  await w.get('[data-test="order-clear-draft"]').trigger('click')
+  expect((w.get('[data-test="order-qty"]').element as HTMLInputElement).value).toBe('')
+  expect(w.find('[data-test="order-draft-hint"]').exists()).toBe(false)
+  const after=new Event('beforeunload',{cancelable:true})
+  window.dispatchEvent(after)
+  expect(after.defaultPrevented).toBe(false)
  }finally{w.unmount()}
 })

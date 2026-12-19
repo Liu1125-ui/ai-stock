@@ -14,8 +14,20 @@ public final class MarketBreadthCalculator {
     public record Ranked(int rank, String instrumentId, String name, String date, String close,
                          String changePercent, String amountYuan, String return5, String return20) {}
     public record Excluded(int noData, int staleDate, int suspended, int invalid, int noPrevious) {}
+    public record Bucket(String key, String label, int count, String tone) {}
+    public record SummaryMetrics(String totalAmountYuan, int amountMissing, int limitUpApprox, int limitDownApprox,
+                                 int strongUp, int strongDown, String limitRuleNote, List<Bucket> distribution) {}
     public record Report(String tradeDate, int directoryTotal, int participated, int up, int down, int flat,
-                         int excluded, Excluded excludedReasons, Map<String, List<Ranked>> rankings) {}
+                         int excluded, Excluded excludedReasons, Map<String, List<Ranked>> rankings,
+                         SummaryMetrics metrics) {}
+    private static final String LIMIT_RULE_NOTE =
+            "按收盘涨跌幅与当前证券简称近似估算（主板 10%、双创 20%、当前含 ST 简称 5%），不含历史逐日 ST 状态、除权与盘中炸板口径。";
+    private static final BigDecimal FIVE = BigDecimal.valueOf(5);
+    private static final BigDecimal SEVEN = BigDecimal.valueOf(7);
+    private static final BigDecimal THREE = BigDecimal.valueOf(3);
+    private static final BigDecimal LIMIT_MAIN = new BigDecimal("9.8");
+    private static final BigDecimal LIMIT_DUAL = new BigDecimal("19.5");
+    private static final BigDecimal LIMIT_ST = new BigDecimal("4.8");
     private record Row(String instrumentId, String name, String date, String close, String changePercent,
                        String amountYuan, String return5, String return20, BigDecimal change, BigDecimal amount,
                        BigDecimal r5, BigDecimal r20) {}
@@ -28,9 +40,13 @@ public final class MarketBreadthCalculator {
         int directoryTotal = snapshot.directory().size();
         if (snapshot.tradeDate() == null) {
             return new Report(null, directoryTotal, 0, 0, 0, 0, directoryTotal,
-                    new Excluded(directoryTotal, 0, 0, 0, 0), emptyRankings());
+                    new Excluded(directoryTotal, 0, 0, 0, 0), emptyRankings(),
+                    new SummaryMetrics(null, 0, 0, 0, 0, 0, LIMIT_RULE_NOTE, emptyBuckets()));
         }
         int noData = 0, stale = 0, suspended = 0, invalid = 0, noPrevious = 0, up = 0, down = 0, flat = 0;
+        int amountMissing = 0, amountPresent = 0, limitUp = 0, limitDown = 0, strongUp = 0, strongDown = 0;
+        int[] bucketCounts = new int[9];
+        BigDecimal totalAmount = BigDecimal.ZERO;
         var rows = new ArrayList<Row>();
         for (var entry : snapshot.directory()) {
             var series = snapshot.series().get(entry.instrumentId());
@@ -55,6 +71,14 @@ public final class MarketBreadthCalculator {
             BigDecimal r5 = stageReturn(valid, close, 5);
             BigDecimal r20 = stageReturn(valid, close, 20);
             var amount = positive(last.amountYuan());
+            if (amount == null) amountMissing++;
+            else { totalAmount = totalAmount.add(amount); amountPresent++; }
+            if (change.compareTo(FIVE) >= 0) strongUp++;
+            if (change.compareTo(FIVE.negate()) <= 0) strongDown++;
+            var limitThreshold = limitThreshold(entry.instrumentId(), entry.name());
+            if (change.compareTo(limitThreshold) >= 0) limitUp++;
+            if (change.compareTo(limitThreshold.negate()) <= 0) limitDown++;
+            bucketCounts[bucketIndex(change)]++;
             rows.add(new Row(entry.instrumentId(), entry.name(), last.date(), plain(close), change.toPlainString(),
                     amount == null ? null : amount.stripTrailingZeros().toPlainString(),
                     r5 == null ? null : r5.toPlainString(), r20 == null ? null : r20.toPlainString(), change, amount, r5, r20));
@@ -67,8 +91,49 @@ public final class MarketBreadthCalculator {
         rankings.put("TURNOVER", rank(rows, Comparator.comparing((Row r) -> r.amount()).reversed().thenComparing(Row::instrumentId), r -> r.amount() != null));
         rankings.put("RETURN5", rank(rows, Comparator.comparing((Row r) -> r.r5()).reversed().thenComparing(Row::instrumentId), r -> r.r5() != null));
         rankings.put("RETURN20", rank(rows, Comparator.comparing((Row r) -> r.r20()).reversed().thenComparing(Row::instrumentId), r -> r.r20() != null));
+        var metrics = new SummaryMetrics(
+                amountPresent > 0 ? totalAmount.stripTrailingZeros().toPlainString() : null,
+                amountMissing, limitUp, limitDown, strongUp, strongDown, LIMIT_RULE_NOTE,
+                buildBuckets(bucketCounts));
         return new Report(snapshot.tradeDate(), directoryTotal, participated, up, down, flat, excluded,
-                new Excluded(noData, stale, suspended, invalid, noPrevious), rankings);
+                new Excluded(noData, stale, suspended, invalid, noPrevious), rankings, metrics);
+    }
+
+    private static BigDecimal limitThreshold(String instrumentId, String name) {
+        if (instrumentId != null && (instrumentId.startsWith("SZ30") || instrumentId.startsWith("SH68"))) {
+            return LIMIT_DUAL;
+        }
+        if (name != null && name.toUpperCase(java.util.Locale.ROOT).contains("ST")) {
+            return LIMIT_ST;
+        }
+        return LIMIT_MAIN;
+    }
+
+    private static int bucketIndex(BigDecimal change) {
+        if (change.compareTo(SEVEN.negate()) < 0) return 0;
+        if (change.compareTo(FIVE.negate()) < 0) return 1;
+        if (change.compareTo(THREE.negate()) < 0) return 2;
+        if (change.signum() < 0) return 3;
+        if (change.signum() == 0) return 4;
+        if (change.compareTo(THREE) <= 0) return 5;
+        if (change.compareTo(FIVE) <= 0) return 6;
+        if (change.compareTo(SEVEN) <= 0) return 7;
+        return 8;
+    }
+
+    private static List<Bucket> emptyBuckets() { return buildBuckets(new int[9]); }
+
+    private static List<Bucket> buildBuckets(int[] c) {
+        return List.of(
+                new Bucket("LT_M7", "<-7%", c[0], "down"),
+                new Bucket("M7_M5", "-7~-5%", c[1], "down"),
+                new Bucket("M5_M3", "-5~-3%", c[2], "down"),
+                new Bucket("M3_0", "-3~0%", c[3], "down"),
+                new Bucket("FLAT", "0%", c[4], "flat"),
+                new Bucket("0_3", "0~3%", c[5], "up"),
+                new Bucket("3_5", "3~5%", c[6], "up"),
+                new Bucket("5_7", "5~7%", c[7], "up"),
+                new Bucket("GT_7", ">7%", c[8], "up"));
     }
 
     private static Map<String, List<Ranked>> emptyRankings() {

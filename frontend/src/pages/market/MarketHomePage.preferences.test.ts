@@ -62,7 +62,7 @@ beforeEach(()=>{
 
 it.each([
   {mode:'BEGINNER' as const,label:'新手优先学习',main:['learning','overview','breadth','search'],activity:['watchlist','predictions','messages']},
-  {mode:'PRO' as const,label:'专业优先筛选',main:['search','overview','breadth'],activity:['predictions','watchlist','messages']},
+  {mode:'PRO' as const,label:'专业优先筛选',main:['search','overview','breadth'],activity:['watchlist','predictions','messages']},
   {mode:'HOLDINGS' as const,label:'持仓优先资产',main:['overview','breadth','search'],activity:['watchlist','predictions','messages']},
   {mode:'RESEARCH' as const,label:'研究优先核验',main:['overview','breadth','search'],activity:['predictions','watchlist','messages']},
 ])('reorders the home sections for $mode while keeping search available',async({mode,label,main,activity})=>{
@@ -85,6 +85,21 @@ it.each([
       expect(order(wrapper,selectors[section]!)).toBe(index)
     }
     expect(mocks.getPreferences).toHaveBeenCalledTimes(1)
+  }finally{wrapper.unmount()}
+})
+
+it('keeps watchlist before recent predictions in DOM and default visual order with collapsed notes',async()=>{
+  const {wrapper}=await setup(prefs())
+  try{
+    const activity=wrapper.get('div[aria-label="近期动态"]')
+    const sections=activity.findAll(':scope > section')
+    expect(sections.map(section=>section.attributes('aria-labelledby')||section.attributes('data-test'))).toEqual([
+      'home-watchlist-heading','predictions-stub','messages-stub',
+    ])
+    expect(order(wrapper,'section[aria-labelledby="home-watchlist-heading"]')).toBeLessThan(order(wrapper,'[data-test="predictions-stub"]'))
+    const notes=wrapper.get('details.guide')
+    expect(notes.attributes('open')).toBeUndefined()
+    expect(notes.get('summary').text()).toBe('行情数据说明')
   }finally{wrapper.unmount()}
 })
 

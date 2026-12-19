@@ -14,8 +14,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -27,7 +29,21 @@ class BacktestMysqlTest {
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     private final PlatformTransactionManager tx=new DataSourceTransactionManager(f.jdbc().getDataSource());
     private final RawDailyClient raw=mock(RawDailyClient.class);
-    private final BacktestService backtests=new BacktestService(f.jdbc(),tx,json,f.clock(),raw,"test-token");
+    private final BacktestCoverageClient coverage=mock(BacktestCoverageClient.class);
+    private final BacktestService backtests=new BacktestService(f.jdbc(),tx,json,f.clock(),raw,coverage,"test-token");
+
+    @BeforeEach void stubMarketCalls(){
+        Mockito.reset(raw,coverage);
+        doReturn(ApiResponse.success(coverageFixture(),"trace"))
+                .when(coverage).coverage(anyString(),anyString(),anyString(),anyString(),anyString());
+    }
+    private static BacktestCoverage coverageFixture(){return coverageFixture("v-test-1");}
+    private static BacktestCoverage coverageFixture(String version){
+        return new BacktestCoverage("SH600030","ACTIVE","SH","STOCK","2010-01-04",null,false,null,null,
+                version,"2024-01-02","2026-12-16",true,true,3,1,"2025-12-29","2026-01-09",
+                "货币金融服务","J66","证监会行业分类","2026-12-14",false,5226,5223,371,5223,12944,5946,
+                List.of("偏差披露：本次为单标的路径回测，存在幸存者偏差。"));
+    }
 
     private UUID user(){
         UUID id=UUID.randomUUID();
@@ -211,7 +227,7 @@ class BacktestMysqlTest {
         BacktestStrategy strategy=backtests.createStrategy(owner,defaultBuyHold(UUID.randomUUID()));
         String countSql="select count(*) from backtest_run where user_id=?";
         // 未配置服务令牌。
-        BacktestService noToken=new BacktestService(f.jdbc(),tx,json,f.clock(),raw,"");
+        BacktestService noToken=new BacktestService(f.jdbc(),tx,json,f.clock(),raw,coverage,"");
         error(()->noToken.run(owner,UUID.randomUUID(),strategy.strategyId()),"MARKET_SERVICE_UNAVAILABLE",503);
         assertEquals(0,f.jdbc().queryForObject(countSql,Integer.class,owner.toString()));
         // 上游异常。
@@ -245,6 +261,51 @@ class BacktestMysqlTest {
         rawReturns("AVAILABLE",List.of(bar("not-a-date","11.00","11.00",1)));
         error(()->backtests.run(owner,UUID.randomUUID(),strategy.strategyId()),"BACKTEST_DATA_INSUFFICIENT",422);
         assertEquals(0,f.jdbc().queryForObject(countSql,Integer.class,owner.toString()));
+    }
+
+    @Test void suspendedBarsAreSkippedCoveragePersistedAndCoverageFailureDoesNotWrite(){
+        UUID owner=user();
+        BacktestStrategy strategy=backtests.createStrategy(owner,defaultDual(UUID.randomUUID()));
+        List<RawDailyClient.Bar> bars=List.of(
+                bar("2025-12-29","10.00","10.00",1),bar("2025-12-30","10.00","10.00",1),bar("2025-12-31","10.00","10.00",1),
+                bar("2026-01-05","11.00","11.00",1),bar("2026-01-06","12.00","12.00",0),bar("2026-01-07","13.00","13.00",1),
+                bar("2026-01-08","13.00","13.00",1),bar("2026-01-09","13.00","13.00",1));
+        rawReturns("AVAILABLE",bars);
+        UUID runId=UUID.randomUUID();
+        BacktestResult result=backtests.run(owner,runId,strategy.strategyId());
+        // 01-05 金叉信号，01-06 停牌被剔除，最早下一正常交易日 01-07 开盘 13.00 成交 700 股。
+        assertEquals(1,result.trades().size());
+        Trade trade=result.trades().get(0);
+        assertEquals("2026-01-07",trade.executedDate());
+        assertEquals(1300,trade.priceFen());
+        assertEquals(700,trade.quantity());
+        assertEquals(1,result.signals().size());
+        assertEquals("2026-01-05",result.signals().get(0).date());
+        assertEquals("2026-01-07",result.signals().get(0).executedDate());
+        assertEquals(List.of("2026-01-05","2026-01-07","2026-01-08","2026-01-09"),
+                result.equityCurve().stream().map(EquityPoint::date).toList());
+        assertEquals(coverageFixture(),result.coverage());
+        assertTrue(result.coverage().disclosures().stream().anyMatch(text->text.contains("幸存者偏差")));
+        verify(coverage).coverage(eq("SH600030"),eq("2026-01-05"),eq("2026-01-09"),eq("v-test-1"),eq("test-token"));
+        // 覆盖披露随结果持久化，读取一致。
+        assertEquals(result,backtests.getRun(owner,runId));
+
+        // 覆盖披露查询失败/非 OK/空数据时不保存结果，返回 503。
+        String countSql="select count(*) from backtest_run where user_id=?";
+        int before=f.jdbc().queryForObject(countSql,Integer.class,owner.toString());
+        doReturn(ApiResponse.success(coverageFixture("v-test-new"),"trace"))
+                .when(coverage).coverage(anyString(),anyString(),anyString(),anyString(),anyString());
+        error(()->backtests.run(owner,UUID.randomUUID(),strategy.strategyId()),"MARKET_SERVICE_UNAVAILABLE",503);
+        doThrow(new RuntimeException("coverage down"))
+                .when(coverage).coverage(anyString(),anyString(),anyString(),anyString(),anyString());
+        error(()->backtests.run(owner,UUID.randomUUID(),strategy.strategyId()),"MARKET_SERVICE_UNAVAILABLE",503);
+        doReturn(new ApiResponse<BacktestCoverage>("MARKET_ERROR","private upstream detail",null,"trace"))
+                .when(coverage).coverage(anyString(),anyString(),anyString(),anyString(),anyString());
+        error(()->backtests.run(owner,UUID.randomUUID(),strategy.strategyId()),"MARKET_SERVICE_UNAVAILABLE",503);
+        doReturn(ApiResponse.success(null,"trace"))
+                .when(coverage).coverage(anyString(),anyString(),anyString(),anyString(),anyString());
+        error(()->backtests.run(owner,UUID.randomUUID(),strategy.strategyId()),"MARKET_SERVICE_UNAVAILABLE",503);
+        assertEquals(before,f.jdbc().queryForObject(countSql,Integer.class,owner.toString()));
     }
 
     @Test void compareRanksOnlyWhenRulesAlignedAndReportsDifferences(){

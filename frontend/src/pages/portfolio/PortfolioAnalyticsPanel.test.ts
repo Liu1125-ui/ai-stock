@@ -284,3 +284,80 @@ it('keeps legacy fixed industryRisk payload readable during rolling upgrade',asy
     expect(w.get('[data-test="risk-concentration"]').text()).toContain('75.8621%')
   }finally{w.unmount()}
 })
+
+it('shows 08 two-valuation prechecks and splits price/quantity/cash flow separately while refusing classification attribution',async()=>{
+ const w=mountPanel()
+ try{
+  await flushPromises()
+  const check=w.get('[data-test="change-check-section"]')
+  expect(check.text()).toContain('两次估值核对与变化拆分')
+  expect(w.get('[data-check="currency"]').attributes('data-state')).toBe('ok')
+  expect(w.get('[data-check="currency"]').text()).toContain('人民币元')
+  // fixture 的估值记录缺 2026-09-09，日期核对如实标为未能核对，但服务端归因已对账仍展示拆分
+  expect(w.get('[data-check="date"]').attributes('data-state')).toBe('warn')
+  expect(w.get('[data-check="date"]').text()).toContain('缺少期末 2026-09-09')
+  expect(w.get('[data-check="holdings"]').attributes('data-state')).toBe('ok')
+  expect(w.get('[data-check="holdings"]').text()).toContain('对账差异 0 分')
+  expect(w.get('[data-check="industry"]').attributes('data-state')).toBe('unavailable')
+  expect(w.get('[data-check="industry"]').text()).toContain('2026-12-14')
+  expect(w.get('[data-check="industry"]').text()).toContain('历史行业版本')
+  expect(w.get('[data-split="price"]').text()).toContain('30.00')
+  expect(w.get('[data-split="quantity"]').text()).toContain('-5.00')
+  expect(w.get('[data-split="cashFlow"]').text()).toContain('0.00')
+  expect(w.get('[data-split="cashFlow"]').text()).toContain('扣除外部现金流后收益 50.00 元')
+  expect(w.get('[data-split="classification"]').text()).toContain('不归因')
+  expect(w.get('[data-split="classification"]').text()).toContain('缺少历史行业分类版本')
+  expect(w.find('[data-test="attribution-table"]').exists()).toBe(true)
+  // 估值记录缺期末，不伪造数量变化表
+  expect(w.find('[data-test="change-quantities"]').exists()).toBe(false)
+  expect(w.get('[data-test="change-quantity-reason"]').text()).toContain('需要两次完整估值的保存记录')
+ }finally{w.unmount()}
+})
+
+it('lists quantity changes from two complete saved valuations',async()=>{
+ const end:api.PortfolioValuation={...completeValuation,valuationDate:'2026-09-09',cashFen:299500,marketValueFen:425000,equityFen:724500,positions:[{instrumentId:'SH600030',quantity:200,priceFen:1050,marketValueFen:210000},{instrumentId:'SZ000002',quantity:100,priceFen:2150,marketValueFen:215000}]}
+ vi.mocked(api.portfolioValuations).mockResolvedValue({points:[completeValuation,incompleteValuation,end]})
+ const w=mountPanel()
+ try{
+  await flushPromises()
+  expect(w.get('[data-check="date"]').attributes('data-state')).toBe('ok')
+  expect(w.get('[data-check="date"]').text()).toContain('两次均为完整估值')
+  const rows=w.findAll('[data-test="change-quantities"] tbody tr')
+  expect(rows).toHaveLength(2)
+  expect(rows[0]!.text()).toContain('SH600030')
+  expect(rows[0]!.text()).toContain('100')
+  expect(rows[0]!.text()).toContain('200')
+  expect(rows[0]!.text()).toContain('+100')
+  expect(rows[1]!.text()).toContain('SZ000002')
+  expect(rows[1]!.text()).toContain('+100')
+  expect(w.find('[data-test="change-quantity-reason"]').exists()).toBe(false)
+ }finally{w.unmount()}
+})
+
+it('refuses to output splits when attribution lacks basis and reports why',async()=>{
+ vi.mocked(api.portfolioAnalytics).mockResolvedValue({...analysis,attribution:{...analysis.attribution!,state:'INSUFFICIENT',reason:'至少需要两个完整估值日才能计算收益归因',fromDate:null,toDate:null,priceImpactFen:null,tradeImpactFen:null,externalFlowFen:null,netGainFen:null,differenceFen:null,reconciled:null}})
+ const w=mountPanel()
+ try{
+  await flushPromises()
+  expect(w.get('[data-check="currency"]').attributes('data-state')).toBe('ok')
+  expect(w.get('[data-check="date"]').attributes('data-state')).toBe('warn')
+  expect(w.get('[data-check="holdings"]').attributes('data-state')).toBe('warn')
+  expect(w.get('[data-check="industry"]').attributes('data-state')).toBe('unavailable')
+  expect(w.find('[data-test="change-splits"]').exists()).toBe(false)
+  expect(w.get('[data-test="change-unavailable"]').text()).toContain('缺少依据')
+  expect(w.get('[data-test="change-unavailable"]').text()).toContain('至少需要两个完整估值日')
+  expect(w.get('[data-test="attribution-unavailable"]').text()).toContain('至少需要两个完整估值日')
+ }finally{w.unmount()}
+})
+
+it('withholds split numbers when the reconciliation difference is not zero',async()=>{
+ vi.mocked(api.portfolioAnalytics).mockResolvedValue({...analysis,attribution:{...analysis.attribution!,differenceFen:1200,reconciled:false}})
+ const w=mountPanel()
+ try{
+  await flushPromises()
+  expect(w.find('[data-test="change-splits"]').exists()).toBe(false)
+  expect(w.get('[data-test="change-unavailable"]').text()).toContain('对账差异 12.00 元')
+  expect(w.get('[data-check="holdings"]').attributes('data-state')).toBe('warn')
+  expect(w.get('[data-test="attribution-table"]').text()).toContain('未对账')
+ }finally{w.unmount()}
+})

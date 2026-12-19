@@ -17,6 +17,10 @@ export interface StrategyForm{
   slippageWan:string
   shortWindow:string
   longWindow:string
+  stopLossPct?:string
+  takeProfitPct?:string
+  trailingStopPct?:string
+  positionRatioPct?:string
 }
 
 export const EMPTY_FORM:StrategyForm={
@@ -98,7 +102,8 @@ export function validateStrategyForm(form:StrategyForm):FormError[]{
   const errors:FormError[]=[]
   const name=form.name.trim()
   if(!name||name.length>40)errors.push(fail('name','策略名称须为 1 至 40 个字符。'))
-  if(form.kind!=='BUY_HOLD'&&form.kind!=='DUAL_MA')errors.push(fail('kind','策略类型仅支持买入持有或双均线。'))
+  if(form.kind!=='BUY_HOLD'&&form.kind!=='DUAL_MA'&&form.kind!=='MACD_CROSS'&&form.kind!=='RSI_REVERSION'&&form.kind!=='BOLL_BREAK')
+    errors.push(fail('kind','策略类型不支持。'))
   if(!/^(SH|SZ)[0-9]{6}$/.test(form.instrumentId.trim().toUpperCase()))errors.push(fail('instrumentId','标的须为沪深股票代码（如 SH600030）。'))
   const start=form.startDate.trim(),end=form.endDate.trim()
   const startOk=/^\d{4}-\d{2}-\d{2}$/.test(start),endOk=/^\d{4}-\d{2}-\d{2}$/.test(end)
@@ -114,7 +119,7 @@ export function validateStrategyForm(form:StrategyForm):FormError[]{
   if(capital===null)errors.push(fail('initialCapitalYuan','初始资金须为金额，最多两位小数。'))
   else if(capital<MIN_CAPITAL_FEN||capital>MAX_CAPITAL_FEN)errors.push(fail('initialCapitalYuan','初始资金须在 1,000 元至 100,000,000 元之间。'))
   for(const [field,unit,unitLabel,label] of RATE_FIELDS){
-    if(parseRateToPpm(form[field],unit)===null)errors.push(fail(field,`${label}费率须为非负数（${unitLabel}），且不超过 1%。`))
+    if(parseRateToPpm(form[field]??'',unit)===null)errors.push(fail(field,`${label}费率须为非负数（${unitLabel}），且不超过 1%。`))
   }
   const minimum=parseYuanToCents(form.minCommissionYuan)
   if(minimum===null||minimum>MAX_MIN_COMMISSION_FEN)errors.push(fail('minCommissionYuan','最低佣金须为不超过 1,000 元的金额。'))
@@ -136,9 +141,33 @@ export function toStrategyInput(form:StrategyForm,strategyId:string):StrategyInp
     transferPpm:parseRateToPpm(form.transferWan,'wan')??0,
     slippagePpm:parseRateToPpm(form.slippageWan,'wan')??0,
   }
-  const parameters:StrategyParameters=form.kind==='DUAL_MA'
+  const pctToPpm=(raw?:string):number|null=>{
+    const text=(raw??'').trim()
+    if(!text)return null
+    const parsed=Number(text)
+    if(!Number.isFinite(parsed)||parsed<=0)return null
+    return Math.round(parsed*10_000)
+  }
+  const baseParams:StrategyParameters=form.kind==='DUAL_MA'
     ?{shortWindow:parseWindow(form.shortWindow),longWindow:parseWindow(form.longWindow)}
-    :{shortWindow:null,longWindow:null}
+    :form.kind==='MACD_CROSS'
+      ?{shortWindow:null,longWindow:null,fastWindow:12,slowWindow:26,signalWindow:9}
+      :form.kind==='RSI_REVERSION'
+        ?{shortWindow:null,longWindow:null,rsiPeriod:14,oversold:30,overbought:70}
+        :form.kind==='BOLL_BREAK'
+          ?{shortWindow:null,longWindow:null,bollPeriod:20,bollK:2}
+          :{shortWindow:null,longWindow:null}
+  const stopLossPpm=pctToPpm(form.stopLossPct)
+  const takeProfitPpm=pctToPpm(form.takeProfitPct)
+  const trailingStopPpm=pctToPpm(form.trailingStopPct)
+  const positionRatioPpm=pctToPpm(form.positionRatioPct)
+  const parameters:StrategyParameters={
+    ...baseParams,
+    ...(stopLossPpm!==null?{stopLossPpm}:{}),
+    ...(takeProfitPpm!==null?{takeProfitPpm}:{}),
+    ...(trailingStopPpm!==null?{trailingStopPpm}:{}),
+    ...(positionRatioPpm!==null?{positionRatioPpm}:{}),
+  }
   return {
     strategyId,
     name:form.name.trim(),
@@ -171,7 +200,7 @@ export function toStrategyForm(strategy:BacktestStrategy):StrategyForm{
   }
 }
 
-export const KIND_LABEL:Record<StrategyKind,string>={BUY_HOLD:'买入持有',DUAL_MA:'双均线'}
+export const KIND_LABEL:Record<StrategyKind,string>={BUY_HOLD:'买入持有',DUAL_MA:'双均线',MACD_CROSS:'MACD 趋势交叉',RSI_REVERSION:'RSI 超卖超买',BOLL_BREAK:'布林带反转'}
 
 /** 胜率在无平仓时为空，展示为「暂无数据」而不是 0。 */
 export function winRateLabel(winRatePercent:string|null):string{

@@ -265,6 +265,66 @@ class BacktestEngineTest {
                 LocalDate.parse("2026-01-05"),1_000_000,ZERO,NONE),buyHoldBars()));
     }
 
+    @Test void changingFutureBarsKeepsEarlierCurveSignalsAndTrades(){
+        List<BacktestEngine.Bar> bars=dualBars();
+        BacktestEngine.Config config=dual(1_000_000,ZERO,2,3);
+        var baseline=BacktestEngine.run(config,bars);
+        // 修改 2026-01-08 起的未来行情；该日之前已生成的信号、成交与净值必须完全不变。
+        List<BacktestEngine.Bar> changed=new ArrayList<>(bars);
+        changed.set(6,bar("2026-01-08",500,500));
+        changed.set(7,bar("2026-01-09",600,700));
+        var alternative=BacktestEngine.run(config,changed);
+        String cut="2026-01-08";
+        assertEquals(baseline.equityCurve().stream().filter(p->p.date().compareTo(cut)<0).toList(),
+                alternative.equityCurve().stream().filter(p->p.date().compareTo(cut)<0).toList());
+        assertEquals(baseline.signals().stream().filter(s->s.date().compareTo(cut)<0).toList(),
+                alternative.signals().stream().filter(s->s.date().compareTo(cut)<0).toList());
+        assertEquals(baseline.trades().stream().filter(t->t.executedDate().compareTo(cut)<0).toList(),
+                alternative.trades().stream().filter(t->t.executedDate().compareTo(cut)<0).toList());
+        // 修改日前确有金叉信号与次日开盘买入，避免空区间断言；修改日后的曲线与成交确实变化。
+        assertTrue(baseline.signals().stream().anyMatch(s->s.date().equals("2026-01-05")&&s.action().equals("BUY")));
+        assertTrue(baseline.trades().stream().anyMatch(t->t.executedDate().equals("2026-01-06")));
+        assertNotEquals(baseline.equityCurve().stream().filter(p->p.date().equals(cut)).findFirst().orElseThrow(),
+                alternative.equityCurve().stream().filter(p->p.date().equals(cut)).findFirst().orElseThrow());
+    }
+
+    @Test void endingOpenPositionIsValuedAtLastCloseAndUsesPeakEquityDrawdown(){
+        List<BacktestEngine.Bar> bars=List.of(bar("2025-12-29",1000,1000),bar("2025-12-30",1000,1000),
+                bar("2025-12-31",1000,1000),bar("2026-01-05",1100,1100),bar("2026-01-06",1200,1300),
+                bar("2026-01-07",1100,1100));
+        BacktestEngine.Config config=new BacktestEngine.Config("DUAL_MA",LocalDate.parse("2026-01-05"),
+                LocalDate.parse("2026-01-07"),1_000_000,ZERO,new StrategyParameters(2,3));
+        var output=BacktestEngine.run(config,bars);
+        // 01-05 金叉、01-06 开盘 12.00 买入 800 股；期末未平仓按最后收盘 11.00 估值。
+        assertEquals(1,output.trades().size());
+        Trade buy=output.trades().get(0);
+        assertEquals("2026-01-06",buy.executedDate());
+        assertEquals(1200,buy.priceFen());
+        assertEquals(800,buy.quantity());
+        assertEquals(960_000,buy.amountFen());
+        assertEquals(40_000,buy.cashAfterFen());
+        assertNull(buy.realizedPnlFen());
+        BacktestMetrics m=output.metrics();
+        assertEquals(40_000,m.finalCashFen());
+        assertEquals(800,m.finalPositionQty());
+        assertEquals(880_000,m.finalPositionValueFen());
+        assertEquals(920_000,m.finalEquityFen());
+        assertEquals("-8.0000",m.totalReturnPercent());
+        assertEquals("0.920000",m.finalNav());
+        assertEquals("14.8148",m.maxDrawdownPercent());
+        assertEquals(1,m.tradeCount());
+        assertEquals(0,m.closedTradeCount());
+        assertEquals(0,m.winCount());
+        assertEquals(0,m.lossCount());
+        assertEquals(0,m.flatCount());
+        assertNull(m.winRatePercent());
+        assertEquals("1.080000",output.equityCurve().get(1).nav());
+        assertEquals("0.0000",output.equityCurve().get(1).drawdownPercent());
+        assertEquals("0.920000",output.equityCurve().get(2).nav());
+        assertEquals("14.8148",output.equityCurve().get(2).drawdownPercent());
+        assertEquals(new Recalculation(1,true),output.recalculation());
+    }
+
     @Test void recalculationDetectsTamperedTrades(){
         BacktestEngine.Config config=dual(1_000_000,new StrategyFees(100,500,1000,20,0),2,3);
         var output=BacktestEngine.run(config,dualBars());
@@ -288,5 +348,47 @@ class BacktestEngineTest {
         assertFalse(BacktestEngine.recalculate(config,tamperedCash).passed());
         assertEquals(new Recalculation(1,true),BacktestEngine.recalculate(config,List.of(valid)));
         assertTrue(BacktestEngine.recalculate(config,List.of()).passed());
+    }
+
+    @Test void macdRsiBollAndRiskControlsPassRecalculation(){
+        List<BacktestEngine.Bar> wave=new ArrayList<>();
+        LocalDate start=LocalDate.of(2026,1,5);
+        for(int i=0;i<90;i++){
+            long price=1000L+Math.round(Math.sin(i/4.0)*220.0)+i*2L;
+            wave.add(new BacktestEngine.Bar(start.plusDays(i),price,price,price+20,price-20));
+        }
+        LocalDate end=start.plusDays(89);
+        StrategyParameters macdParams=new StrategyParameters(null,null,12,26,9,null,null,null,null,null,null,null,null,500_000);
+        var macd=BacktestEngine.run(new BacktestEngine.Config("MACD_CROSS",start,end,10_000_000,ZERO,macdParams,"SH600030",true),wave);
+        assertTrue(macd.recalculation().passed());
+        assertNotNull(macd.metrics().feeDragPercent());
+        assertTrue(macd.warnings().stream().anyMatch(w->w.contains("CURRENT_NAME_ESTIMATE")));
+
+        StrategyParameters rsiParams=new StrategyParameters(null,null,null,null,null,14,35,65,null,null,null,null,null,null);
+        var rsi=BacktestEngine.run(new BacktestEngine.Config("RSI_REVERSION",start,end,10_000_000,ZERO,rsiParams,"SH600030",false),wave);
+        assertTrue(rsi.recalculation().passed());
+
+        StrategyParameters bollParams=new StrategyParameters(null,null,null,null,null,null,null,null,20,2,null,null,null,null);
+        var boll=BacktestEngine.run(new BacktestEngine.Config("BOLL_BREAK",start,end,10_000_000,ZERO,bollParams,"SH600030",false),wave);
+        assertTrue(boll.recalculation().passed());
+    }
+
+    @Test void stopLossRespectsTPlusOneAndLimitDownDefersSell(){
+        LocalDate d1=LocalDate.of(2026,1,5),d2=LocalDate.of(2026,1,6),d3=LocalDate.of(2026,1,7);
+        List<BacktestEngine.Bar> bars=List.of(
+                new BacktestEngine.Bar(d1,1000L,900L,1000L,900L),
+                // One-word limit-down on d2 (prevClose 900 -> limitDown 810) defers sell!
+                new BacktestEngine.Bar(d2,810L,810L,810L,810L),
+                // Opens normally on d3 so deferred sell executes here.
+                new BacktestEngine.Bar(d3,820L,830L,840L,810L));
+        StrategyParameters sl=new StrategyParameters(null,null,null,null,null,null,null,null,null,null,80_000,null,null,null);
+        var out=BacktestEngine.run(new BacktestEngine.Config("BUY_HOLD",d1,d3,1_000_000,ZERO,sl,"SH600030",true),bars);
+        assertTrue(out.recalculation().passed());
+        assertEquals(2,out.trades().size());
+        assertEquals("BUY",out.trades().get(0).side());
+        assertEquals(d1.toString(),out.trades().get(0).executedDate());
+        assertEquals("SELL",out.trades().get(1).side());
+        assertEquals(d3.toString(),out.trades().get(1).executedDate());
+        assertTrue(out.signals().stream().anyMatch(s->s.reason().contains("一字跌停")));
     }
 }

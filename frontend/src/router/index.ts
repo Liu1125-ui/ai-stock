@@ -28,6 +28,7 @@ export const router = createRouter({
     { path:'/simulation',component:()=>import('../pages/simulation/SimulationPage.vue'),meta:{requiresAuth:true} },
     { path:'/backtest',component:()=>import('../pages/backtest/BacktestPage.vue'),meta:{requiresAuth:true} },
     { path:'/watchlist',component:()=>import('../pages/watchlist/WatchlistPage.vue'),meta:{requiresAuth:true} },
+    { path:'/review',component:()=>import('../pages/review/PostCloseReviewPage.vue'),meta:{requiresAuth:true} },
     { path:'/diagnostics',component:()=>import('../pages/EngineeringPage.vue'),meta:{requiresAuth:true} },
     { path:'/login',component:()=>import('../pages/auth/LoginPage.vue') },
     { path:'/forgot-password',component:()=>import('../pages/auth/ForgotPasswordPage.vue') },

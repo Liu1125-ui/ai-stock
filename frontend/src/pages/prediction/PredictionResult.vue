@@ -12,7 +12,7 @@ const showRecord=ref(false)
 const points=computed(()=>props.record.state==='SUCCEEDED'?props.record.snapshot?.prediction.points||[]:[])
 const line=computed(()=>{const values=points.value.map(p=>Number(p.referencePrice));if(!values.length)return '';const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||1;return values.map((v,i)=>`${40+i*110},${170-(v-lo)/span*120}`).join(' ')})
 </script>
-<template><section class="result"><h2>{{record.state==='SUCCEEDED'?'五个交易日参考结果':record.state==='RUNNING'?'预测正在处理':'本次预测未完成'}}</h2><p v-if="record.state==='RUNNING'" role="status">正在准备固定输入或计算模型结果，可以稍后在本人记录中查询。截止时间：{{record.expiresAt}}</p><el-alert v-else-if="record.state==='FAILED'" :title="predictionFailure(record.errorCode)" type="warning" :closable="false"/><template v-else-if="record.snapshot"><SavedResultNotice :label="historical ? '历史预测' : '已保存预测'" :saved-at="record.createdAt" time-label="提交时间">
+<template><section class="result"><p v-if="record.snapshot?.prediction?.experimentalGeneral" role="note">通用 Transformer · 实验性跨股票预测，尚未证明稳定优于收盘价不变基线。</p><h2>{{record.state==='SUCCEEDED'?'五个交易日参考结果':record.state==='RUNNING'?'预测正在处理':'本次预测未完成'}}</h2><p v-if="record.state==='RUNNING'" role="status">正在准备固定输入或计算模型结果，可以稍后在本人记录中查询。截止时间：{{record.expiresAt}}</p><el-alert v-else-if="record.state==='FAILED'" :title="predictionFailure(record.errorCode)" type="warning" :closable="false"/><template v-else-if="record.snapshot"><SavedResultNotice :label="historical ? '历史预测' : '已保存预测'" :saved-at="record.createdAt" time-label="提交时间">
  <span>预测原点（输入最后一个交易日） {{record.snapshot.input.originDate}}</span>
  <span>原点收盘价 {{record.snapshot.input.originRawClose}} 元</span>
  <span>行情版本 {{record.snapshot.input.rawVersionId}}</span>

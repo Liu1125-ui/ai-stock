@@ -39,19 +39,26 @@ public class SimulationOrders {
  public record Order(String orderId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
   String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
   Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,
-  Instant cancelDeadline){
+  Instant cancelDeadline,String ruleVersion){
+  public Order(String orderId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
+   String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
+   Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,
+   Instant cancelDeadline){
+   this(orderId,instrumentId,side,qty,limitPriceFen,feeUpperFen,reserveCashFen,status,reasonCode,reason,submittedDate,targetDate,
+    filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,cancelDeadline,BoardLotRules.RULE_VERSION_V1);
+  }
   public Order(String orderId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
    String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
    Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt){
    this(orderId,instrumentId,side,qty,limitPriceFen,feeUpperFen,reserveCashFen,status,reasonCode,reason,submittedDate,targetDate,
-    filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,null);
+    filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,null,BoardLotRules.RULE_VERSION_V1);
   }
  }
  private record Row(String orderId,String userId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
   String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
-  Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt){
+  Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,String ruleVersion){
   Order view(){return new Order(orderId,instrumentId,side,qty,limitPriceFen,feeUpperFen,reserveCashFen,status,reasonCode,reason,submittedDate,targetDate,filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,
-   targetDate==null?null:SimulationOrders.cutoff(targetDate));}
+   targetDate==null?null:SimulationOrders.cutoff(targetDate),ruleVersion);}
   boolean samePayload(OrderInput input){return instrumentId.equals(input.instrumentId())&&side==input.side()&&qty==input.qty()&&limitPriceFen==input.limitPriceFen();}
  }
  private record OpenSummary(long frozenCashFen,Map<String,Long> frozenSellQty,int count){}
@@ -178,14 +185,19 @@ public class SimulationOrders {
    for(var t:store.tradeRows(userId))if(!t.voided()&&t.id().equals(input.instrumentId()))held+=t.qty();
    long frozenSell=open.frozenSellQty().getOrDefault(input.instrumentId(),0L);
    long freeSell=Math.max(0L,held-frozenSell);
-   if(input.qty()>freeSell)throw new BusinessException("SIMULATION_ORDER_SHARES_INSUFFICIENT",
+   if(!BoardLotRules.validSellQty(input.instrumentId(),input.qty(),freeSell)){
+    if(BoardLotRules.isStarBoard(input.instrumentId())&&freeSell<200&&input.qty()<=freeSell){
+     throw new BusinessException("VALIDATION_FAILED","科创板可卖余额不足 200 股（当前 "+freeSell+" 股），须一次性全部卖出",HttpStatus.BAD_REQUEST);
+    }
+    throw new BusinessException("SIMULATION_ORDER_SHARES_INSUFFICIENT",
      "可卖模拟股份不足："+input.instrumentId()+" 持仓 "+held+" 股，已冻结 "+frozenSell+" 股，本次卖出 "+input.qty()+" 股",HttpStatus.UNPROCESSABLE_ENTITY);
+   }
   }
   Instant now=clock.instant();
-  db.update("INSERT INTO simulation_order(order_id,user_id,instrument_id,side,qty,limit_price_fen,fee_upper_fen,reserve_cash_fen,status,reason_code,reason,submitted_date,target_date,filled_trade_seq,filled_price_fen,filled_fee_fen,filled_at,created_at,updated_at) "
-    +"VALUES(?,?,?,?,?,?,?,?,?,'WAITING_CALENDAR',?,?,NULL,NULL,NULL,NULL,NULL,?,?)",
+  db.update("INSERT INTO simulation_order(order_id,user_id,instrument_id,side,qty,limit_price_fen,fee_upper_fen,reserve_cash_fen,status,reason_code,reason,rule_version,submitted_date,target_date,filled_trade_seq,filled_price_fen,filled_fee_fen,filled_at,created_at,updated_at) "
+    +"VALUES(?,?,?,?,?,?,?,?,?,'WAITING_CALENDAR',?,?,?,NULL,NULL,NULL,NULL,NULL,?,?)",
     input.orderId().toString(),userId,input.instrumentId(),input.side(),input.qty(),input.limitPriceFen(),feeUpper,reserve,
-    PENDING,"等待交易日历确认下一交易日",java.sql.Date.valueOf(today),Timestamp.from(now),Timestamp.from(now));
+    PENDING,"等待交易日历确认下一交易日",BoardLotRules.RULE_VERSION_V2,java.sql.Date.valueOf(today),Timestamp.from(now),Timestamp.from(now));
   return Objects.requireNonNull(findByOrderId(input.orderId().toString()));
  }
 
@@ -239,6 +251,19 @@ public class SimulationOrders {
    case SUSPENDED -> expire(userId,row,target,"SUSPENDED","目标日（"+target+"）停牌或无正常交易，未成交，委托失效，冻结已释放",now);
    case READY -> {
     int open=check.openFen();
+    boolean v2=BoardLotRules.RULE_VERSION_V2.equals(row.ruleVersion());
+    if(v2&&check.highFen()!=null&&check.lowFen()!=null&&check.prevCloseFen()!=null){
+     if(row.side()==1&&BoardLotRules.isOneWordLimitUp(open,check.highFen(),check.lowFen(),check.prevCloseFen(),row.instrumentId(),false)){
+      expire(userId,row,target,"LIMIT_UP_SEALED",
+       "目标日（"+target+"）一字涨停封板（"+yuan(open)+" 元，按常规板块涨跌幅估算 "+BoardLotRules.LIMIT_PRICE_BASIS_CURRENT_NAME+"，不含历史 ST），买入委托未成交，冻结已释放",now);
+      return;
+     }
+     if(row.side()==-1&&BoardLotRules.isOneWordLimitDown(open,check.highFen(),check.lowFen(),check.prevCloseFen(),row.instrumentId(),false)){
+      expire(userId,row,target,"LIMIT_DOWN_SEALED",
+       "目标日（"+target+"）一字跌停封板（"+yuan(open)+" 元，按常规板块涨跌幅估算 "+BoardLotRules.LIMIT_PRICE_BASIS_CURRENT_NAME+"，不含历史 ST），卖出委托未成交，冻结已释放",now);
+      return;
+     }
+    }
     boolean hit=row.side()==1?open<=row.limitPriceFen():open>=row.limitPriceFen();
     if(!hit){
      String text=row.side()==1
@@ -296,7 +321,7 @@ public class SimulationOrders {
   if(!instrument.matches("(SH|SZ)[0-9]{6}"))throw invalid();
   if(input.side()!=1&&input.side()!=-1)throw invalid();
   if(input.qty()<=0||input.qty()>MAX_ORDER_QTY)throw invalid();
-  if(input.side()==1&&input.qty()%100!=0)throw invalid();
+  if(input.side()==1&&!BoardLotRules.validBuyQty(instrument,input.qty()))throw invalid();
   if(input.limitPriceFen()<=0||input.limitPriceFen()>MAX_LIMIT_PRICE_FEN)throw invalid();
   long amount;
   try{amount=Math.multiplyExact((long)input.qty(),(long)input.limitPriceFen());}
@@ -345,11 +370,13 @@ public class SimulationOrders {
   var submitted=r.getDate("submitted_date");
   var target=r.getDate("target_date");
   var filledAt=r.getTimestamp("filled_at");
+  String ruleVersion=BoardLotRules.RULE_VERSION_V1;
+  try{String rv=r.getString("rule_version");if(rv!=null&&!rv.isBlank())ruleVersion=rv;}catch(SQLException ignored){}
   return new Row(r.getString("order_id"),r.getString("user_id"),r.getString("instrument_id"),r.getInt("side"),r.getInt("qty"),
     r.getInt("limit_price_fen"),r.getInt("fee_upper_fen"),r.getLong("reserve_cash_fen"),r.getString("status"),
     r.getString("reason_code"),r.getString("reason"),submitted==null?null:submitted.toLocalDate(),target==null?null:target.toLocalDate(),
     nullableInt(r,"filled_trade_seq"),nullableInt(r,"filled_price_fen"),nullableInt(r,"filled_fee_fen"),
-    filledAt==null?null:filledAt.toInstant(),r.getTimestamp("created_at").toInstant(),r.getTimestamp("updated_at").toInstant());
+    filledAt==null?null:filledAt.toInstant(),r.getTimestamp("created_at").toInstant(),r.getTimestamp("updated_at").toInstant(),ruleVersion);
  }
 
  private static Integer nullableInt(ResultSet r,String column)throws SQLException{
@@ -371,7 +398,7 @@ public class SimulationOrders {
  private static String yuan(long fen){return java.math.BigDecimal.valueOf(fen,2).toPlainString();}
  static Instant cutoff(LocalDate target){return target.atTime(OPEN_CUTOFF_TIME).atZone(SHANGHAI).toInstant();}
  private static String cutoffText(LocalDate target){return target+" 09:30（上海时间）";}
- private static BusinessException invalid(){return new BusinessException("VALIDATION_FAILED","请核对委托：沪深股票代码、方向、数量（买入须为 100 股整数倍，卖出可为任意正整数）和限价（正数，最多两位小数）",HttpStatus.BAD_REQUEST);}
+ private static BusinessException invalid(){return new BusinessException("VALIDATION_FAILED","请核对委托：沪深股票代码、方向、数量（主板/创业板买入须为 100 股整数倍，科创板 200 股起步 1 股递增；卖出不足 200 股科创板须一次性全卖）和限价（正数，最多两位小数）",HttpStatus.BAD_REQUEST);}
  private static BusinessException notFound(){return new BusinessException("RESOURCE_NOT_FOUND","委托不存在",HttpStatus.NOT_FOUND);}
  private static BusinessException notCancellable(String message){return new BusinessException("SIMULATION_ORDER_NOT_CANCELLABLE",message,HttpStatus.CONFLICT);}
  private static BusinessException orderLimit(String message){return new BusinessException("SIMULATION_ORDER_LIMIT",message,HttpStatus.UNPROCESSABLE_ENTITY);}

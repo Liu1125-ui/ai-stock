@@ -8,6 +8,24 @@ spring:
           stock-market-service:
             connectTimeout: 2000
             readTimeout: 3000
+          simulationRawDailyClient:
+            connectTimeout: 2000
+            readTimeout: 3000
+          backtestCoverageClient:
+            connectTimeout: 2000
+            readTimeout: 3000
+          simulationMarketCalendarClient:
+            connectTimeout: 2000
+            readTimeout: 3000
+          simulationIndexDailyClient:
+            connectTimeout: 2000
+            readTimeout: 3000
+          portfolioIndustryClient:
+            connectTimeout: 2000
+            readTimeout: 3000
+          simulationPredictionReferenceClient:
+            connectTimeout: 2000
+            readTimeout: 3000
           stock-notification-service:
             connectTimeout: 2000
             readTimeout: 3000

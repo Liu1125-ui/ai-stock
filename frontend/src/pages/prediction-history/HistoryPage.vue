@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {savedTime} from '../../components/savedTime'
 import PredictionScorecard from './PredictionScorecard.vue'
 import PredictionReplay from './PredictionReplay.vue'
 import PredictionExample from "../prediction/PredictionExample.vue"
@@ -138,7 +139,7 @@ onUnmounted(()=>{generation++})
   <template v-if="r">
    <div>
     <strong>{{stockNames.get(r.instrumentId) || '股票名称暂不可用'}} · {{r.horizon}}交易日</strong>
-    <p>{{r.createdAt}} · {{r.state==='SUCCEEDED'?'数值已生成':r.state==='RUNNING'?'正在处理':predictionFailure(r.errorCode)}}</p>
+    <p><time :datetime="r.createdAt">{{savedTime(r.createdAt)}}</time> · {{r.state==='SUCCEEDED'?'数值已生成':r.state==='RUNNING'?'正在处理':predictionFailure(r.errorCode)}}</p>
    </div>
    <div class="actions">
     <el-button :aria-expanded="selectedId===r.predictionId" @click="selectedId===r.predictionId?clearSelection():view(r.predictionId)">

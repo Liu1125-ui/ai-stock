@@ -13,6 +13,20 @@ vi.mock('../../api/market',()=>({instrument:vi.fn()}))
 const availableStock={instrumentId:'SH600030',summary:{state:'AVAILABLE',lastTradeDate:'2026-10-23',freshness:'FRESH'}} as Awaited<ReturnType<typeof instrument>>
 beforeEach(()=>{routeState.params.id="SH600030";vi.clearAllMocks();vi.mocked(instrument).mockResolvedValue(availableStock);sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'user-one',role:'USER'} as never})
 describe('five day prediction',()=>{
+ for(const native of [false,true]) it('identifies general predictions and prefers native models, native='+native,async()=>{
+   const pooled={modelId:'33333333-3333-3333-3333-333333333333',artifactId:'pool',window:60,horizon:5,instruments:['SH600036'],experimentalInstruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}
+   const own={...pooled,modelId:'44444444-4444-4444-4444-444444444444',recommended:false,instruments:['SH600030'],experimentalInstruments:[]}
+   vi.mocked(api.publishedModels).mockResolvedValue({items:native?[pooled,own]:[pooled],headRevision:1})
+   vi.mocked(api.createPrediction).mockRejectedValue(new Error('连接失败'))
+   const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}})
+   await flushPromises()
+   expect(w.text().includes('实验性跨股票预测')).toBe(!native)
+   expect(api.createPrediction).not.toHaveBeenCalled()
+   await w.get('[data-test="predict"]').trigger('click')
+   await flushPromises()
+   expect(vi.mocked(api.createPrediction).mock.calls[0][0].modelId).toBe(native?own.modelId:pooled.modelId)
+   w.unmount()
+ })
  it('explains empty published catalog without allowing a request',async()=>{vi.mocked(api.publishedModels).mockResolvedValue({items:[],headRevision:0});const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:{template:'<a><slot/></a>'}}}});await flushPromises();expect(w.text()).toContain('暂无已发布');expect(w.get('[data-test="predict"]').attributes('disabled')).toBeDefined();expect(w.text()).toContain('历史评价中模型并非在每个样本都优于价格不变基线');expect(w.text()).toContain('搜索其他股票');expect(api.createPrediction).not.toHaveBeenCalled();w.unmount()})
  it('keeps original operation on uncertain network outcome and clears display on account change',async()=>{vi.mocked(api.publishedModels).mockResolvedValue({items:[{modelId:'33333333-3333-3333-3333-333333333333',artifactId:'fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31'}],headRevision:1});vi.mocked(api.createPrediction).mockRejectedValue(new Error('连接失败'));const w=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}});await flushPromises();await w.get('[data-test="predict"]').trigger('click');await flushPromises();const first=vi.mocked(api.createPrediction).mock.calls[0][0];await w.get('[data-test="predict"]').trigger('click');await flushPromises();expect(vi.mocked(api.createPrediction).mock.calls[1][0]).toEqual(first);expect(first.horizon).toBe(5);useAuthStore().profile={userId:'user-two',role:'USER'} as never;await flushPromises();expect(w.text()).not.toContain('连接失败');w.unmount()})
 })

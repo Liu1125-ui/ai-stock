@@ -22,15 +22,23 @@ public class TechnicalSignals {
  private final java.util.concurrent.atomic.AtomicBoolean active=new java.util.concurrent.atomic.AtomicBoolean();
  private static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
  private final TechnicalMail mail;
+ private final int maxSubscriptions;
  public TechnicalSignals(TechnicalMail mail,JdbcTemplate db,AlertRemoteHttp http,org.springframework.transaction.PlatformTransactionManager manager){
+  this(mail,db,http,manager,24);
+ }
+ @org.springframework.beans.factory.annotation.Autowired
+ public TechnicalSignals(TechnicalMail mail,JdbcTemplate db,AlertRemoteHttp http,org.springframework.transaction.PlatformTransactionManager manager,
+   @org.springframework.beans.factory.annotation.Value("${aistock.alerts.max-technical-subscriptions:24}")int maxSubscriptions){
   this.mail=mail;this.db=db;this.http=http;tx=new TransactionTemplate(manager);
+  if(maxSubscriptions<1||maxSubscriptions>50)throw new IllegalArgumentException("aistock.alerts.max-technical-subscriptions must be in 1..50");
+  this.maxSubscriptions=maxSubscriptions;
  }
  public record Change(String id,Boolean enabled,Boolean email){}
  record Sub(String owner,String stock,String revision,LocalDate since){}
  @GetMapping public ApiResponse<?> list(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner){
   var subs=db.queryForList("SELECT stock,mail_since,checked_at,trade_day,result_code FROM technical_subscription WHERE owner_id=? ORDER BY stock",owner.toString());
   var hits=db.queryForList("SELECT stock,trade_day,result_code,mail_state FROM technical_signal WHERE owner_id=? ORDER BY trade_day DESC,stock LIMIT 30",owner.toString());
-  return ApiResponse.success(Map.of("subscriptions",subs,"signals",hits,"mailReady",mail.ready(),"mailOpted",mail.opted(owner)),TraceIds.normalize(null));
+  return ApiResponse.success(Map.of("subscriptions",subs,"signals",hits,"mailReady",mail.ready(),"mailOpted",mail.opted(owner),"maxSubscriptions",maxSubscriptions),TraceIds.normalize(null));
  }
  @PostMapping public ApiResponse<?> change(@RequestAttribute(NotificationSecurityFilter.OWNER)UUID owner,@RequestBody Change change){
   if(change.id()==null||!change.id().matches("(SH|SZ)[0-9]{6}")||change.enabled()==null)throw AlertRemoteHttp.invalid();
@@ -50,7 +58,7 @@ public class TechnicalSignals {
    }
    var stocks=db.queryForList("SELECT stock FROM technical_subscription WHERE owner_id=? FOR UPDATE",String.class,user);
    if(stocks.contains(change.id()))return;
-   if(stocks.size()>=6)throw new BusinessException("VALIDATION_FAILED","最多跟踪六只股票",HttpStatus.BAD_REQUEST);
+   if(stocks.size()>=maxSubscriptions)throw new BusinessException("VALIDATION_FAILED","最多跟踪 "+maxSubscriptions+" 只股票",HttpStatus.BAD_REQUEST);
    db.update("INSERT INTO technical_subscription(owner_id,stock,revision,since_day,result_code) VALUES(?,?,?,?,'WAITING')",user,change.id(),UUID.randomUUID().toString(),LocalDate.now(ZONE));
   });
   return list(owner);
@@ -126,7 +134,7 @@ public class TechnicalSignals {
   worker.execute(()->{
    try{
     try{mail.tick();}catch(RuntimeException e){org.slf4j.LoggerFactory.getLogger(TechnicalSignals.class).warn("Technical mail scan unavailable");}
-    var rows=db.query("SELECT owner_id,stock,revision,since_day FROM technical_subscription WHERE checked_at IS NULL OR checked_at<UTC_TIMESTAMP()-INTERVAL 15 MINUTE ORDER BY checked_at,stock LIMIT 20",
+    var rows=db.query("SELECT owner_id,stock,revision,since_day FROM technical_subscription WHERE checked_at IS NULL OR checked_at<UTC_TIMESTAMP()-INTERVAL 15 MINUTE ORDER BY checked_at,stock LIMIT 50",
      (r,n)->new Sub(r.getString(1),r.getString(2),r.getString(3),r.getDate(4).toLocalDate()));
     Map<String,JsonNode> cache=new HashMap<>();
     for(var s:rows){

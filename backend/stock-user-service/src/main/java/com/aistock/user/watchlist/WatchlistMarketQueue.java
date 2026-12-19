@@ -28,12 +28,14 @@ public class WatchlistMarketQueue {
 
     void enqueueActive(Instant now, int limit) {
         var stocks=jdbc.queryForList("""
-            SELECT DISTINCT w.instrument_id
-            FROM watchlist w JOIN user_account a ON a.user_id=w.user_id AND a.status='ENABLED'
+            SELECT w.instrument_id
+            FROM (SELECT instrument_id,user_id,0 AS held FROM watchlist
+                  UNION ALL SELECT instrument_id,user_id,1 FROM position WHERE quantity>0) w
+            JOIN user_account a ON a.user_id=w.user_id AND a.status='ENABLED'
             LEFT JOIN watchlist_market_queue q ON q.instrument_id=w.instrument_id
             WHERE REGEXP_LIKE(w.instrument_id, '^(SH|SZ)[0-9]{6}$', 'c')
               AND (q.instrument_id IS NULL OR q.target_date<?)
-            ORDER BY w.instrument_id LIMIT ?
+            GROUP BY w.instrument_id ORDER BY MAX(w.held) DESC,w.instrument_id LIMIT ?
             """,String.class,targetDate(now),limit);
         for(var instrument:stocks)enqueue(instrument,now);
     }
@@ -45,14 +47,20 @@ public class WatchlistMarketQueue {
 
     List<Request> due(Instant now, int limit) {
         return jdbc.query("""
-            SELECT q.instrument_id,q.target_date FROM watchlist_market_queue q
+            SELECT q.instrument_id,q.target_date,EXISTS (
+                SELECT 1 FROM position p JOIN user_account a ON a.user_id=p.user_id
+                WHERE p.instrument_id=q.instrument_id AND p.quantity>0 AND a.status='ENABLED'
+            ) AS held FROM watchlist_market_queue q
             WHERE q.delivered=FALSE AND q.next_attempt_at<=?
-              AND REGEXP_LIKE(q.instrument_id, '^(SH|SZ)[0-9]{6}$', 'c') AND EXISTS (
+              AND REGEXP_LIKE(q.instrument_id, '^(SH|SZ)[0-9]{6}$', 'c') AND (EXISTS (
                 SELECT 1 FROM watchlist w JOIN user_account a ON a.user_id=w.user_id
                 WHERE w.instrument_id=q.instrument_id AND a.status='ENABLED'
-            )
-            ORDER BY q.next_attempt_at,q.instrument_id LIMIT ?
-            """,(rs,n)->new Request(rs.getString(1),rs.getDate(2).toLocalDate()),Timestamp.from(now),limit);
+            ) OR EXISTS (
+                SELECT 1 FROM position p JOIN user_account a ON a.user_id=p.user_id
+                WHERE p.instrument_id=q.instrument_id AND p.quantity>0 AND a.status='ENABLED'
+            ))
+            ORDER BY held DESC,q.next_attempt_at,q.instrument_id LIMIT ?
+            """,(rs,n)->new Request(rs.getString(1),rs.getDate(2).toLocalDate(),rs.getBoolean(3)),Timestamp.from(now),limit);
     }
 
     void delivered(Request request) {
@@ -67,7 +75,8 @@ public class WatchlistMarketQueue {
             """,Timestamp.from(next),request.instrumentId(),request.targetDate());
     }
 
-    record Request(String instrumentId, LocalDate targetDate) {
+    record Request(String instrumentId, LocalDate targetDate, boolean position) {
+        Request(String instrumentId, LocalDate targetDate){this(instrumentId,targetDate,false);}
         String key() { return "daily-"+instrumentId+"-"+targetDate; }
     }
 }

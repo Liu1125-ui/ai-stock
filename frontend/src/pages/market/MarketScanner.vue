@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import {computed,ref,watch,onBeforeUnmount} from 'vue'
+import {computed,nextTick,ref,watch,onBeforeUnmount} from 'vue'
+import {useRoute} from 'vue-router'
 import {request} from '../../api/auth'
+import InfoTip from '../../components/InfoTip.vue'
+import {stockRoute} from '../../router/listContext'
 import {useAuthStore} from '../../stores/auth'
+import {openQuickAlert,openQuickOrder} from '../../components/quickActions'
+import {useCompareTray} from '../../stores/compareTray'
+const compareTray=useCompareTray()
 import {rules,ruleDetails,featureScoreVersion,factorLabels,type Rule} from './screen'
 import {
  screeningPlans,saveScreeningPlan,copyScreeningPlan,deleteScreeningPlan,
@@ -12,7 +18,7 @@ import {
 interface RuleSpec{key:string;label:string;window:number;rule:string;excludesToday:boolean}
 interface ScoreSpec{version:string;totalWeight:number;factors:{key:string;label:string;weight:number;window:number;rule:string}[];note:string}
 interface Score{score:number;version:string;factors:Record<string,boolean>}
-interface HitItem{instrumentId:string;name:string;date:string;rules:string[];score?:Score|null}
+interface HitItem{instrumentId:string;name:string;date:string;rules:string[];facts?:Record<string,Record<string,string|null>>;score?:Score|null;board?:string;stCurrentName?:boolean;avgAmount5Yuan?:string|null;changePercent?:string|null;extRules?:string[]}
 interface Scan {
  industry?:{date:string;previous:string;standard:string;excluded:number;groups:{name:string;count:number;up:number;previousUp:number}[]}|null
  state:'IDLE'|'RUNNING'|'DONE'|'FAILED'
@@ -32,12 +38,47 @@ interface Scan {
 const props=defineProps<{saved:string[];busy:boolean;predictable:(id:string)=>boolean;ready:boolean}>()
 defineEmits<{add:[id:string]}>()
 const auth=useAuthStore()
+const route=useRoute()
+const fromPath=computed(()=>route?.fullPath||'/')
 const userId=computed(()=>auth.profile?.userId||'')
 const selected=ref<Rule[]>(['ma']),model=ref(false),page=ref(1)
+const extLabels:Record<string,string>={
+ ma_bull:'均线多头排列',pullback_ma20:'缩量回踩 MA20',macd_zero_cross:'MACD 零轴上方金叉',
+ macd_hist_turn:'MACD 柱走强',not_chase:'涨幅 < 7%（防追高）',
+ min_amount_100m:'5 日均额 ≥ 1 亿',min_amount_50m:'5 日均额 ≥ 5000 万',
+}
+const boardLabels:Record<string,string>={MAIN:'主板',CHINEXT:'创业板',STAR:'科创板'}
+const extSelected=ref<string[]>([])
+const boardsSelected=ref<string[]>([])
+const excludeSt=ref(false)
+const matchMode=ref<'ALL'|'ANY'>('ALL')
+const sortBy=ref<'default'|'score'|'change'|'amount'|'hits'>('default')
+function applyPreset(name:'pullback'|'breakout'|'trend'){
+ if(name==='pullback'){selected.value=['rsi'];extSelected.value=['pullback_ma20','min_amount_50m'];matchMode.value='ALL'}
+ else if(name==='breakout'){selected.value=['high','volume'];extSelected.value=['not_chase','min_amount_100m'];matchMode.value='ALL'}
+ else {selected.value=['rise'];extSelected.value=['ma_bull','macd_hist_turn','min_amount_50m'];matchMode.value='ALL'}
+ page.value=1
+}
 const data=ref<Scan>(),loading=ref(false),note=ref(''),error=ref('')
 const storageKey=computed(()=>userId.value?'stock.screen.v1.'+userId.value:'stock.screen.v1.guest')
-const filtered=computed(()=>data.value?.items.filter(row=>selected.value.length&&selected.value.every(r=>row.rules.includes(r))
- &&(!model.value||props.ready&&props.predictable(row.instrumentId)))??[])
+const filtered=computed(()=>{
+ const rows=data.value?.items.filter(row=>{
+  const coreOk=!selected.value.length?true:(matchMode.value==='ALL'?selected.value.every(r=>row.rules.includes(r)):selected.value.some(r=>row.rules.includes(r)))
+  const ext=row.extRules??[]
+  const extOk=!extSelected.value.length?true:extSelected.value.every(k=>ext.includes(k))
+  const boardOk=!boardsSelected.value.length||boardsSelected.value.includes(row.board||'')
+  const stOk=!excludeSt.value||!row.stCurrentName
+  const modelOk=!model.value||(props.ready&&props.predictable(row.instrumentId))
+  return (selected.value.length>0||extSelected.value.length>0)&&coreOk&&extOk&&boardOk&&stOk&&modelOk
+ })??[]
+ if(sortBy.value==='default')return rows
+ return [...rows].sort((a,b)=>{
+  if(sortBy.value==='score')return (b.score?.score??-1)-(a.score?.score??-1)
+  if(sortBy.value==='change')return Number(b.changePercent??-999)-Number(a.changePercent??-999)
+  if(sortBy.value==='amount')return Number(b.avgAmount5Yuan??-1)-Number(a.avgAmount5Yuan??-1)
+  return ((b.rules.length+(b.extRules?.length??0))-(a.rules.length+(a.extRules?.length??0)))
+ })
+})
 const visible=computed(()=>filtered.value.slice((page.value-1)*20,page.value*20))
 const participated=computed(()=>data.value?(data.value.participated??Math.max(0,data.value.scanned-(data.value.missing??data.value.skipped??0))):0)
 const missing=computed(()=>data.value?(data.value.missing??data.value.skipped??0):0)
@@ -54,6 +95,30 @@ const missingBreakdown=computed(()=>{
  const labels:Record<string,string>={noData:'无行情',staleDate:'行情日期落后',suspended:'停牌',invalid:'数据异常'}
  return Object.entries(labels).filter(([key])=>Number(reasons[key]||0)>0).map(([key,label])=>label+' '+Number(reasons[key]))
 })
+// —— 09 选股解释：命中/不命中/停牌/数据不足单独统计，命中行给出各条件实际值 ——
+const nonHitCount=computed(()=>data.value?Math.max(0,participated.value-filtered.value.length):0)
+const suspendedCount=computed(()=>Number(data.value?.missingReasons?.suspended||0))
+const insufficientCount=computed(()=>{
+ const reasons=data.value?.missingReasons||{}
+ return Number(reasons.noData||0)+Number(reasons.staleDate||0)+Number(reasons.invalid||0)
+})
+function factText(code:string,f:Record<string,string|null>|undefined){
+ if(!f)return ''
+ const v=(key:string)=>f[key]??'—'
+ if(code==='rsi')return f.rsi14?`RSI14 实际 ${f.rsi14}（阈值 > 50）`:''
+ if(code==='ma')return f.ma5&&f.ma20?`MA5 ${f.ma5} > MA20 ${f.ma20}（前一日 MA5 ${v('prevMa5')} ≤ MA20 ${v('prevMa20')}）`:''
+ if(code==='macd')return f.dif&&f.dea?`DIF ${f.dif} > DEA ${f.dea}（前一日 DIF ${v('prevDif')} ≤ DEA ${v('prevDea')}）`:''
+ if(code==='high')return f.close?`收盘 ${f.close} > 前 20 日最高价 ${v('priorHigh20')}`:''
+ if(code==='volume')return f.volume?`成交量 ${f.volume} ≥ 前 5 日均量 ${v('avgVolume5')} × 2`:''
+ if(code==='rise')return f.close?`收盘 ${f.close} > 5 个交易日前收盘 ${v('close5Ago')}`:''
+ if(code==='ma_bull')return f.ma5?`MA5 ${f.ma5} > MA10 ${v('ma10')} > MA20 ${v('ma20')} > MA60 ${v('ma60')}`:''
+ if(code==='pullback_ma20')return f.ma20?`最低 ${v('low')} · 收盘 ${v('close')} · MA20 ${f.ma20}（偏离 ${v('ma20DeviationPct')}%）`:''
+ if(code==='macd_zero_cross')return f.dif?`DIF ${f.dif} > DEA ${v('dea')}（零轴上）`:''
+ if(code==='macd_hist_turn')return f.macd?`MACD 柱 ${v('prevMacd')} → ${f.macd}`:''
+ if(code==='not_chase')return f.changePercent?`当日涨跌 ${f.changePercent}% < 7%`:''
+ if(code==='min_amount_100m'||code==='min_amount_50m')return f.avgAmount5Yuan?`5 日均成交额 ${(Number(f.avgAmount5Yuan)/1e8).toFixed(2)} 亿元`:''
+ return ''
+}
 const factorEntries=computed(()=>Object.entries(factorLabels) as [keyof typeof factorLabels,string][])
 const specFactors=computed(()=>data.value?.scoreSpec?.factors||[])
 let timer:ReturnType<typeof setTimeout>|undefined,revision=0
@@ -84,6 +149,43 @@ function restoreLocal(){
    model.value=pref.model===true
   }
  }catch{note.value='本机偏好无法读取，已采用默认条件。'}
+}
+// —— 09：返回时恢复筛选与扫描结果（按账号存 sessionStorage，不跨标签页共享） ——
+const resultKey=computed(()=>userId.value?'stock.screen.result.v1.'+userId.value:'stock.screen.result.v1.guest')
+const openState=ref(false)
+let restoringResult=false
+function persistResult(){
+ try{
+  if(!data.value||data.value.state!=='DONE'){sessionStorage.removeItem(resultKey.value);return}
+  sessionStorage.setItem(resultKey.value,JSON.stringify({selected:selected.value,model:model.value,page:page.value,open:openState.value,data:data.value}))
+ }catch{/* 存储不可用或超出配额时只影响返回恢复，不影响当前页操作 */}
+}
+function restoreResult(){
+ let saved:any=null
+ try{saved=JSON.parse(sessionStorage.getItem(resultKey.value)||'null')}catch{saved=null}
+ const valid=saved&&saved.data&&saved.data.state==='DONE'&&Array.isArray(saved.data.items)&&typeof saved.data.tradeDate==='string'
+  &&Array.isArray(saved.selected)&&saved.selected.every((r:string)=>Object.hasOwn(rules,r))
+ if(!valid){
+  data.value=undefined;error.value='';page.value=1;openState.value=false
+  return false
+ }
+ restoringResult=true
+ selected.value=[...saved.selected]
+ model.value=saved.model===true
+ data.value=saved.data
+ openState.value=saved.open===true
+ void nextTick(()=>{
+  // 等筛选/方案的 watcher 先把页码重置为 1 后，再恢复返回前所在页
+  page.value=Math.max(1,Number(saved.page)||1)
+  restoringResult=false
+ })
+ return true
+}
+function onScannerToggle(event:Event){
+ const el=event.target as HTMLDetailsElement
+ openState.value=el.open
+ if(!el.open)stop()
+ persistResult()
 }
 function applyPlan(plan:ScreeningPlan){
  activePlanId.value=plan.planId
@@ -273,9 +375,12 @@ watch(storageKey,()=>{
  applying=true
  restoreLocal()
  applying=false
+ restoreResult()
+ persistLocal()
  void loadPlans()
 },{immediate:true})
-watch(filtered,()=>{page.value=1})
+watch(filtered,()=>{if(!restoringResult)page.value=1})
+watch(page,()=>{persistResult()})
 onBeforeUnmount(stop)
 
 async function scan(id:number){
@@ -290,19 +395,42 @@ async function scan(id:number){
    return
   }
   if(result.state==='FAILED')error.value='行情快照读取失败，请在 30 秒后重试。'
-  else if(result.state==='DONE')void recordRun(result)
+  else if(result.state==='DONE'){persistResult();void recordRun(result)}
  }catch{if(id===revision)error.value='筛选服务暂不可用，请重试。'}
  if(id===revision)loading.value=false
 }
 </script>
 <template>
- <details class="scanner" @toggle="!($event.target as HTMLDetailsElement).open && stop()">
+ <details id="scanner" class="scanner" :open="openState" @toggle="onScannerToggle">
   <summary>沪深全市场条件选股</summary>
-  <p>按同一交易日快照的最近 21 个正常交易日行情筛选，历史窗口不含当日。勾选多项须同时满足；数据不足、日期落后或停牌计入缺失，不伪造命中。</p>
+  <div class="scanner-intro">
+   <p class="compact-line">同一交易日快照 · 最近 21 个正常交易日 · 缺失不伪造命中</p>
+   <InfoTip label="选股口径与数据缺失说明">
+    <p>按同一交易日快照的最近 21 个正常交易日行情筛选，历史窗口不含当日。勾选多项须同时满足；数据不足、日期落后或停牌计入缺失，不伪造命中。</p>
+   </InfoTip>
+  </div>
   <p class="login-hint">{{userId?'已登录：选股方案保存在账号，执行记录自动保存。':'未登录：条件仅保存在本浏览器，登录后可保存账号方案并在其他设备恢复。'}}</p>
+  <div class="preset-bar" role="group" aria-label="选股预设模板">
+   <span>一键预设：</span>
+   <button type="button" @click="applyPreset('pullback')">趋势回踩</button>
+   <button type="button" @click="applyPreset('breakout')">放量突破</button>
+   <button type="button" @click="applyPreset('trend')">稳健均线多头</button>
+  </div>
   <div class="choices">
    <label v-for="(title,k) in rules" :key="k" :title="ruleDetails[k]"><input type="checkbox" v-model="selected" :value="k"> {{title}}</label>
    <label><input type="checkbox" v-model="model"> 仅看五日模型覆盖的股票</label>
+  </div>
+  <div class="ext-filters">
+   <div class="ext-group"><strong>实战形态与风控：</strong>
+    <label v-for="(label,key) in extLabels" :key="key"><input type="checkbox" v-model="extSelected" :value="key"> {{label}}</label>
+   </div>
+   <div class="ext-group"><strong>板块与排雷：</strong>
+    <label v-for="(label,key) in boardLabels" :key="key"><input type="checkbox" v-model="boardsSelected" :value="key"> {{label}}</label>
+    <label><input type="checkbox" v-model="excludeSt"> 排除 ST（当前简称）</label>
+    <InfoTip label="ST 过滤口径"><p>按当前证券简称含 ST/*ST 过滤，非历史逐日 ST 状态。</p></InfoTip>
+    <label>条件关系 <select v-model="matchMode" aria-label="基础条件组合方式"><option value="ALL">全部满足</option><option value="ANY">满足任意一项</option></select></label>
+    <label>排序 <select v-model="sortBy" aria-label="结果排序方式"><option value="default">默认</option><option value="score">评分降序</option><option value="change">涨跌幅降序</option><option value="amount">5日均额降序</option><option value="hits">命中条数降序</option></select></label>
+   </div>
   </div>
   <details class="spec"><summary>条件口径说明</summary>
    <ul>
@@ -344,7 +472,8 @@ async function scan(id:number){
   <p v-if="!selected.length" role="alert">请至少选择一个行情条件。</p>
   <p v-else-if="model&&!ready" class="notice">模型范围暂未确认，请稍后再看或取消模型筛选。</p>
   <template v-else-if="data">
-   <p role="status">行情日期 {{data.tradeDate||'—'}} · 扫描 {{data.scanned}} 只 · 参与 {{participated}} 只 · 缺失 {{missing}} 只 · 读取失败 {{data.failed}} 只</p>
+   <p role="status" data-test="screen-counts">行情日期 {{data.tradeDate||'—'}} · 扫描 {{data.scanned}} 只 · 命中 {{filtered.length}} 只 · 不命中 {{nonHitCount}} 只 · 停牌 {{suspendedCount}} 只 · 数据不足 {{insufficientCount}} 只 · 读取失败 {{data.failed}} 只</p>
+   <p class="notice" data-test="screen-participants">参与 {{participated}} 只（= 命中 + 不命中）；缺失 {{missing}} 只不参与命中判断：停牌 {{suspendedCount}} 只、数据不足 {{insufficientCount}} 只（无行情 / 行情日期落后 / 数据异常）。</p>
    <p v-if="missingBreakdown.length" class="notice">缺失原因：{{missingBreakdown.join('，')}}。缺失股票不参与命中判断。</p>
    <template v-if="data.state==='DONE'">
     <details v-if="data.industry?.groups.length">
@@ -360,22 +489,37 @@ async function scan(id:number){
     </details>
     <p v-else class="notice">暂无可对齐的行业分类，暂不展示板块排名。</p>
     <p>匹配 {{filtered.length}} 只 · {{data.finished?new Date(data.finished).toLocaleString('zh-CN'):'计算完成'}}，结果复用 10 分钟。</p>
-    <p class="score-note">{{data.scoreSpec?.note||'评分仅按公开规则对最近 21 个交易日行情加权（0–100），不是上涨概率，也不构成投资建议。'}} 版本 {{data.scoreSpec?.version||featureScoreVersion}}，总权重 {{data.scoreSpec?.totalWeight||100}}。</p>
+    <div class="score-note">
+      <InfoTip label="评分规则与免责声明">
+        <p>{{data.scoreSpec?.note||'评分仅按公开规则对最近 21 个交易日行情加权（0–100），不是上涨概率，也不构成投资建议。'}}</p>
+        <p>版本 {{data.scoreSpec?.version||featureScoreVersion}}，总权重 {{data.scoreSpec?.totalWeight||100}}。</p>
+      </InfoTip>
+      <span>{{data.scoreSpec?.note||'评分仅按公开规则加权，不是上涨概率，也不构成投资建议。'}} 版本 {{data.scoreSpec?.version||featureScoreVersion}}</span>
+    </div>
     <details v-if="specFactors.length" class="spec"><summary>评分因子与权重</summary>
      <ul><li v-for="factor in specFactors" :key="factor.key">{{factor.label}}（{{factor.weight}} 分）：{{factor.rule}}</li></ul>
     </details>
-    <div class="hit" v-for="row in visible" :key="row.instrumentId">
+    <div class="hit" v-for="row in visible" :key="row.instrumentId" data-test="hit-row">
      <div class="hit-main">
-      <router-link :to="'/market/'+row.instrumentId">{{row.name}} · {{row.instrumentId}}</router-link>
-      <small>{{row.date}}</small>
-      <span class="tags">{{row.rules.map(code=>ruleText(code)).join(' + ')}}</span>
+      <router-link :to="stockRoute('/market/'+row.instrumentId,fromPath)">{{row.name}} · {{row.instrumentId}}</router-link>
+      <small data-test="hit-date">行情日期 {{row.date}}</small>
+      <span class="tags">{{[...row.rules.map(code=>ruleText(code)),...(row.extRules??[]).map(code=>extLabels[code]||code)].join(' + ')}}</span>
+      <small v-if="row.board">{{boardLabels[row.board]||row.board}}<template v-if="row.changePercent"> · {{Number(row.changePercent)>=0?'+':''}}{{Number(row.changePercent).toFixed(2)}}%</template><template v-if="row.avgAmount5Yuan"> · 5日均额 {{(Number(row.avgAmount5Yuan)/1e8).toFixed(2)}}亿</template></small>
       <span class="score" v-if="row.score" :title="Object.entries(row.score.factors).filter(([,hit])=>hit).map(([key])=>factorLabels[key as keyof typeof factorLabels]||key).join('、')">{{row.score.score}} 分 <small>{{row.score.version}}</small></span>
       <span class="score missing-score" v-else>数据不足，不评分</span>
      </div>
+     <ul v-if="row.facts&&row.rules.some(code=>row.facts![code])" class="hit-facts" data-test="hit-facts">
+      <li v-for="code in row.rules.filter(c=>row.facts&&row.facts[c])" :key="code">{{ruleText(code)}}：{{factText(code,row.facts[code])}}</li>
+     </ul>
      <div v-if="row.score" class="factors">
       <span v-for="[key,label] in factorEntries" :key="key" class="factor" :class="{on:row.score.factors[key]}">{{label}}</span>
      </div>
-     <button type="button" :disabled="busy||saved.includes(row.instrumentId)" @click="$emit('add',row.instrumentId)">{{saved.includes(row.instrumentId)?'已在自选':'加入自选'}}</button>
+     <div class="hit-actions">
+      <button type="button" :disabled="busy||saved.includes(row.instrumentId)" @click="$emit('add',row.instrumentId)">{{saved.includes(row.instrumentId)?'已在自选':'加入自选'}}</button>
+      <button type="button" @click="compareTray.toggle(row.instrumentId,row.name)">{{compareTray.has(row.instrumentId)?'移出对比篮':'+ 对比篮'}}</button>
+      <button v-if="userId" type="button" @click="openQuickAlert({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.ma?.close??null,ma20:row.facts?.ma?.ma20??null})">快捷预警</button>
+      <button v-if="userId" type="button" @click="openQuickOrder({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.ma?.close??null})">快捷下单</button>
+     </div>
     </div>
     <div v-if="filtered.length>20" class="pager">
      <button type="button" :disabled="page<=1" @click="page--">上一页</button>
@@ -429,8 +573,15 @@ async function scan(id:number){
 </template>
 <style scoped>
 .scanner{margin-bottom:16px;line-height:1.65;overflow-wrap:anywhere}
+.scanner-intro,.score-note{display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin:4px 0}
+.compact-line{margin:0;color:var(--muted);font-size:.88rem}
+.score-note span{color:var(--muted);font-size:.85rem}
 summary{cursor:pointer;font-weight:650}
 .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.preset-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;font-size:.88rem}
+.preset-bar button{min-height:34px;padding:2px 10px;font-size:.84rem}
+.ext-filters{display:grid;gap:6px;margin:6px 0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:.86rem}
+.ext-group{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 label{padding-block:6px;cursor:pointer}
 button{min-height:42px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;color:inherit;background:var(--surface);cursor:pointer}
 button:disabled{opacity:.6;cursor:not-allowed}
@@ -445,6 +596,8 @@ input[type=text],select{min-height:40px;padding:4px 8px;border:1px solid var(--b
 .tags{font-size:.88rem;color:var(--muted)}
 .score{border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-weight:600}
 .missing-score{font-weight:400;color:var(--muted)}
+.hit-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hit-facts{margin:0;padding-left:20px;font-size:.88rem;color:var(--muted);line-height:1.7}
 .factors{display:flex;flex-wrap:wrap;gap:6px}
 .factor{font-size:.8rem;border:1px solid var(--border);border-radius:999px;padding:1px 8px;color:var(--muted)}
 .factor.on{color:inherit;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}

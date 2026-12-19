@@ -50,6 +50,17 @@ const result={
   recalculation:{checkedTrades:2,passed:true},
   warnings:['区间内行情不足长期均线窗口时，前几日不产生信号。'],
   dataVersionId:'v-test-1',dataHash:'a'.repeat(64),executionRuleVersion:'next-open-lot100-t1-v1',
+  coverage:{
+    instrumentId:'SH600030',listingStatus:'ACTIVE',market:'SH',securityType:'STOCK',
+    ipoDate:'2010-01-04',outDate:null,inDelistedCatalog:false,catalogListDate:null,catalogDelistDate:null,
+    dataVersionId:'v-test-1',versionCoverageStart:'2024-01-02',versionCoverageEnd:'2026-12-16',
+    versionCoversRequestedStart:true,versionCoversRequestedEnd:true,
+    normalBarCount:3,suspendedBarCount:1,firstBarDate:'2026-01-05',lastBarDate:'2026-01-09',
+    industryName:'货币金融服务',industryCode:'J66',industryStandard:'证监会行业分类',industrySnapshotDate:'2026-12-14',
+    historicalIndustryAvailable:false,marketStockCount:5226,ipoDateCoveredCount:5223,delistedCatalogCount:371,
+    industryCurrentMemberCount:5223,industryHistoryRowCount:12944,industryHistorySymbolCount:5946,
+    disclosures:['偏差披露：本次为单标的路径回测，存在幸存者偏差；结果不代表全市场无偏表现，也不构成投资建议。'],
+  },
   createdAt:'2026-01-10T00:00:00Z',
 }
 
@@ -84,6 +95,31 @@ it('lists strategies and history and shows analysis after running a backtest',as
     expect(wrapper.text()).toContain('金叉')
     expect(wrapper.find('svg[role="img"]').exists()).toBe(true)
   } finally {wrapper.unmount()}
+})
+
+it('shows coverage disclosure and handles legacy runs without coverage',async()=>{
+  vi.mocked(api.runBacktest).mockResolvedValue(result)
+  const {wrapper}=page()
+  try {
+    await flushPromises()
+    await wrapper.get('.item-actions button:last-child').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('覆盖范围与偏差披露')
+    expect(wrapper.text()).toContain('存续（ACTIVE）')
+    expect(wrapper.text()).toContain('正常交易日 3 天 · 停牌日 1 天')
+    expect(wrapper.text()).toContain('不可还原（仅当前单期快照，不按回测日还原行业成员）')
+    expect(wrapper.text()).toContain('上市日期 5223/5226 只沪深股票')
+    expect(wrapper.text()).toContain('幸存者偏差')
+  } finally {wrapper.unmount()}
+
+  vi.mocked(api.backtestRun).mockResolvedValue({...result,coverage:null})
+  const legacy=page()
+  try {
+    await flushPromises()
+    await legacy.wrapper.get('tbody button').trigger('click')
+    await flushPromises()
+    expect(legacy.wrapper.text()).toContain('该历史记录未保存覆盖披露信息，请重新运行回测获取覆盖说明。')
+  } finally {legacy.wrapper.unmount()}
 })
 
 it('shows 暂无数据 for the win rate of a run without closed trades',async()=>{

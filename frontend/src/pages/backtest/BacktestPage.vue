@@ -164,6 +164,7 @@ const sideLabel=(side:'BUY'|'SELL')=>side==='BUY'?'买入':'卖出'
 const statusLabel=(status:'EXECUTED'|'SKIPPED')=>status==='EXECUTED'?'已成交':'未成交'
 const pnl=(value:number|null)=>value===null?'—':formatFenToYuan(value)
 const percent=(value:string)=>value+'%'
+const listingStatusLabel=(value:string)=>value==='ACTIVE'?'存续（ACTIVE）':value==='DELISTED'?'已退市（DELISTED）':'未知（UNKNOWN）'
 
 watch(()=>auth.profile?.userId,user=>{
   generation++
@@ -191,6 +192,9 @@ onUnmounted(()=>{generation++})
           <select id="bt-kind" v-model="form.kind" :aria-invalid="invalid('kind')" aria-describedby="bt-form-errors">
             <option value="BUY_HOLD">买入持有</option>
             <option value="DUAL_MA">双均线</option>
+            <option value="MACD_CROSS">MACD 趋势交叉（12/26/9）</option>
+            <option value="RSI_REVERSION">RSI 超卖超买（14/30/70）</option>
+            <option value="BOLL_BREAK">布林带反转（20/2）</option>
           </select>
         </div>
         <div class="field">
@@ -239,6 +243,22 @@ onUnmounted(()=>{generation++})
             <input id="bt-long" v-model="form.longWindow" type="text" inputmode="numeric" autocomplete="off" :aria-invalid="invalid('longWindow')" aria-describedby="bt-form-errors">
           </div>
         </template>
+        <div class="field">
+          <label for="bt-sl">固定止损 %（选填）</label>
+          <input id="bt-sl" v-model="form.stopLossPct" type="text" inputmode="decimal" placeholder="例如 8" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="bt-tp">固定止盈 %（选填）</label>
+          <input id="bt-tp" v-model="form.takeProfitPct" type="text" inputmode="decimal" placeholder="例如 20" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="bt-ts">移动止损 %（选填）</label>
+          <input id="bt-ts" v-model="form.trailingStopPct" type="text" inputmode="decimal" placeholder="例如 10" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="bt-pos">单次仓位 %（默认 100）</label>
+          <input id="bt-pos" v-model="form.positionRatioPct" type="text" inputmode="decimal" placeholder="10–100" autocomplete="off">
+        </div>
         <button type="submit" :disabled="creating">{{creating?'正在保存…':'保存策略'}}</button>
       </form>
       <ul v-if="errorMessages.length" id="bt-form-errors" class="errors" role="alert">
@@ -391,11 +411,18 @@ onUnmounted(()=>{generation++})
           <div><dt>交易笔数</dt><dd>{{metrics.tradeCount}}</dd></div>
           <div><dt>平仓笔数</dt><dd>{{metrics.closedTradeCount}}（盈 {{metrics.winCount}} · 亏 {{metrics.lossCount}} · 平 {{metrics.flatCount}}）</dd></div>
           <div><dt>胜率</dt><dd>{{winRateLabel(metrics.winRatePercent)}}</dd></div>
+          <div v-if="metrics.annualizedReturnPercent"><dt>年化收益率</dt><dd>{{percent(metrics.annualizedReturnPercent)}}</dd></div>
+          <div v-if="metrics.sharpeRatio"><dt>夏普比率（rf=0%）</dt><dd>{{metrics.sharpeRatio}}</dd></div>
+          <div v-if="metrics.profitLossRatio"><dt>盈亏比</dt><dd>{{metrics.profitLossRatio}}</dd></div>
+          <div v-if="metrics.maxDrawdownDurationDays!=null"><dt>最大回撤持续</dt><dd>{{metrics.maxDrawdownDurationDays}} 个交易日</dd></div>
+          <div v-if="metrics.feeDragPercent"><dt>费用损耗占比</dt><dd>{{percent(metrics.feeDragPercent)}}</dd></div>
+          <div v-if="result.benchmarkReturnPercent"><dt>沪深300 同期</dt><dd>{{percent(result.benchmarkReturnPercent)}}</dd></div>
+          <div v-if="result.excessReturnPercent"><dt>超额收益</dt><dd>{{percent(result.excessReturnPercent)}}</dd></div>
           <div><dt>逐笔复算</dt><dd>{{result.recalculation.passed?'通过':'未通过'}}（核对 {{result.recalculation.checkedTrades}} 笔）</dd></div>
           <div><dt>成交规则</dt><dd>{{result.executionRuleVersion}}</dd></div>
           <div><dt>行情版本</dt><dd>{{result.dataVersionId}}</dd></div>
         </dl>
-        <EquityChart :points="result.equityCurve" label="净值与回撤曲线" />
+        <EquityChart :points="result.equityCurve" :benchmark="result.benchmarkCurve" :trades="result.trades" label="净值、基准与回撤曲线" />
         <div class="table-wrap" role="region" aria-label="逐日净值与回撤" tabindex="0">
           <table>
             <caption>逐日净值与回撤</caption>
@@ -468,6 +495,25 @@ onUnmounted(()=>{generation++})
           </table>
         </div>
         <p class="hint">数据指纹 {{result.dataHash}}；金额为整数分换算展示，费用与滑点按提交时的费率计算。</p>
+        <section class="coverage" aria-labelledby="coverage-heading">
+          <h3 id="coverage-heading">覆盖范围与偏差披露</h3>
+          <template v-if="result.coverage">
+            <dl class="metrics">
+              <div><dt>上市状态</dt><dd>{{listingStatusLabel(result.coverage.listingStatus)}}</dd></div>
+              <div><dt>上市 / 退市日期</dt><dd>{{result.coverage.ipoDate??'未记录'}} / {{result.coverage.outDate??'未记录'}}</dd></div>
+              <div><dt>退市目录</dt><dd>{{result.coverage.inDelistedCatalog?`已列入（${result.coverage.catalogListDate??'上市日期未记录'} / ${result.coverage.catalogDelistDate??'退市日期未记录'}）`:'未列入'}}</dd></div>
+              <div><dt>日线版本覆盖</dt><dd>{{result.coverage.versionCoverageStart??'未记录'}} 至 {{result.coverage.versionCoverageEnd??'未记录'}}（区间起点{{result.coverage.versionCoversRequestedStart?'已覆盖':'未覆盖'}}，区间终点{{result.coverage.versionCoversRequestedEnd?'已覆盖':'未覆盖'}}）</dd></div>
+              <div><dt>区间日线</dt><dd>正常交易日 {{result.coverage.normalBarCount}} 天 · 停牌日 {{result.coverage.suspendedBarCount}} 天</dd></div>
+              <div><dt>当前行业</dt><dd>{{result.coverage.industryName?`${result.coverage.industryName}（${result.coverage.industryCode}，${result.coverage.industryStandard}，快照 ${result.coverage.industrySnapshotDate}）`:'当前快照未覆盖'}}</dd></div>
+              <div><dt>历史行业回测可用性</dt><dd>{{result.coverage.historicalIndustryAvailable?'可用':'不可还原（仅当前单期快照，不按回测日还原行业成员）'}}</dd></div>
+              <div><dt>市场元数据覆盖</dt><dd>上市日期 {{result.coverage.ipoDateCoveredCount}}/{{result.coverage.marketStockCount}} 只沪深股票 · 当前行业成员 {{result.coverage.industryCurrentMemberCount}} 家 · 退市目录 {{result.coverage.delistedCatalogCount}} 只 · 历史行业登记 {{result.coverage.industryHistoryRowCount}} 行/{{result.coverage.industryHistorySymbolCount}} 只</dd></div>
+            </dl>
+            <ul class="disclosures" role="note">
+              <li v-for="item in result.coverage.disclosures" :key="item">{{item}}</li>
+            </ul>
+          </template>
+          <p v-else class="hint">该历史记录未保存覆盖披露信息，请重新运行回测获取覆盖说明。</p>
+        </section>
       </template>
     </section>
   </main>
@@ -498,6 +544,9 @@ td,th{padding:6px;border-bottom:1px solid var(--border);white-space:nowrap}
 .compare-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
 .result-title{margin:0 0 8px}
 .warnings{margin:0 0 12px;padding-left:20px;color:var(--muted)}
+.coverage{margin-top:20px;padding-top:12px;border-top:1px solid var(--border)}
+.coverage h3{margin:0 0 8px;font-size:16px}
+.disclosures{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:13px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0 0 12px}
 .metrics div{min-width:0}
 .metrics dt{color:var(--muted);font-size:.9em}

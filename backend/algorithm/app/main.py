@@ -31,6 +31,10 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
     if not _COLLECT_SLOT.acquire(blocking=False):
         return {"operationId":body.operationId,"state":"SOURCE_BUSY","candidate":None,"errorCode":"SOURCE_BUSY","retryAt":None}
     try:
+        if os.environ.get("MARKET_WARM_DAILY") == "true":
+            from app.market.warm_daily import eligible, worker
+            if eligible(body):
+                return worker.collect(body.model_dump())
         output = subprocess.run([sys.executable, "-m", "app.market.worker"],
             input=json.dumps(body.model_dump()), text=True, capture_output=True, timeout=25, check=False)
         if output.returncode != 0:

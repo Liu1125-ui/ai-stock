@@ -32,9 +32,9 @@ public final class AdminMarketRecords {
      * 38 数据质量只读报告。coveragePercent 在 expectedCount=0 时为 null（不把空市场伪装成 100%）；
      * missing 按 instrument_id 升序且最多 detailLimit 条；covered+missing=expected 且 sum(reasons.count)=missing。
      */
-    public record QualityReport(Instant queriedAt,String definitionVersion,String market,LocalDate date,int expectedCount,int coveredCount,int missingCount,BigDecimal coveragePercent,List<QualityReason> reasons,List<QualityMissing> missing,int detailLimit,boolean detailTruncated,FailedTaskQuery failedTasks,List<MarketDataQuality.TypeCoverage> bySecurityType) {
+    public record QualityReport(Instant queriedAt,String definitionVersion,String market,LocalDate date,int expectedCount,int coveredCount,int missingCount,BigDecimal coveragePercent,List<QualityReason> reasons,List<QualityMissing> missing,int detailLimit,boolean detailTruncated,FailedTaskQuery failedTasks,List<MarketDataQuality.TypeCoverage> bySecurityType, LocalDate lastOpenDate) {
         public QualityReport(Instant queriedAt,String definitionVersion,String market,LocalDate date,int expectedCount,int coveredCount,int missingCount,BigDecimal coveragePercent,List<QualityReason> reasons,List<QualityMissing> missing,int detailLimit,boolean detailTruncated,FailedTaskQuery failedTasks) {
-            this(queriedAt,definitionVersion,market,date,expectedCount,coveredCount,missingCount,coveragePercent,reasons,missing,detailLimit,detailTruncated,failedTasks,List.of());
+            this(queriedAt,definitionVersion,market,date,expectedCount,coveredCount,missingCount,coveragePercent,reasons,missing,detailLimit,detailTruncated,failedTasks,List.of(),null);
         }
     }
 }

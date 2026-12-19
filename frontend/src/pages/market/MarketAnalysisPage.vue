@@ -9,6 +9,8 @@ import {prepareViewedDaily} from '../../api/watchlist'
 import {useWatchlistStore} from '../../stores/watchlist'
 import StockValuationPanel from '../../components/market/StockValuationPanel.vue'
 import MarketChart from '../../components/market/MarketChart.vue'
+import ChartToolbar,{type ChartPeriod} from '../../components/market/ChartToolbar.vue'
+import type {MarketChartSettings} from '../../components/market/chartOptions'
 import PilotLiveQuote from '../../components/market/PilotLiveQuote.vue'
 import StockContext from './StockContext.vue'
 import StockAiAnalysisPanel from './StockAiAnalysisPanel.vue'
@@ -16,6 +18,9 @@ import {formatDecimal} from '../../components/market/format'
 import {indicatorTexts,type ExplanationStyle} from './indicatorExplanation'
 import {useAuthStore} from '../../stores/auth'
 import {usePreferencesStore} from '../../stores/preferences'
+import {openQuickAlert,openQuickOrder} from '../../components/quickActions'
+import {useCompareTray} from '../../stores/compareTray'
+const compareTray=useCompareTray()
 const route=useRoute(),router=useRouter(),stock=ref<Instrument|null>(null),history=ref<DailyResponse|null>(null),error=ref(''),actionError=ref(''),busy=ref(false),actionBusy=ref(false),watchlist=useWatchlistStore()
 const id=computed(()=>String(route.params.id||''))
 const aShare=computed(()=>/^(SH|SZ)[0-9]{6}$/.test(id.value))
@@ -45,8 +50,8 @@ async function toggleChart(e:MouseEvent){
  else await box?.requestFullscreen()
  window.dispatchEvent(new Event('resize'))
 }
-const period=computed<'1m'|'3m'|'6m'|'1y'>({
- get(){return route.query.period==='1m'||route.query.period==='6m'||route.query.period==='1y'?route.query.period:'3m'},
+const period=computed<ChartPeriod>({
+ get(){return route.query.period==='1m'||route.query.period==='6m'||route.query.period==='1y'||route.query.period==='all'?route.query.period:'3m'},
  set(value){
   const query:Record<string,string>={}
   if(value!=='3m')query.period=value
@@ -54,6 +59,10 @@ const period=computed<'1m'|'3m'|'6m'|'1y'>({
   void router.replace({path:route.path,query})
  }
 })
+function changePeriod(value:ChartPeriod){period.value=value}
+const chartSettings=ref<Required<Pick<MarketChartSettings,'showMa'|'showVolume'|'showMacd'|'showRsi'|'showMarkPoint'>>&Pick<MarketChartSettings,'showMa60'|'showMaExt'|'showBoll'|'showKdj'>>({showMa:true,showMa60:true,showMaExt:false,showBoll:false,showVolume:true,showMacd:true,showRsi:true,showKdj:false,showMarkPoint:false})
+const chartHover=ref<number|null>(null)
+watch([history,period],()=>{chartHover.value=null})
 const marketStatus=computed(()=>{
  const data=history.value
  if(!data)return ''
@@ -62,7 +71,7 @@ const marketStatus=computed(()=>{
  if(!data.bars.some(bar=>bar.tradeStatus===1))return '所选期间无有效成交'
  if(data.freshness==='FRESH')return '已核验近期覆盖'
  if(data.freshness==='STALE')return '缺少预期交易日'
- return '交易日历不足，更新状态待确认'
+ return '已显示可用日线，暂未确认是否覆盖最近交易日'
 })
 function indicatorValue(value:string|null,places:number,tradeStatus:number){
  return value===null?(tradeStatus===0?'停牌':'样本不足'):formatDecimal(value,places)
@@ -98,7 +107,7 @@ function chooseExplanationStyle(style:ExplanationStyle){styleOverride.value=styl
 function learningLink(articleId:string){return {path:'/learn',query:{article:articleId,from:explanationOrigin.value}}}
 watch(()=>auth.profile?.userId,userId=>{if(userId)void prefs.ensure(userId).catch(()=>{})},{immediate:true})
 let sequence=0
-function range(){if(period.value==='3m')return {};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);start.setUTCMonth(start.getUTCMonth()-(period.value==='1m'?1:period.value==='6m'?6:12));return {from:start.toISOString().slice(0,10),to}}
+function range(){if(period.value==='3m')return {indicators:'ext'};const now=new Date();const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);const start=new Date(`${to}T00:00:00Z`);const months=period.value==='1m'?1:period.value==='6m'?6:12;start.setUTCMonth(start.getUTCMonth()-months);return {from:start.toISOString().slice(0,10),to,indicators:'ext'}}
 const preparationNote=ref('')
 let requestedStock=''
 let pollTimer:ReturnType<typeof setTimeout>|undefined
@@ -216,7 +225,10 @@ const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.mis
       </template>
       <div class="head-actions">
         <router-link v-if="aShare" class="stock-action" :to="{path:'/comparisons',query:{ids:id}}">加入对比</router-link>
+        <button v-if="aShare||id==='HK00700'" type="button" class="stock-action" @click="compareTray.toggle(id,stock?.displayName||undefined)">{{ compareTray.has(id)?'移出对比篮':'+ 对比篮' }}</button>
         <router-link v-if="aShare" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
+        <button v-if="aShare&&auth.profile" type="button" class="stock-action" @click="openQuickAlert({instrumentId:id,name:stock?.displayName||undefined,close:latestBar?.close??stock?.summary?.close??null,ma20:latestBar?.ma20??null})">快捷预警</button>
+        <button v-if="aShare&&auth.profile" type="button" class="stock-action" @click="openQuickOrder({instrumentId:id,name:stock?.displayName||undefined,close:latestBar?.close??stock?.summary?.close??null})">快捷模拟下单</button>
         <el-button v-if="aShare||id==='HK00700'" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
 
       </div>
@@ -225,12 +237,12 @@ const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.mis
     <section class="analysis-panel" aria-labelledby="stock-daily-heading">
       <div class="section-head">
         <h2 id="stock-daily-heading" tabindex="-1">日线与技术指标</h2>
-        <el-segmented v-model="period" :options="[{label:'近一个月',value:'1m'},{label:'近三个月',value:'3m'},{label:'近半年',value:'6m'},{label:'近一年',value:'1y'}]" aria-label="行情查询范围"/>
       </div>
       <template v-if="!busy&&history">
+        <ChartToolbar :period="period" :settings="chartSettings" :bars="history.bars" :instrument-id="history.instrumentId" :active-index="chartHover" @update:period="changePeriod" @update:settings="chartSettings=$event"/>
         <section v-if="history.bars.length" class="chart-focus">
 <button v-if="fullscreen" @click="toggleChart">切换全屏</button>
-<MarketChart :response="history"/></section>
+<MarketChart :response="history" :settings="chartSettings" @hover="chartHover=$event"/></section>
         <PageState v-else kind="empty" :message="history.state==='NO_DATA'?'暂无已发布日线。':'所选期间没有日线，可切换时间范围。'"/>
       </template>
       <details v-if="review" class="daily-review">

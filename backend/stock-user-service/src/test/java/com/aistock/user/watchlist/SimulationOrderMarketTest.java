@@ -20,19 +20,23 @@ class SimulationOrderMarketTest {
  private static final LocalDate TARGET=LocalDate.parse("2025-05-08");
  private static final LocalDate TODAY=TARGET;
 
+ private static final LocalDate LOOKBACK=TARGET.minusDays(20);
  private void stub(String state,RawDailyClient.Bar... bars){
   doReturn(ApiResponse.success(new RawDailyClient.RawDaily(INSTRUMENT,state,"v1",List.of(bars)),"trace"))
-    .when(raw).rawDaily(INSTRUMENT,TARGET.toString(),TARGET.toString(),TOKEN);
+    .when(raw).rawDaily(INSTRUMENT,LOOKBACK.toString(),TARGET.toString(),TOKEN);
  }
  private static RawDailyClient.Bar bar(String date,String open,String high,String low,int status){
   return new RawDailyClient.Bar(date,open,high,low,"10.00",status);
  }
  @Test void readsTargetDayOpenPriceAndRoundsToFen(){
-  stub("AVAILABLE",bar("2025-05-08","10.50","11.00","10.00",1));
+  stub("AVAILABLE",bar("2025-05-07","10.00","10.00","10.00",1),bar("2025-05-08","10.50","11.00","10.00",1));
   var check=market.check(INSTRUMENT,TARGET,TODAY);
   assertEquals(SimulationOrderMarket.Kind.READY,check.kind());
   assertEquals(1050,check.openFen());
-  verify(raw).rawDaily(INSTRUMENT,"2025-05-08","2025-05-08",TOKEN);
+  assertEquals(1100,check.highFen());
+  assertEquals(1000,check.lowFen());
+  assertEquals(1000,check.prevCloseFen());
+  verify(raw).rawDaily(INSTRUMENT,LOOKBACK.toString(),"2025-05-08",TOKEN);
   stub("AVAILABLE",bar("2025-05-08","10.123456","11.00","10.00",1));
   assertEquals(1012,market.check(INSTRUMENT,TARGET,TODAY).openFen());
  }
@@ -59,6 +63,14 @@ class SimulationOrderMarketTest {
   assertEquals(SimulationOrderMarket.Kind.PRICE_INVALID,market.check(INSTRUMENT,TARGET,TODAY).kind());
   stub("AVAILABLE",bar("2025-05-08","abc","11.00","10.00",1));
   assertEquals(SimulationOrderMarket.Kind.PRICE_INVALID,market.check(INSTRUMENT,TARGET,TODAY).kind());
+  // One-word limit board (open == high == low) must be accepted as READY for P2-5 seal checking.
+  stub("AVAILABLE",bar("2025-05-07","10.00","10.00","10.00",1),bar("2025-05-08","11.00","11.00","11.00",1));
+  var sealed=market.check(INSTRUMENT,TARGET,TODAY);
+  assertEquals(SimulationOrderMarket.Kind.READY,sealed.kind());
+  assertEquals(1100,sealed.openFen());
+  assertEquals(1100,sealed.highFen());
+  assertEquals(1100,sealed.lowFen());
+  assertEquals(1000,sealed.prevCloseFen());
  }
  @Test void treatsServiceFailureAndMissingTokenAsUnavailable(){
   doThrow(new RuntimeException("network")).when(raw).rawDaily(anyString(),anyString(),anyString(),anyString());

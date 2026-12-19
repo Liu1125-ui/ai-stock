@@ -12,6 +12,19 @@ import static org.junit.jupiter.api.Assertions.*;
     JdbcTemplate jdbc;
     private final Instant now=Instant.parse("2026-10-02T12:01:00Z");
     private final LocalDate date=LocalDate.of(2026,10,2);
+    @Test void dailyPriorityPromotesWithoutDuplicationAndAges(){
+        var r=repo();
+        r.create("SH600001",date,"daily-SH600001-"+date,now.minusSeconds(61));
+        r.create("SH600002",date,"daily-SH600002-"+date,now.minusSeconds(10));
+        r.create("SH600003",date,"daily-SH600003-"+date,now,"WATCHLIST");
+        r.create("SH600004",date,"daily-SH600004-"+date,now,"POSITION");
+        r.create("SH600002",date,"daily-SH600002-"+date,now,"VIEW");
+        r.create("SH600002",date,"daily-SH600002-"+date,now,"WATCHLIST");
+        r.create("SH600005",date,"daily-SH600005-"+date,now.plusSeconds(10),"VIEW");
+        for(String expected:List.of("SH600001","SH600002","SH600004","SH600003"))
+            assertEquals(expected,r.claim(now).instrumentId());
+        assertNull(r.claim(now));
+    }
     TaskRepository repo() {
         var url=System.getenv("SCHEDULER_TEST_DB_URL");var secret=System.getenv("SCHEDULER_TEST_DB_PASSWORD");
         if(!"jdbc:mysql://127.0.0.1:13316/stock_scheduler_test?serverTimezone=UTC".equals(url)||secret==null||secret.isBlank())throw new IllegalStateException("isolated scheduler test database required");

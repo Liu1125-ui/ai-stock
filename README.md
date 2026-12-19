@@ -26,3 +26,10 @@
 ## 验证与边界
 
 早期 SDD-003 验收记录见 docs/verification-sdd003.md；最新功能和验证记录见 docs/implementation-status.md 和 [2026-12-16后续改进验收记录](docs/verification-20261216-remaining-improvements.md)。日常启动修复的验证见 docs/startup-reliability-20261104.md。已有 GitHub Actions 配置尚未在远程执行；当前无 Git 远程。CodeArts 生成代码要求尚无可核实源码证据，不能将现有 Codex 实现归为 CodeArts 产出。
+
+## 交付资料
+
+- [交付说明：启动、升级、回滚与已知限制](docs/交付-启动升级回滚与已知限制.md)
+- [交付演示脚本](docs/交付-演示脚本.md)
+- [交付核验记录样例（完整 + 部分）](docs/交付-核验记录样例.md) · 脱敏截图位于 `docs/交付-脱敏截图/`
+- I 批清单与执行记录：`docs/I批-剩余工作与交付验收清单.md`、`docs/I批-执行记录.md`；本文档所述验收不代表未列项的远程 CI、服务器部署、真机或自然观察已完成。

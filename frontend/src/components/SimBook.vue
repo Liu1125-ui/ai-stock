@@ -440,7 +440,7 @@ function downloadArchive(){if(archiveDetail.value)downloadTrades(archiveDetail.v
 <p v-if="summary.cashFen!=null&&summary.cashFen<0" class="warning" role="alert">模拟现金为负，请核对流水与初始资金。</p>
 </section>
 <p v-else-if="loaded&&rows.length&&account" role="alert" class="warning">模拟账本汇总暂不可用，请核对流水后重新读取。</p>
-<SimulationOrderCenter v-if="loaded&&account" ref="orderCenterRef" :owner="owner" :account="account" @changed="onOrderChanged" @orders="onOrders"/>
+<SimulationOrderCenter v-if="loaded&&account" ref="orderCenterRef" :owner="owner" :account="account" :overview="summary" @changed="onOrderChanged" @orders="onOrders"/>
 <section v-if="loaded&&account" class="holdings" data-test="simulation-holdings-section">
 <div class="section-head"><h3>模拟持仓总览</h3><button v-if="hasHoldings" :disabled="quotesLoading||busy" @click="refreshQuotes(false)">刷新收盘价</button></div>
 <p v-if="!summary?.hasHoldings" class="hint">当前没有模拟持仓。</p>

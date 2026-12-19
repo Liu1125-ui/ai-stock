@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class IndexDailyService {
  private static final ObjectMapper JSON=new ObjectMapper();
- private static final Set<String> INDICES=Set.of("CSI_300","SSE_COMPOSITE");
+ private static final Set<String> INDICES=Set.of("CSI_300","SSE_COMPOSITE","SZSE_COMPONENT","CHINEXT","STAR_50");
  private final JdbcTemplate db;
  private final Clock clock;
  public record Point(String date,String close){}

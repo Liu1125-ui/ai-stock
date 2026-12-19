@@ -1,5 +1,6 @@
 package com.aistock.market.quotation;
-import com.aistock.common.BusinessException;import com.aistock.market.instrument.InstrumentQueryService;import com.aistock.market.indicator.TechnicalIndicators;import com.aistock.market.version.MarketVersionRepository;
+import com.aistock.common.BusinessException;import com.aistock.market.instrument.InstrumentQueryService;import com.aistock.market.indicator.ExtendedIndicators;import com.aistock.market.indicator.TechnicalIndicators;import com.aistock.market.version.MarketVersionRepository;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;import java.util.*;import org.springframework.http.HttpStatus;import org.springframework.stereotype.Service;import org.springframework.beans.factory.annotation.Value;
 @Service public class MarketQueryService {
  public record Range(String from,String to){}
@@ -10,7 +11,12 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
  }
  public record InstrumentDetail(String instrumentId,String ticker,String displayName,boolean displayNameVerified,String listingStatus,String forecastCapability,String forecastReason,Summary summary,String market,String category,String code,String priceUnit){}
  public record Page(List<InstrumentDetail> items,int page,int size,long total){}
- public record DailyResponse(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String fetchedAt,String checkedThrough,Range requestedRange,Range actualRange,String quality,String freshness,String lastUpdateError,String formulaVersion,List<String> missingTradingDates,String explanation,List<MarketResponseMapper.DailyPoint> bars){}
+ public record DailyResponse(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String fetchedAt,String checkedThrough,Range requestedRange,Range actualRange,String quality,String freshness,String lastUpdateError,String formulaVersion,List<String> missingTradingDates,String explanation,List<MarketResponseMapper.DailyPoint> bars,@JsonInclude(JsonInclude.Include.NON_NULL) String extFormulaVersion){
+  public DailyResponse(String instrumentId,String state,String versionId,String provider,String priceBasis,String lastTradeDate,String fetchedAt,String checkedThrough,Range requestedRange,Range actualRange,String quality,String freshness,String lastUpdateError,String formulaVersion,List<String> missingTradingDates,String explanation,List<MarketResponseMapper.DailyPoint> bars){
+   this(instrumentId,state,versionId,provider,priceBasis,lastTradeDate,fetchedAt,checkedThrough,requestedRange,actualRange,quality,freshness,lastUpdateError,formulaVersion,missingTradingDates,explanation,bars,null);
+  }
+ }
+ private final ExtendedIndicators extendedIndicators = new ExtendedIndicators();
  private final MarketVersionRepository repository;private final InstrumentQueryService instruments;private final TechnicalIndicators indicators;private final Clock clock;private final int maxMonths,updateHour;private final com.aistock.market.forecast.ForecastInputService forecast;
  private final ExpandedDailyStore expanded;
  private final java.util.function.Predicate<String> tushareAccess;
@@ -120,17 +126,18 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
   return current.close().subtract(previous.close()).movePointRight(2)
           .divide(previous.close(),4,java.math.RoundingMode.HALF_UP).toPlainString();
  }
- public DailyResponse daily(String id,String from,String to,String basis,String versionId){return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{instruments.get(id);if(!"RAW".equals(basis))throw InstrumentQueryService.invalid();var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));LocalDate end=parse(to,today),start=parse(from,end.minusMonths(3));if(start.isAfter(end)||end.isAfter(today)||start.isBefore(end.minusMonths(maxMonths)))throw InstrumentQueryService.invalid();var requested=new Range(start.toString(),end.toString());
-  if(expanded!=null&&ExpandedDailyStore.PILOT.contains(id))return expandedDaily(id,start,end,requested,versionId);
+ public DailyResponse daily(String id,String from,String to,String basis,String versionId){return daily(id,from,to,basis,versionId,false);}
+ public DailyResponse daily(String id,String from,String to,String basis,String versionId,boolean includeExt){return com.aistock.market.marketlifecycle.MarketEvidenceGate.local(()->{instruments.get(id);if(!"RAW".equals(basis))throw InstrumentQueryService.invalid();var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));LocalDate end=parse(to,today),start=parse(from,end.minusMonths(3));if(start.isAfter(end)||end.isAfter(today)||start.isBefore(end.minusMonths(maxMonths)))throw InstrumentQueryService.invalid();var requested=new Range(start.toString(),end.toString());
+  if(expanded!=null&&ExpandedDailyStore.PILOT.contains(id))return expandedDaily(id,start,end,requested,versionId,includeExt);
   Map<String,Object> v;
   if(versionId==null||versionId.isBlank())v=head(id);else {if(!versionId.matches("[a-fA-F0-9-]{36}"))throw InstrumentQueryService.invalid();v=repository.jdbc().queryForList("SELECT v.*,h.last_error_code FROM market_data_version v LEFT JOIN instrument_data_head h ON h.version_id=v.version_id WHERE v.version_id=? AND v.instrument_id=? AND v.price_basis='RAW'",versionId,id).stream().findFirst().orElseThrow(()->new BusinessException("RESOURCE_NOT_FOUND","版本不存在",HttpStatus.NOT_FOUND));}
   if(v!=null&&!tushareAccess.test(id)&&"tushare".equals(v.get("provider")))throw new BusinessException("RESOURCE_NOT_FOUND","版本不存在",HttpStatus.NOT_FOUND);
-  if(v==null)return new DailyResponse(id,"NO_DATA",null,null,"RAW",null,null,null,requested,null,"NO_DATA","UNKNOWN",null,"tech-v1",List.of(),"尚无已发布行情",List.of());
+  if(v==null)return new DailyResponse(id,"NO_DATA",null,null,"RAW",null,null,null,requested,null,"NO_DATA","UNKNOWN",null,"tech-v1",List.of(),"尚无已发布行情",List.of(),includeExt?ExtendedIndicators.FORMULA_VERSION:null);
   if(!"AVAILABLE".equals(v.get("status")))throw new BusinessException("MARKET_VERSION_UNAVAILABLE","该行情版本不可用",HttpStatus.UNPROCESSABLE_ENTITY);
-  String version=(String)v.get("version_id");com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(version);var bars=repository.bars(version);var points=indicators.calculate(bars);var visible=new ArrayList<MarketResponseMapper.DailyPoint>();for(int i=0;i<bars.size();i++){var b=bars.get(i);if(!b.date().isBefore(start)&&!b.date().isAfter(end))visible.add(MarketResponseMapper.point(b,points.get(i)));}
-  var fresh=freshness(bars,repository.calendar(version));String last=bars.isEmpty()?null:bars.get(bars.size()-1).date().toString();var actual=visible.isEmpty()?null:new Range(visible.get(0).date(),visible.get(visible.size()-1).date());return new DailyResponse(id,visible.isEmpty()?"EMPTY":"AVAILABLE",version,(String)v.get("provider"),"RAW",last,((java.time.LocalDateTime)v.get("fetched_at")).toInstant(ZoneOffset.UTC).toString(),fresh.expected()==null?null:fresh.expected().toString(),requested,actual,(String)v.get("quality"),fresh.state(),(String)v.get("last_error_code"),"tech-v1",fresh.missing(),fresh.state().equals("UNKNOWN")?"交易日历未覆盖当前检查范围，无法确认新鲜度":"按交易日历及每日更新时点核验",List.copyOf(visible));
+  String version=(String)v.get("version_id");com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(version);var bars=repository.bars(version);var points=indicators.calculate(bars);var ext=includeExt?extendedIndicators.calculate(bars):null;var visible=new ArrayList<MarketResponseMapper.DailyPoint>();for(int i=0;i<bars.size();i++){var b=bars.get(i);if(!b.date().isBefore(start)&&!b.date().isAfter(end))visible.add(ext==null?MarketResponseMapper.point(b,points.get(i)):MarketResponseMapper.point(b,points.get(i),ext.get(i)));}
+  var fresh=freshness(bars,repository.calendar(version));String last=bars.isEmpty()?null:bars.get(bars.size()-1).date().toString();var actual=visible.isEmpty()?null:new Range(visible.get(0).date(),visible.get(visible.size()-1).date());return new DailyResponse(id,visible.isEmpty()?"EMPTY":"AVAILABLE",version,(String)v.get("provider"),"RAW",last,((java.time.LocalDateTime)v.get("fetched_at")).toInstant(ZoneOffset.UTC).toString(),fresh.expected()==null?null:fresh.expected().toString(),requested,actual,(String)v.get("quality"),fresh.state(),(String)v.get("last_error_code"),"tech-v1",fresh.missing(),fresh.state().equals("UNKNOWN")?"交易日历未覆盖当前检查范围，无法确认新鲜度":"按交易日历及每日更新时点核验",List.copyOf(visible),includeExt?ExtendedIndicators.FORMULA_VERSION:null);
  });}
- private DailyResponse expandedDaily(String id,LocalDate start,LocalDate end,Range requested,String versionId){
+ private DailyResponse expandedDaily(String id,LocalDate start,LocalDate end,Range requested,String versionId,boolean includeExt){
   if(versionId!=null&&versionId.isBlank())versionId=null;
   if(versionId!=null&&!versionId.matches("[a-fA-F0-9-]{36}"))throw InstrumentQueryService.invalid();
   var snapshot=expanded.snapshot(id,versionId);
@@ -138,19 +145,20 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
    if(versionId!=null)throw new BusinessException("RESOURCE_NOT_FOUND","版本不存在",HttpStatus.NOT_FOUND);
    var head=expanded.head(id);
    return new DailyResponse(id,"NO_DATA",null,null,"RAW",null,null,null,requested,null,"NO_DATA","UNKNOWN",
-           head==null?null:head.error(),"tech-v1",List.of(),"尚无已发布日线",List.of());
+           head==null?null:head.error(),"tech-v1",List.of(),"尚无已发布日线",List.of(),includeExt?ExtendedIndicators.FORMULA_VERSION:null);
   }
   com.aistock.market.marketlifecycle.MarketEvidenceGate.raw(snapshot.version());
   var values=indicators.calculate(snapshot.bars());
+  var ext=includeExt?extendedIndicators.calculate(snapshot.bars()):null;
   var visible=new ArrayList<MarketResponseMapper.DailyPoint>();
   for(int index=0;index<snapshot.bars().size();index++){
    var bar=snapshot.bars().get(index);
-   if(!bar.date().isBefore(start)&&!bar.date().isAfter(end))visible.add(MarketResponseMapper.point(bar,values.get(index)));
+   if(!bar.date().isBefore(start)&&!bar.date().isAfter(end))visible.add(ext==null?MarketResponseMapper.point(bar,values.get(index)):MarketResponseMapper.point(bar,values.get(index),ext.get(index)));
   }
   var actual=visible.isEmpty()?null:new Range(visible.get(0).date(),visible.get(visible.size()-1).date());
   return new DailyResponse(id,visible.isEmpty()?"EMPTY":"AVAILABLE",snapshot.version(),snapshot.provider(),"RAW",
           snapshot.last().toString(),snapshot.fetchedAt().toString(),null,requested,actual,"OHLC_VALIDATED","UNKNOWN",
-          snapshot.error(),"tech-v1",List.of(),"使用新浪发布的未复权日线，交易日覆盖尚待独立日历核验",List.copyOf(visible));
+          snapshot.error(),"tech-v1",List.of(),"使用新浪发布的未复权日线，交易日覆盖尚待独立日历核验",List.copyOf(visible),includeExt?ExtendedIndicators.FORMULA_VERSION:null);
  }
  private LocalDate parse(String value,LocalDate fallback){try{return value==null?fallback:LocalDate.parse(value);}catch(java.time.format.DateTimeParseException e){throw InstrumentQueryService.invalid();}}
  private record Freshness(String state,LocalDate expected,List<String> missing){}

@@ -47,3 +47,7 @@ it('formats query time in Shanghai and degrades safely',()=>{
   expect(formatQueriedAt(null)).toBe('—')
   expect(formatQueriedAt('bad')).toBe('时间不可用')
 })
+
+it('uses Friday for Sunday across a year boundary',()=>{
+ expect(defaultQualityQuery(new Date('2023-01-01T04:00:00Z')).date).toBe('2022-12-30')
+})

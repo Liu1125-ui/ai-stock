@@ -14,6 +14,7 @@ export interface QualityMissing{instrumentId:string;reason:QualityReasonCode}
 export interface QualityTypeCoverage{securityType:QualitySecurityType;expectedCount:number;coveredCount:number;missingCount:number;coveragePercent:number|null}
 export interface FailedTaskQuery{type:'MARKET_REFRESH';state:'FAILED';createdFrom:string;createdTo:string;path:'/admin/tasks';query:string;link:string}
 export interface QualityReport {
+  lastOpenDate?:string|null
   queriedAt:string
   definitionVersion:typeof QUALITY_DEFINITION
   market:QualityMarket
@@ -138,7 +139,7 @@ export async function getQuality(query:QualityQuery):Promise<QualityReport> {
   const expectedQuery=`type=MARKET_REFRESH&state=FAILED&createdFrom=${date}&createdTo=${date}`
   check(failed.type==='MARKET_REFRESH'&&failed.state==='FAILED'&&failed.createdFrom===date&&failed.createdTo===date&&failed.path==='/admin/tasks'&&failed.query===expectedQuery&&failed.link==='/admin/tasks?'+expectedQuery)
   return {
-    queriedAt,definitionVersion:QUALITY_DEFINITION,market,date,expectedCount,coveredCount,missingCount,
+    lastOpenDate:raw.lastOpenDate==null?null:queryDate(raw.lastOpenDate),queriedAt,definitionVersion:QUALITY_DEFINITION,market,date,expectedCount,coveredCount,missingCount,
     coveragePercent:raw.coveragePercent as number|null,
     reasons,missing,bySecurityType,detailLimit,detailTruncated:raw.detailTruncated as boolean,
     failedTasks:{type:'MARKET_REFRESH',state:'FAILED',createdFrom:date,createdTo:date,path:'/admin/tasks',query:expectedQuery,link:'/admin/tasks?'+expectedQuery}

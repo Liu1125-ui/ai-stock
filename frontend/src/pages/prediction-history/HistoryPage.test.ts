@@ -80,3 +80,11 @@ it('keeps loading, failure, retry and result directly after the selected record'
  expect(w.find('details').exists()).toBe(false)
  w.unmount()
 })
+
+it('renders saved timestamps in Shanghai time across midnight',async()=>{
+  vi.mocked(api.predictionHistory).mockResolvedValue({total:1,page:1,size:10,items:[{...record,createdAt:'2026-12-18T23:52:00Z'}]})
+  const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+  await flushPromises()
+  expect(w.get('time[datetime="2026-12-18T23:52:00Z"]').text()).toContain('2026年12月19日 07:52')
+  w.unmount()
+})

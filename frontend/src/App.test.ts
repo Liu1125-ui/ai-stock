@@ -22,17 +22,26 @@ it('keeps all user destinations visible and groups admin destinations separately
  const w = mount(App,{global:{plugins:[ElementPlus],stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'},RouterView:true}}})
  try {
   await flushPromises()
-  const userNav = w.get('nav[aria-label="主导航"]')
-  expect(userNav.findAll('a').map(link=>link.attributes('href'))).toEqual(['/', '/watchlist', '/portfolio', '/simulation', '/backtest', '/comparisons', '/predictions', '/learn', '/ai', '/training', '/alerts', '/messages', '/feedback', '/announcements'])
+  const primary = w.get('#primary-navigation')
+  expect(primary.findAll('a').map(link=>link.attributes('href'))).toEqual(['/', '/watchlist', '/portfolio', '/simulation', '/#scanner', '/comparisons', '/backtest', '/predictions', '/ai', '/training', '/messages', '/alerts'])
+  expect(primary.text()).toContain('交易')
+  expect(primary.text()).toContain('研究')
+  expect(primary.text()).toContain('预测与AI')
+  const secondLevel = w.get('details.more-menu')
+  expect(secondLevel.findAll('a').map(link=>link.attributes('href'))).toEqual(['/learn', '/announcements', '/feedback', '/help'])
+  expect(secondLevel.text()).toContain('更多')
   expect(w.find('a[href="/help"]').exists()).toBe(true)
   expect(w.get('a[href="/profile"]').text()).toContain('个人中心')
+  expect(w.findAll('.mobile-tabbar a').map(link=>link.attributes('href'))).toEqual(['/', '/watchlist', '/portfolio', '/messages'])
+  expect(w.get('.mobile-quality').attributes('href')).toBe('/admin/data-quality')
   const admin = w.get('details.admin-menu')
   expect(admin.get('summary').text()).toContain('管理后台')
   expect(admin.findAll('a').map(link=>link.attributes('href'))).toEqual(['/admin/users','/admin/feedback','/admin/announcements','/admin/audits','/admin/models','/admin/tasks','/admin/data','/admin/data-quality','/admin/statistics'])
   auth.isAdmin = false
   await flushPromises()
   expect(w.find('details.admin-menu').exists()).toBe(false)
-  expect(w.text()).toContain('使用指南与最近浏览')
+  expect(w.find('.mobile-quality').exists()).toBe(false)
+  expect(w.text()).not.toContain('使用指南与最近浏览')
  }finally{w.unmount()}
 })
 
@@ -78,12 +87,32 @@ it('toggles the compact navigation for small screens',async()=>{
  }finally{w.unmount()}
 })
 
-it('keeps the help entry available before login',async()=>{
+it('keeps the help entry available before login and keeps guest topbar visible on mobile',async()=>{
  const auth=reactive({profile:null,isAdmin:false,refresh:vi.fn().mockResolvedValue(undefined)})
  vi.mocked(useAuthStore).mockReturnValue(auth as never)
  const w=mount(App,{global:{plugins:[ElementPlus],stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'},RouterView:true}}})
  try{
   await flushPromises()
   expect(w.get('a[href="/help"]').text()).toBe('使用说明')
+  expect(w.get('.topbar-right').classes()).toContain('guest')
+  expect(w.find('a[href="/login"]').exists()).toBe(true)
+ }finally{w.unmount()}
+})
+
+it('includes mobile drawer extras for quick search, account, dark mode, palette and admin links',async()=>{
+ const auth=reactive({profile:{userId:'admin',nickname:'管理员',experimentAllowed:false},isAdmin:true,refresh:vi.fn().mockResolvedValue(undefined)})
+ vi.mocked(useAuthStore).mockReturnValue(auth as never)
+ const w=mount(App,{global:{plugins:[ElementPlus],stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'},RouterView:true,ReadingTools:true,PersonalReview:true}}})
+ try{
+  await flushPromises()
+  const drawer=w.get('.mobile-drawer-extras')
+  expect(drawer.text()).toContain('全局快搜')
+  expect(drawer.text()).toContain('深色模式')
+  expect(drawer.text()).toContain('涨跌配色')
+  expect(drawer.text()).toContain('退出登录')
+  expect(drawer.find('a[href="/admin/tasks"]').exists()).toBe(true)
+  expect(drawer.find('a[href="/learn"]').exists()).toBe(true)
+  expect(w.findAll('[data-test="quote-palette"]')).toHaveLength(1)
+  expect(w.findAll('[data-test="restore-new-user-guide"]')).toHaveLength(1)
  }finally{w.unmount()}
 })

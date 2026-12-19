@@ -31,7 +31,12 @@ export function shanghaiToday(now=new Date()):string {
   const part=(type:string)=>parts.find(p=>p.type===type)?.value??''
   return part('year')+'-'+part('month')+'-'+part('day')
 }
-export function defaultQualityQuery(now=new Date()):QualityQuery{return {market:'SH',date:shanghaiToday(now)}}
+export function defaultQualityQuery(now=new Date()):QualityQuery{
+  const date=new Date(shanghaiToday(now)+'T00:00:00Z')
+  const day=date.getUTCDay()
+  if(day===0||day===6)date.setUTCDate(date.getUTCDate()-(day===0?2:1))
+  return {market:'SH',date:date.toISOString().slice(0,10)}
+}
 /** 前端查询前校验：市场枚举、合法日期、不晚于上海今天；返回空串表示通过。 */
 export function validateQualityQuery(query:{market:string;date:string},now=new Date()):string {
   if(!query||!(QUALITY_MARKETS as readonly string[]).includes(query.market))return '请选择市场（沪市 SH、深市 SZ 或港股 HK）'

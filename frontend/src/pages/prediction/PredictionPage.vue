@@ -28,9 +28,14 @@ const pendingId=ref<string|null>(null)
 const stock=computed(()=>String(route.params.id||''))
 const quoteOnly=computed(()=>stock.value==='HK00700')
 const owner=computed(()=>auth.profile?.userId||'')
-const supported=computed(()=>models.value.filter(model=>supportsFiveDayPrediction(model,stock.value)))
+const supported=computed(()=>{
+  const choices=models.value.filter(model=>supportsFiveDayPrediction(model,stock.value))
+  const native=choices.filter(model=>model.instruments.includes(stock.value))
+  return native.length?native:choices
+})
 const selectedModel=computed(()=>supported.value.find(model=>model.modelId===selected.value))
-const evaluationSummary=computed(()=>selectedModel.value?summarizeModelEvaluation(selectedModel.value,stock.value):null)
+const experimental=computed(()=>selectedModel.value?.experimentalInstruments?.includes(stock.value)===true)
+const evaluationSummary=computed(()=>selectedModel.value&&!experimental.value?summarizeModelEvaluation(selectedModel.value,stock.value):null)
 const marketBlocked=computed(()=>market.value?.state==='NO_DATA'||market.value?.state==='UNAVAILABLE')
 const canSubmit=computed(()=>!quoteOnly.value&&!!owner.value&&!busy.value&&(!!pending.value||!loading.value&&!marketBlocked.value&&!!selectedModel.value))
 const returnTarget=computed(()=>listReturn(route.query.from)||analysisReturn(route.query.from,stock.value)||{path:'/market/'+stock.value})
@@ -194,8 +199,9 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
         <el-form label-position="top" @submit.prevent="submit">
           <el-form-item label="预测模型">
             <el-select v-model="selected" :disabled="loading||busy||!!pending" placeholder="请选择已发布模型" aria-label="预测模型">
-              <el-option v-for="(model,index) in supported" :key="model.modelId" :value="model.modelId" :label="(model.recommended?'推荐模型':'备选模型 '+(index+1))+' · 预测未来 5 个交易日'"/>
+              <el-option v-for="(model,index) in supported" :key="model.modelId" :value="model.modelId" :label="(experimental?'通用 Transformer（实验）':model.recommended?'推荐模型':'备选模型 '+(index+1))+' · 预测未来 5 个交易日'"/>
             </el-select>
+            <p v-if="experimental" role="note">实验性跨股票预测，使用已发布的三股共享模型。提交时检查最近 60 个交易日及复权数据，尚未证明稳定优于收盘价不变基线。</p>
           </el-form-item>
           <section v-if="selectedModel" class="evaluation-summary" data-test="model-evaluation-summary" aria-labelledby="model-evaluation-heading">
             <h3 id="model-evaluation-heading">模型评价摘要</h3>

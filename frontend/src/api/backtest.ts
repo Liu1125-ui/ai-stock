@@ -1,10 +1,25 @@
 import {request} from './auth'
 
 /** F 批 25–28：策略配置、历史回测、回测分析与多策略对比。金额一律为整数分，费率一律为整数 ppm。 */
-export type StrategyKind='BUY_HOLD'|'DUAL_MA'
+export type StrategyKind='BUY_HOLD'|'DUAL_MA'|'MACD_CROSS'|'RSI_REVERSION'|'BOLL_BREAK'
 
 export interface StrategyFees{commissionPpm:number;minCommissionFen:number;stampPpm:number;transferPpm:number;slippagePpm:number}
-export interface StrategyParameters{shortWindow:number|null;longWindow:number|null}
+export interface StrategyParameters{
+  shortWindow:number|null
+  longWindow:number|null
+  fastWindow?:number|null
+  slowWindow?:number|null
+  signalWindow?:number|null
+  rsiPeriod?:number|null
+  oversold?:number|null
+  overbought?:number|null
+  bollPeriod?:number|null
+  bollK?:number|null
+  stopLossPpm?:number|null
+  takeProfitPpm?:number|null
+  trailingStopPpm?:number|null
+  positionRatioPpm?:number|null
+}
 
 export interface BacktestStrategy{
   strategyId:string
@@ -48,6 +63,7 @@ export interface BacktestTrade{
 }
 export interface BacktestSignal{date:string;action:'BUY'|'SELL';reason:string;executedDate:string|null;status:'EXECUTED'|'SKIPPED'}
 export interface EquityPoint{date:string;cashFen:number;positionQty:number;closeFen:number;equityFen:number;nav:string;drawdownPercent:string}
+export interface BenchmarkPoint{date:string;close:string;nav:string}
 export interface Recalculation{checkedTrades:number;passed:boolean}
 export interface BacktestMetrics{
   initialCapitalFen:number
@@ -65,6 +81,43 @@ export interface BacktestMetrics{
   lossCount:number
   flatCount:number
   winRatePercent:string|null
+  annualizedReturnPercent?:string|null
+  sharpeRatio?:string|null
+  profitLossRatio?:string|null
+  maxDrawdownDurationDays?:number|null
+  feeDragPercent?:string|null
+}
+export interface BacktestCoverage{
+  instrumentId:string
+  listingStatus:string
+  market:string|null
+  securityType:string
+  ipoDate:string|null
+  outDate:string|null
+  inDelistedCatalog:boolean
+  catalogListDate:string|null
+  catalogDelistDate:string|null
+  dataVersionId:string|null
+  versionCoverageStart:string|null
+  versionCoverageEnd:string|null
+  versionCoversRequestedStart:boolean
+  versionCoversRequestedEnd:boolean
+  normalBarCount:number
+  suspendedBarCount:number
+  firstBarDate:string|null
+  lastBarDate:string|null
+  industryName:string|null
+  industryCode:string|null
+  industryStandard:string|null
+  industrySnapshotDate:string|null
+  historicalIndustryAvailable:boolean
+  marketStockCount:number
+  ipoDateCoveredCount:number
+  delistedCatalogCount:number
+  industryCurrentMemberCount:number
+  industryHistoryRowCount:number
+  industryHistorySymbolCount:number
+  disclosures:string[]
 }
 export interface BacktestResult{
   runId:string
@@ -78,7 +131,12 @@ export interface BacktestResult{
   dataVersionId:string
   dataHash:string
   executionRuleVersion:string
+  coverage:BacktestCoverage|null
   createdAt:string
+  benchmarkCurve?:BenchmarkPoint[]|null
+  benchmarkReturnPercent?:string|null
+  excessReturnPercent?:string|null
+  benchmarkIndexId?:string|null
 }
 export interface BacktestSummary{
   runId:string

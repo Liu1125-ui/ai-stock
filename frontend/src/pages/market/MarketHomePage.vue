@@ -28,7 +28,7 @@ const filteredResults=computed(()=>results.value.filter(item=>!matches.value||ma
 const catalog=provideHomePredictionCatalog()
 const homeMode=computed(()=>prefs.value?.homeMode||'BEGINNER')
 const mainSections=computed(()=>homeMode.value==='PRO'?['search','overview','breadth']:homeMode.value==='BEGINNER'?['learning','overview','breadth','search']:['overview','breadth','search'])
-const activitySections=computed(()=>homeMode.value==='PRO'||homeMode.value==='RESEARCH'?['predictions','watchlist','messages']:['watchlist','predictions','messages'])
+const activitySections=computed(()=>homeMode.value==='RESEARCH'?['predictions','watchlist','messages']:['watchlist','predictions','messages'])
 watch(()=>auth.profile?.userId,id=>{if(id)void prefs.ensure(id).catch(()=>{})},{immediate:true})
 const initialFilters=marketFilters(route.query.market,route.query.category)
 const market=ref(initialFilters.market||''),category=ref(initialFilters.category||'')
@@ -217,22 +217,36 @@ function marketName(id:string){return id.startsWith('SH')?'沪市':id.startsWith
 async function loadWatchlist(){listError.value='';marketError.value='';try{await watchlist.load(1)}catch(e){listError.value=(e as Error).message;return}listLoaded.value=true;if(!watchlist.items.length){quotes.value={};return}try{const data=await summaries(watchlist.items.map(x=>x.instrumentId));quotes.value=Object.fromEntries(data.map(x=>[x.instrumentId,x]))}catch{marketError.value='行情暂不可用'}}
 async function add(id:string){busyId.value=id;listError.value='';try{await watchlist.add(id);await loadWatchlist()}catch(e){listError.value=(e as Error).message}finally{busyId.value=''}}
 async function remove(id:string){busyId.value=id;listError.value='';try{await watchlist.remove(id);delete quotes.value[id]}catch(e){listError.value=(e as Error).message}finally{busyId.value=''}}
+let scannerScrollTimer:ReturnType<typeof setTimeout>|undefined
+function scrollToScanner(){
+ if(route.hash!=='#scanner')return
+ clearTimeout(scannerScrollTimer)
+ scannerScrollTimer=setTimeout(()=>{
+  const target=document.getElementById('scanner')
+  if(!target)return
+  const reduced=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'})
+ },60)
+}
+watch(()=>route.hash,scrollToScanner)
 onMounted(()=>{
  const path=route.fullPath
- void Promise.all([loadSearch(query.value),loadWatchlist()]).then(()=>restoreListScroll(path))
-});onUnmounted(()=>{clearTimeout(timer);clearDailyPreparation();sequence++})
+ void Promise.all([loadSearch(query.value),loadWatchlist()]).then(()=>{restoreListScroll(path);scrollToScanner()})
+});onUnmounted(()=>{clearTimeout(timer);clearTimeout(scannerScrollTimer);clearDailyPreparation();sequence++})
 </script>
 <template>
   <main class="market-page">
-    <div class="home-title">
-      <h1>行情首页</h1>
-      <nav aria-label="首页快速定位"><a href="#stock-query">搜索证券</a><a href="#home-watchlist-heading">我的自选股</a></nav>
+    <div class="home-head">
+      <div class="home-title">
+        <h1>行情首页</h1>
+        <nav aria-label="首页快速定位"><a href="#stock-query">搜索证券</a><a href="#home-watchlist-heading">我的自选股</a></nav>
+      </div>
+      <section v-if="prefs.value" class="home-mode-hint" data-test="home-mode-hint" aria-label="当前首页优先设置">
+        <span>当前首页优先：<strong>{{ homeModeLabel(homeMode) }}</strong></span>
+        <router-link to="/profile">修改偏好</router-link>
+      </section>
     </div>
     <PreferenceOnboarding/>
-    <section v-if="prefs.value" class="home-mode-hint" data-test="home-mode-hint" aria-label="当前首页优先设置">
-      <span>当前首页优先：<strong>{{ homeModeLabel(homeMode) }}</strong></span>
-      <router-link to="/profile">修改偏好</router-link>
-    </section>
     <div class="market-layout" :data-home-mode="homeMode">
       <div class="market-main">
         <section v-if="mainSections.includes('learning')" class="market-panel home-learning" :class="{'main-leading': mainSections[0]==='learning'}" :style="{order: mainSections.indexOf('learning')}" data-test="home-learning-entry" aria-labelledby="home-learning-heading">
@@ -266,7 +280,7 @@ onMounted(()=>{
           </div>
           <button v-if="query" type="button" class="search-action" @click="clearSearch">清空</button>
           <button type="button" class="search-action" @click="closeSuggestions();search()">搜索</button>
-        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length" class="result-list"><StockScreen :items="results" @filter="matches=$event"/><article v-for="item in filteredResults" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><button type="button" class="retry-models" v-if="capability(item)==='暂无法确认'" @click="catalog.reload()">重试</button><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='暂无法确认'">模型列表加载失败，仍可查看行情。</small><small v-else-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else-if="!catalog.loading.value||item.forecastCapability==='UNAVAILABLE'">{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='仅看行情'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
+        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length && (homeMode!=='PRO' || searchQuery(query)||market||category)" class="result-list"><StockScreen :items="results" @filter="matches=$event"/><article v-for="item in filteredResults" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><button type="button" class="retry-models" v-if="capability(item)==='暂无法确认'" @click="catalog.reload()">重试</button><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='暂无法确认'">模型列表加载失败，仍可查看行情。</small><small v-else-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else-if="!catalog.loading.value||item.forecastCapability==='UNAVAILABLE'">{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='仅看行情'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><p v-else-if="homeMode==='PRO'&&!searchQuery(query)&&!market&&!category" class="search-idle">输入证券代码或名称开始搜索；也可使用上方“沪深全市场条件选股”。</p><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
       </div>
       <div class="home-activity" role="group" aria-label="近期动态">
         <section v-if="activitySections.includes('watchlist')" class="market-panel home-watchlist" :style="{order: activitySections.indexOf('watchlist')}" aria-labelledby="home-watchlist-heading">
@@ -278,7 +292,7 @@ onMounted(()=>{
           <p v-if="listLoaded&&!listError&&!watchlist.loading&&!watchlist.items.length" class="empty-note">
             自选股还是空的。搜索股票后可加入自选。<a href="#stock-query">去搜索股票</a>
           </p>
-          <WatchlistCards v-else :items="watchlist.items.slice(0,5)" :return-to="route.fullPath" :list-loading="watchlist.loading" :list-loaded="listLoaded&&!listError" :summaries="quotes" :market-error="marketError" :busy-id="busyId" @remove="remove"/>
+          <WatchlistCards v-else :items="watchlist.items.slice(0,12)" :return-to="route.fullPath" :list-loading="watchlist.loading" :list-loaded="listLoaded&&!listError" :summaries="quotes" :market-error="marketError" :busy-id="busyId" @remove="remove"/>
         <CloseReview v-if="listLoaded&&!listError&&!marketError&&!watchlist.loading" :quotes="watchlist.items.map(i=>quotes[i.instrumentId]).filter((q):q is Summary=>!!q)"/>
         </section>
         <RecentPredictions v-if="activitySections.includes('predictions')" :style="{order: activitySections.indexOf('predictions')}"/>
@@ -300,25 +314,16 @@ onMounted(()=>{
 .capability[data-state="可预测"]{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface))}
 .capability[data-state="日线准备中"]{color:light-dark(#875310,#ffcf89);background:light-dark(#fff2dd,#42331d)}
 
-.home-watchlist{container-type:inline-size;min-width:0}
-.home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:12px;overflow-wrap:break-word}
+.home-watchlist{min-width:0}
 .home-watchlist :deep(.watch-cards){grid-template-columns:minmax(0,1fr)}
 .home-watchlist :deep(.watch-card > *){min-width:0}
-.home-watchlist :deep(.live-quote),.home-watchlist :deep(.watch-price){text-align:right}
-.home-watchlist :deep(.live-quote small){display:block;font-size:13px;line-height:1.5}
-.home-watchlist :deep(.stock-code){white-space:nowrap}
-.home-watchlist :deep(.watch-actions){grid-column:1/-1}
-@container (max-width:310px){
- .home-watchlist :deep(.watch-card){grid-template-columns:minmax(0,1fr)}
- .home-watchlist :deep(.live-quote),.home-watchlist :deep(.watch-price){text-align:left}
-}
-.market-page{max-width:1230px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}
+.market-page{max-width:1360px;margin:auto;padding:36px 24px 80px}.market-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(400px,.95fr);gap:24px}.market-page h1{font-size:30px;margin:0 0 20px}.market-panel{background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px;box-shadow:0 8px 28px rgba(35,60,110,.04)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h2{font-size:20px;margin:0 0 16px}.section-head span{font-size:13px;color:var(--muted)}.search-label{display:block;font-weight:600;margin:4px 0 8px}.result-list{margin-top:18px}.result-row{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--border);padding:16px 0}.result-row strong,.result-row span,.result-row small{display:block}.result-row span,.result-row small{color:var(--muted)}.row-actions{display:flex;align-items:center;gap:12px;white-space:nowrap;flex-wrap:wrap}.market-main,.home-activity{min-width:0}.home-activity>:first-child{margin-top:0}.guide{color:var(--muted);padding-block:8px}.guide summary{color:var(--ink);cursor:pointer;min-height:44px;align-content:center;font-weight:600}.empty-note{color:var(--muted);margin-bottom:0}.empty-note a{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:8px}@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.market-page{padding:24px 16px}.result-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.market-panel{padding:18px}}
 .home-title,.home-title nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .home-title{justify-content:space-between;margin-bottom:18px}
 .home-title h1{margin:0;font-size:26px}
 .home-title a{font-size:14px;padding:9px 4px}
 .home-title a:hover{text-decoration:underline}
-.market-page{padding-top:18px;font-variant-numeric:tabular-nums}
+.market-page{padding-top:18px;max-width:1360px;font-variant-numeric:tabular-nums}
 .market-layout{gap:20px;align-items:start}
 .home-activity{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .home-activity>section,.market-main :deep(.index-overview),.market-main>.market-panel{
@@ -339,9 +344,44 @@ onMounted(()=>{
 .search-controls>button:hover{filter:brightness(.92)}
 #stock-query{border-radius:10px;background:var(--canvas);scroll-margin-top:90px}
 #home-watchlist-heading{scroll-margin-top:90px}
-.home-watchlist :deep(.watch-card){border:0;border-top:1px solid var(--border);border-radius:0;padding:14px 0}
-.home-watchlist :deep(.watch-card:first-child){border-top:0;padding-top:0}
+.home-watchlist :deep(.watch-card){border:0;border-top:1px solid var(--border);border-radius:0;padding:9px 0}
+.home-watchlist :deep(.watch-card:first-child){border-top:0;padding-top:2px}
+.home-watchlist :deep(.view-toolbar){display:none}
+@media(max-width:900px){.market-layout{grid-template-columns:minmax(0,1fr)}}
 .result-row:hover{background:var(--canvas)}
+.market-page{padding-top:8px}
+.home-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.home-title{margin-bottom:0}
+.home-title h1{font-size:24px}
+.home-mode-hint{padding:2px 10px;margin:0;font-size:12px;border-radius:8px}
+.home-mode-hint a{min-height:28px}
+@media(max-width:620px){.home-head{align-items:flex-start}.home-mode-hint{width:100%}}
+@media(min-width:901px){
+ .market-layout[data-home-mode="PRO"] .market-main{gap:12px}
+ .market-layout[data-home-mode="PRO"] .market-main>.market-panel{margin-top:0}
+ .market-layout[data-home-mode="PRO"] .market-main>.main-leading{padding:10px 16px}
+ .market-layout[data-home-mode="PRO"] .market-main>.main-leading>.section-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:-1px;padding:0;border:0}
+ .market-layout[data-home-mode="PRO"] .market-main>.main-leading .catalogue-filters{margin-bottom:6px}
+ .market-layout[data-home-mode="PRO"] .market-main>.main-leading .search-idle{margin:6px 0 0}
+ .market-layout[data-home-mode="PRO"] .market-main>.market-panel.breadth{padding:12px 18px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.breadth-head h2){font-size:16px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.breadth-head button){min-height:30px;padding:2px 10px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.breadth-compact){margin:0 0 4px;font-size:12px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.counts){margin:6px 0}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.count){padding:6px 8px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.count strong){font-size:1.25rem;line-height:1.25}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.temperature-bar){margin:2px 0 8px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-overview){padding:10px 16px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-overview h2){font-size:16px;margin-bottom:0}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-overview .overview-status){margin-bottom:4px;font-size:12px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-grid){gap:10px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-card){padding:6px 12px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-card h3){font-size:13px;margin-bottom:1px}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-card .points){font-size:21px;line-height:1.25}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-card .change){margin:1px 0}
+ .market-layout[data-home-mode="PRO"] .market-main :deep(.index-card .meta){line-height:1.3}
+}
+.search-idle{margin:12px 0 0;color:var(--muted);font-size:13px}
 @media(max-width:600px){
  .home-activity>section,.market-main :deep(.index-overview),.market-main>.market-panel{padding:14px}
  .home-title h1{font-size:22px}

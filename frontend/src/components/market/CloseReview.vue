@@ -122,6 +122,7 @@ async function load(background=false){
   <small v-if="automatic">北京时间周一至周五 20:00 至午夜，首页可见时每 15 分钟检查一次。仅更新本页，不发送邮件。</small>
   <p v-if="status" role="status">{{status}}</p>
   <button v-if="date" type="button" :aria-expanded="opened" @click="expand">{{opened?'收起':'查看'}}收盘复盘 · {{date}}</button>
+  <router-link class="review-page-link" to="/review">一页式 3 分钟复盘 →</router-link>
   <div v-if="opened">
    <p>本页沪深自选 · 上涨 {{rows.filter(r=>r.value>0).length}} · 下跌 {{rows.filter(r=>r.value<0).length}} · 平盘 {{rows.filter(r=>!r.value).length}} · 未计入 {{stocks.length-rows.length}}</p>
    <small>按本页最近收盘日统计，其他日期和缺少涨跌幅的股票不计入。</small>
@@ -140,6 +141,7 @@ async function load(background=false){
 .close-review label,.close-review small{display:block;margin-bottom:8px}
 .close-review{margin-block:12px;line-height:1.6;overflow-wrap:anywhere}
 button{min-height:42px;max-width:100%;padding:6px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.review-page-link{display:inline-flex;align-items:center;min-height:42px;margin-left:8px;font-size:13px;font-weight:600;color:var(--accent)}
 ul{padding:0}
 li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
 small{color:var(--muted)}

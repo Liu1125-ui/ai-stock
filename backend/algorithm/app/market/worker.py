@@ -10,7 +10,10 @@ def main():
     try:
         command=json.loads(sys.stdin.read(4096))
         name=command.get('provider')
-        if name=='baostock':
+        if name=='baostock-expanded':
+            from .mainland_daily import MainlandDaily
+            provider=MainlandDaily()
+        elif name=='baostock':
             provider=BaostockProvider()
         elif name=='akshare' and os.environ.get('AKSHARE_COLLECTION_ENABLED','false').lower()=='true':
             from .akshare_source import AkshareProvider

@@ -93,3 +93,5 @@ futu-live-quote.py 在 Windows 本机连接已登录的富途 OpenD（127.0.0.1:
 装有 futu-api 的 Python 环境可运行 python scripts/futu-live-quote.py。默认把报价和连接状态送往本机行情服务映射端口 18082。可加 --seconds 30 做短时测试。终止采集后页面会标记失联并保留最后报价。首版快照保存在行情进程内存，服务重启后由下一次采集重新填充。行情接口仍要求登录，OpenD 和写入端口用于本机试点。
 
 日常使用「启动系统.cmd」会在所有基础服务就绪后启动或复用采集器。启动脚本使用 aiStock 的 .venv-model 和项目运行目录 runtime/futu-live-sdk，采集日志保存在 runtime/futu-live-collector.log。
+
+upgrade-legacy-prediction-v21.py：旧 V21 预测库（旧链 V21 为 AKShare 引用脚本）兼容升级工具。默认只读预检并输出计划；加 --apply 在已由现行预测服务迁移到 V26 的空目标库内，按表拷贝旧库 31 张业务表数据（跳过 flyway_schema_history，新增可空列保持 NULL），逐表核对行数，重跑识别已升级只核对。禁止操作 stock_prediction、禁止同名库，不修改校验值或历史，不删除旧库。凭据用 MYSQL_ROOT_PASSWORD 或 --secret-file，不在命令行打印。说明见 docs/I批-I9-旧V21升级说明.md。

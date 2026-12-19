@@ -80,3 +80,12 @@ it.each([
  if(value)expect(summary).toContain('1.00%')
  w.unmount()
 })
+
+it('shows Shanghai timestamps and explains price adjustment',async()=>{
+ vi.mocked(api.verificationHistory).mockResolvedValue(history() as any)
+ const {w}=mounted()
+ await flushPromises()
+ expect(w.get('option').text()).toContain('2026年10月9日 21:00')
+ expect(w.get('caption').text()).toContain('未复权收盘价')
+ w.unmount()
+})

@@ -1,11 +1,11 @@
 import {request} from './auth'
 import type {ModelEvaluation} from './models'
-export interface PublishedModel{modelId:string;artifactId:string;window:number;horizon:number;instruments:string[];recommended:boolean;featureDefinition:string;trainingCutoff:string;evaluation?:ModelEvaluation;createdAt?:string;holdout?:{from:string;through:string}}
+export interface PublishedModel{modelId:string;artifactId:string;window:number;horizon:number;instruments:string[];experimentalInstruments?:string[];recommended:boolean;featureDefinition:string;trainingCutoff:string;evaluation?:ModelEvaluation;createdAt?:string;holdout?:{from:string;through:string}}
 // Shared display eligibility; the prediction service still validates publication and fresh inputs on submit.
-export const supportsFiveDayPrediction=(model:PublishedModel,instrumentId:string)=>model.horizon===5&&model.instruments.includes(instrumentId)
+export const supportsFiveDayPrediction=(model:PublishedModel,instrumentId:string)=>model.horizon===5&&(model.instruments.includes(instrumentId)||model.experimentalInstruments?.includes(instrumentId)===true)
 export interface PredictionInput{operationId:string;modelId:string;instrumentId:string;horizon:number}
 export interface PredictionPoint{step:number;targetDate:string;ratio:string;referencePrice:string}
-export interface PredictionRecord{predictionId:string;operationId:string;modelId:string;instrumentId:string;horizon:number;state:'RUNNING'|'SUCCEEDED'|'FAILED';errorCode:string|null;hidden:boolean;createdAt:string;expiresAt:string;modelSnapshot:{artifactId:string;manifestHash:string;checkpointHash:string;revision:number;manifest:{trainingCutoff:string}};snapshot:null|{input:{provider?:string;inputVersionId:string;rawVersionId:string;inputHash:string;rawContentHash:string;originDate:string;originRawClose:string};prediction:{points:PredictionPoint[];publicationRevision:number;referenceBasis:string}}}
+export interface PredictionRecord{predictionId:string;operationId:string;modelId:string;instrumentId:string;horizon:number;state:'RUNNING'|'SUCCEEDED'|'FAILED';errorCode:string|null;hidden:boolean;createdAt:string;expiresAt:string;modelSnapshot:{artifactId:string;manifestHash:string;checkpointHash:string;revision:number;manifest:{trainingCutoff:string}};snapshot:null|{input:{provider?:string;inputVersionId:string;rawVersionId:string;inputHash:string;rawContentHash:string;originDate:string;originRawClose:string};prediction:{experimentalGeneral?:boolean;points:PredictionPoint[];publicationRevision:number;referenceBasis:string}}}
 export interface PredictionHistory{items:PredictionRecord[];total:number;page:number;size:number}
 export const publishedModels=()=>request<{items:PublishedModel[];headRevision:number}>('/models')
 export const createPrediction=(body:PredictionInput)=>request<PredictionRecord>('/predictions','POST',body)

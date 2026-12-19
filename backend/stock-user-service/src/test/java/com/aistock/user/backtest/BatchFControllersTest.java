@@ -55,12 +55,19 @@ class BatchFControllersTest {
                 "2026-01-05","2026-01-09",1_000_000L,new StrategyFees(100,500,1000,20,10),new StrategyParameters(2,3),
                 Instant.parse("2026-09-30T00:00:00Z"));
     }
+    private static BacktestCoverage coverage(){
+        return new BacktestCoverage("SH600030","ACTIVE","SH","STOCK","2010-01-04",null,false,null,null,
+                "v1","2024-01-02","2026-12-16",true,true,3,0,"2026-01-05","2026-01-07",
+                "货币金融服务","J66","证监会行业分类","2026-12-14",false,5226,5223,371,5223,12944,5946,
+                List.of("偏差披露：本次为单标的路径回测，存在幸存者偏差。"));
+    }
     private static BacktestResult result(){
         BacktestMetrics metrics=new BacktestMetrics(1_000_000L,1_080_000L,0L,0L,0L,"8.0000","1.080000","16.0519",
                 2080L,2L,1L,1L,0L,0L,"100.0000");
         return new BacktestResult(UUID.fromString("33333333-3333-3333-3333-333333333333"),strategy(),metrics,List.of(),
                 List.of(new EquityPoint("2026-01-05",1_000_000L,0L,1100L,1_000_000L,"1.000000","0.0000")),List.of(),
-                new Recalculation(0,true),List.of(),"v1","a".repeat(64),"next-open-lot100-t1-v1",Instant.parse("2026-09-30T00:00:00Z"));
+                new Recalculation(0,true),List.of(),"v1","a".repeat(64),"next-open-lot100-t1-v1",coverage(),
+                Instant.parse("2026-09-30T00:00:00Z"));
     }
     private static String strategyBody(String id,String kind,String params){
         return "{\"strategyId\":\""+id+"\",\"name\":\"双均线\",\"kind\":\""+kind+"\",\"instrumentId\":\"SH600030\","
@@ -183,7 +190,10 @@ class BatchFControllersTest {
                 .andExpect(jsonPath("$.data.items[0].totalReturnPercent").value("8.0000"));
         mvc.perform(get("/api/v1/users/me/backtests/"+runId).principal(token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.runId").value(runId.toString()))
-                .andExpect(jsonPath("$.data.recalculation.passed").value(true));
+                .andExpect(jsonPath("$.data.recalculation.passed").value(true))
+                .andExpect(jsonPath("$.data.coverage.instrumentId").value("SH600030"))
+                .andExpect(jsonPath("$.data.coverage.normalBarCount").value(3))
+                .andExpect(jsonPath("$.data.coverage.historicalIndustryAvailable").value(false));
         mvc.perform(post("/api/v1/users/me/backtests/compare").principal(token).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"runIds\":[\""+runId+"\",\""+UUID.fromString("44444444-4444-4444-4444-444444444444")+"\"]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.comparable").value(true))

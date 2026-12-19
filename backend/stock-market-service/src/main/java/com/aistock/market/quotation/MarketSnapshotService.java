@@ -1,6 +1,7 @@
 package com.aistock.market.quotation;
 
 import com.aistock.market.quotation.MarketResponseMapper.DailyPoint;
+import com.aistock.market.indicator.ExtendedIndicators;
 import com.aistock.market.indicator.TechnicalIndicators;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -30,6 +31,7 @@ public class MarketSnapshotService {
     private static final String STOCK = "^(SH|SZ)[0-9]{6}$";
     private final JdbcTemplate jdbc;
     private final TechnicalIndicators indicators;
+    private final ExtendedIndicators extendedIndicators = new ExtendedIndicators();
 
     public MarketSnapshotService(JdbcTemplate jdbc, TechnicalIndicators indicators) {
         this.jdbc = jdbc;
@@ -88,8 +90,9 @@ public class MarketSnapshotService {
             var rows = bars.get(entry.instrumentId());
             if (rows == null || rows.isEmpty()) continue;
             var points = indicators.calculate(rows);
+            var ext = extendedIndicators.calculate(rows);
             var visible = new ArrayList<DailyPoint>(rows.size());
-            for (int i = 0; i < rows.size(); i++) visible.add(MarketResponseMapper.point(rows.get(i), points.get(i)));
+            for (int i = 0; i < rows.size(); i++) visible.add(MarketResponseMapper.point(rows.get(i), points.get(i), ext.get(i)));
             series.put(entry.instrumentId(), new Series(entry.instrumentId(), entry.name(), entry.verified(), List.copyOf(visible)));
         }
         return new Snapshot(latest.toString(), List.copyOf(directory), Collections.unmodifiableMap(series), System.currentTimeMillis());

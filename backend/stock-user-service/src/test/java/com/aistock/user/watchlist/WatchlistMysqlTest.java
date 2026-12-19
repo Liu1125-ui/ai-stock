@@ -1,6 +1,15 @@
 package com.aistock.user.watchlist;
 import com.aistock.user.support.AuthDatabaseFixture;import java.time.Instant;import java.util.UUID;import java.util.concurrent.*;import org.junit.jupiter.api.*;import static org.junit.jupiter.api.Assertions.*;
 @Tag("mysql")class WatchlistMysqlTest{
+ @Test void heldStockWithoutWatchlistIsPreparedFirst(){
+  var f=new AuthDatabaseFixture();var a=UUID.randomUUID();user(f,a);
+  var now=f.clock().instant();
+  new WatchlistRepository(f.jdbc()).add(a,"SH600001",now);
+  f.jdbc().update("INSERT INTO position VALUES (?,?,?,1,10,1,now(),now())",UUID.randomUUID().toString(),a.toString(),"SH600005");
+  var q=new WatchlistMarketQueue(f.jdbc());q.enqueueActive(now,5);
+  var items=q.due(now,5);
+  assertEquals(2,items.size());assertTrue(items.get(0).position());assertEquals("SH600005",items.get(0).instrumentId());
+ }
  void user(AuthDatabaseFixture f,UUID id){f.jdbc().update("INSERT INTO user_account(user_id,email,email_normalized,email_verified_at,password_hash,role_code,status,nickname,credential_version,created_at) VALUES (?,?,?,?,?,'USER','ENABLED','tester',1,?)",id.toString(),id+"@example.com",id+"@example.com",java.sql.Timestamp.from(f.clock().instant()),"$2a$12$"+"a".repeat(53),java.sql.Timestamp.from(f.clock().instant()));}
  @Test void deletingOwnInstrumentDoesNotDeleteAnotherUsersRow(){var f=new AuthDatabaseFixture();var a=UUID.randomUUID();var b=UUID.randomUUID();user(f,a);user(f,b);var repo=new WatchlistRepository(f.jdbc());repo.add(a,"SH600030",f.clock().instant());repo.add(b,"SH600030",f.clock().instant());repo.delete(a,"SH600030");assertEquals(0,repo.count(a));assertEquals(1,repo.count(b));repo.delete(a,"SH600030");assertEquals(1,repo.count(b));}
  @Test void concurrentDuplicateAddReturnsOriginalCreatedAt()throws Exception{var f=new AuthDatabaseFixture();var a=UUID.randomUUID();user(f,a);var repo=new WatchlistRepository(f.jdbc());var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);try{var x=pool.submit(()->{barrier.await();return repo.add(a,"SH600030",Instant.parse("2026-09-01T00:00:00Z"));});var y=pool.submit(()->{barrier.await();return repo.add(a,"SH600030",Instant.parse("2026-09-02T00:00:00Z"));});assertEquals(x.get(10,TimeUnit.SECONDS),y.get(10,TimeUnit.SECONDS));assertEquals(1,repo.count(a));}finally{pool.shutdownNow();}}

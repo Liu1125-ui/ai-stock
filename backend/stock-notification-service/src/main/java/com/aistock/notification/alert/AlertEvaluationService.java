@@ -22,8 +22,17 @@ import static com.aistock.notification.alert.AlertEvaluationRecords.*;import com
   if(!e.tradeDate().isAfter(((java.sql.Date)row.get("effective_after_date")).toLocalDate()))return result(r,"SKIPPED_NOT_EFFECTIVE",null,null);
   store.checkedTradeDate(r.operationId(),e.tradeDate());
   var old=repo.jdbc().queryForList("select trigger_id from alert_trigger where owner_id=? and instrument_id=? and rule_id=? and trade_date=?",owner.toString(),e.instrumentId(),r.ruleId().toString(),e.tradeDate());if(!old.isEmpty())return result(r,"ALREADY_TRIGGERED",UUID.fromString((String)old.get(0).get("trigger_id")),null);
-  String condition=(String)row.get("condition_code");boolean price=condition.startsWith("PRICE_");if(price&&!"VERIFIED".equals(e.priceState())||!price&&!"VERIFIED".equals(e.changeState()))return result(r,"EVIDENCE_UNAVAILABLE",null,price?"PRICE_"+e.priceState():e.changeState());
-  BigDecimal threshold=(BigDecimal)row.get("threshold_value");if(!AlertComparator.matches(condition,threshold,e.rawClose()==null?null:new BigDecimal(e.rawClose()),e.previousBackwardClose()==null?null:new BigDecimal(e.previousBackwardClose()),e.currentBackwardClose()==null?null:new BigDecimal(e.currentBackwardClose())))return result(r,"NOT_MET",null,null);
+  String condition=(String)row.get("condition_code");
+  boolean price=condition.startsWith("PRICE_");
+  boolean cost=condition.startsWith("COST_");
+  boolean tech=condition.startsWith("ABOVE_MA")||condition.startsWith("BELOW_MA")||"AMOUNT_SURGE".equals(condition);
+  if(tech)return result(r,"EVIDENCE_UNAVAILABLE",null,"EXTENDED_EVIDENCE_PENDING");
+  if((price||cost)&&!"VERIFIED".equals(e.priceState())||(!price&&!cost)&&!"VERIFIED".equals(e.changeState()))return result(r,"EVIDENCE_UNAVAILABLE",null,(price||cost)?"PRICE_"+e.priceState():e.changeState());
+  BigDecimal threshold=(BigDecimal)row.get("threshold_value");
+  boolean matched=cost
+   ?AlertComparator.matchesExtended(condition,threshold,e.rawClose()==null?null:new BigDecimal(e.rawClose()),null,null,null,null,(BigDecimal)row.get("reference_price"))
+   :AlertComparator.matches(condition,threshold,e.rawClose()==null?null:new BigDecimal(e.rawClose()),e.previousBackwardClose()==null?null:new BigDecimal(e.previousBackwardClose()),e.currentBackwardClose()==null?null:new BigDecimal(e.currentBackwardClose()));
+  if(!matched)return result(r,"NOT_MET",null,null);
   var trigger=UUID.randomUUID();var now=clock.instant();var snapshot=new Snapshot(r.ruleId(),owner,e.instrumentId(),revision,condition,threshold.stripTrailingZeros().toPlainString(),e.tradeDate(),e,now);
   repo.jdbc().update("insert into alert_trigger(trigger_id,owner_id,instrument_id,rule_id,trade_date,rule_revision,snapshot_json,created_at) values(?,?,?,?,?,?,?,?)",trigger.toString(),owner.toString(),e.instrumentId(),r.ruleId().toString(),e.tradeDate(),revision,store.json(snapshot),Timestamp.from(now));repo.jdbc().update("insert into inbox_message(message_id,trigger_id,owner_id,created_at) values(?,?,?,?)",UUID.randomUUID().toString(),trigger.toString(),owner.toString(),Timestamp.from(now));mail.capture(trigger,owner,r.ruleId(),revision,account,now);return result(r,"TRIGGERED",trigger,null);
  }

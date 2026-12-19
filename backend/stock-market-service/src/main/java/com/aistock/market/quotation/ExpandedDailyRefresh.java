@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@ConditionalOnProperty(name = "aistock.market.expanded-daily-refresh-enabled", havingValue = "true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${MARKET_MAINLAND_DAILY_ENABLED:false}' == 'true' or '${aistock.market.expanded-daily-refresh-enabled:false}' == 'true'")
 public class ExpandedDailyRefresh {
     private static final Logger LOG = LoggerFactory.getLogger(ExpandedDailyRefresh.class);
     private static final String ZONE = "Asia/Shanghai";
@@ -30,6 +30,15 @@ public class ExpandedDailyRefresh {
     private final ExpandedDailyStore store;
     private final AlgorithmCollectorClient collector;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Value("${MARKET_MAINLAND_DAILY_ENABLED:false}")
+    private boolean mainland;
+    @org.springframework.beans.factory.annotation.Value("${aistock.market.expanded-daily-refresh-enabled:false}")
+    private boolean legacy;
+
+    private List<String> instruments() {
+        return ExpandedDailyStore.PILOT.stream()
+            .filter(id -> legacy || (mainland && !id.startsWith("HK"))).toList();
+    }
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(task,"expanded-daily-refresh"));
 
     public ExpandedDailyRefresh(ExpandedDailyStore store, AlgorithmCollectorClient collector, Clock clock) {
@@ -53,10 +62,10 @@ public class ExpandedDailyRefresh {
         if (now.getDayOfWeek().getValue() <= DayOfWeek.FRIDAY.getValue() && now.getHour() == 21
                 && now.getMinute() < 16) return;
         var through = now.getHour() >= 21 ? now.toLocalDate() : now.toLocalDate().minusDays(1);
-        for (String id : ExpandedDailyStore.PILOT) {
+        for (String id : instruments()) {
             if (Thread.currentThread().isInterrupted()) return;
             var head = store.head(id);
-            if (head == null || head.version() == null) refreshSafely(id, through);
+            if (head == null || head.version() == null || (mainland && !id.startsWith("HK") && head.last().isBefore(through))) refreshSafely(id, through);
         }
     }
 
@@ -64,7 +73,7 @@ public class ExpandedDailyRefresh {
     public void refreshEvening() {
         var today = LocalDate.now(clock.withZone(ZoneId.of(ZONE)));
         worker.execute(() -> {
-            for (String id : ExpandedDailyStore.PILOT) {
+            for (String id : instruments()) {
                 if (Thread.currentThread().isInterrupted()) return;
                 refreshSafely(id, today);
             }
@@ -83,7 +92,9 @@ public class ExpandedDailyRefresh {
         LocalDate from = through.minusYears(1).minusDays(30);
         Instant checked = clock.instant();
         String operation = UUID.randomUUID().toString();
-        var result = collector.collectExpanded(operation, id, from, through);
+        boolean domestic = mainland && !id.startsWith("HK");
+        var result = domestic ? collector.collectMainland(operation,id,from,through)
+                              : collector.collectExpanded(operation, id, from, through);
         var candidate = result.candidate();
         if (candidate == null) {
             var state = result.state();
@@ -92,13 +103,13 @@ public class ExpandedDailyRefresh {
         }
         if (!operation.equals(result.operationId()) || !"AVAILABLE".equals(result.state())
                 || !operation.equals(candidate.operationId()) || !id.equals(candidate.instrumentId())
-                || !ExpandedDailyStore.PROVIDER.equals(candidate.provider()) || !"RAW".equals(candidate.priceBasis())
+                || !(domestic ? "baostock" : ExpandedDailyStore.PROVIDER).equals(candidate.provider()) || !"RAW".equals(candidate.priceBasis())
                 || candidate.fetchedAt() == null || candidate.fetchedAt().isBefore(checked.minusSeconds(60))
                 || candidate.fetchedAt().isAfter(clock.instant().plusSeconds(60)) || !valid(candidate.bars(), from, through)) {
             failed(id, "SOURCE_INVALID", checked);
             return;
         }
-        if (store.publish(id, candidate.bars(), candidate.fetchedAt(), checked)) {
+        if (store.publish(id, candidate.bars(), candidate.fetchedAt(), checked,candidate.provider())) {
             LOG.info("Expanded daily published for {} through {}", id, candidate.bars().get(candidate.bars().size()-1).date());
         } else failed(id, "SOURCE_COVERAGE_REGRESSION", checked);
     }

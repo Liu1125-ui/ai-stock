@@ -27,6 +27,11 @@ public class ModelControllers {
         card.put("modelId",v.modelId());
         card.put("artifactId",v.artifactId());
         card.put("window",60);
+        if (!GeneralScope.STOCKS.isEmpty() && GeneralScope.includes(v, GeneralScope.STOCKS.iterator().next())) {
+            var extra = new TreeSet<>(GeneralScope.STOCKS);
+            v.manifest().path("instruments").forEach(stock -> extra.remove(stock.asText()));
+            card.put("experimentalInstruments", extra);
+        }
         card.put("horizon",5);
         card.put("instruments",v.manifest().path("instruments"));
         card.put("featureDefinition",v.manifest().path("featureDefinition"));

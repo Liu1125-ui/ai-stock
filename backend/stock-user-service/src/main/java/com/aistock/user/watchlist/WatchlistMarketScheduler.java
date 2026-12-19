@@ -20,5 +20,9 @@ public interface WatchlistMarketScheduler {
     ApiResponse<Map<String,String>> dailyPreparation(@RequestParam("ids") String ids,
             @RequestHeader("X-Service-Token") String token);
 
-    record Job(String instrumentId, LocalDate targetDate, String key) {}
+    record Job(String instrumentId, LocalDate targetDate, String key, String origin) {
+        public Job(String instrumentId, LocalDate targetDate, String key) {
+            this(instrumentId,targetDate,key,"WATCHLIST");
+        }
+    }
 }

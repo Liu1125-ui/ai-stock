@@ -3,9 +3,10 @@ import {ref,reactive,computed,watch,onUnmounted} from 'vue'
 import {useAuthStore} from '../../../stores/auth'
 import * as api from '../../../api/marketQuality'
 import type {QualityMarket,QualityQuery,QualityReport} from '../../../api/marketQuality'
-import {MARKET_OPTIONS,REASON_ORDER,defaultQualityQuery,validateQualityQuery,formatQueriedAt,formatCoverage,coverageWidth,reasonLabel,reasonNote,marketLabel,securityTypeLabel} from './qualityPresentation'
+import {MARKET_OPTIONS,REASON_ORDER,shanghaiToday,defaultQualityQuery,validateQualityQuery,formatQueriedAt,formatCoverage,coverageWidth,reasonLabel,reasonNote,marketLabel,securityTypeLabel} from './qualityPresentation'
 const auth=useAuthStore()
 const initial=defaultQualityQuery()
+const calendarNote=ref('')
 const draft=reactive({market:initial.market as string,date:initial.date})
 const applied=ref<QualityQuery>({...initial})
 const report=reactive<{data:QualityReport|null;busy:boolean;error:string;stale:boolean}>({data:null,busy:false,error:'',stale:false})
@@ -15,7 +16,7 @@ const canRead=computed(()=>auth.profile?.role==='ADMIN'&&!denied.value)
 const staleNote=computed(()=>report.stale&&report.data?' · 尚未刷新，以下保留上次成功查询结果（查询时间 '+formatQueriedAt(report.data.queriedAt)+'）。':'')
 let alive=true,epoch=0
 function identity(){return auth.profile?auth.profile.userId+':'+auth.profile.role:''}
-function clear(){epoch++;Object.assign(report,{data:null,busy:false,error:'',stale:false})}
+function clear(){calendarNote.value='';epoch++;Object.assign(report,{data:null,busy:false,error:'',stale:false})}
 function messageOf(error:unknown){return (error as {message?:string}|null)?.message||'数据质量暂不可用，请稍后刷新'}
 function deny(){denied.value=true;clear();void Promise.resolve().then(()=>auth.refresh()).catch(()=>{})}
 async function load(){
@@ -23,8 +24,20 @@ async function load(){
   const query={...applied.value},n=epoch,owner=identity()
   report.busy=true;report.error=''
   try{
-    const value=await api.getQuality(query)
+    let value=await api.getQuality(query)
     if(!alive||n!==epoch||owner!==identity()||!canRead.value)return
+    if(query.market!=='HK' && value.lastOpenDate && value.lastOpenDate<query.date){
+      const previous=value.lastOpenDate
+      const result=await api.getQuality({market:query.market,date:previous})
+      if(!alive||n!==epoch||owner!==identity()||!canRead.value)return
+      if(result.lastOpenDate!==previous)throw new Error('交易日历已更新，请重新查询')
+      calendarNote.value=query.date+' 休市，已自动回退至最近交易日 '+previous+'。'
+      draft.date=previous
+      applied.value={market:query.market,date:previous}
+      value=result
+    }else if(query.market!=='HK'&&!value.lastOpenDate){
+      calendarNote.value='交易日历未确认所选日期，请先核对是否休市。'
+    }else calendarNote.value=''
     report.data=value;report.stale=false
   }catch(error){
     if(!alive||n!==epoch||owner!==identity())return
@@ -40,6 +53,11 @@ function submit(){
   const error=validateQualityQuery(draft)
   formError.value=error
   if(error)return
+  const day=new Date(draft.date+'T00:00:00Z').getUTCDay()
+  if(day===0||day===6){
+    formError.value='周末休市，不统计日线缺失。请选择交易日，当前报表未变。'
+    return
+  }
   const next:QualityQuery={market:draft.market as QualityMarket,date:draft.date}
   if(next.market!==applied.value.market||next.date!==applied.value.date)clear()
   applied.value=next
@@ -81,7 +99,8 @@ onUnmounted(()=>{alive=false;epoch++})
         </form>
         <p v-if="formError" role="alert" class="dq-error" data-test="quality-form-error">{{formError}}</p>
         <p class="small hint">日期按上海自然日解释，不能晚于上海今天；修改条件后点击“查询数据质量”才会生效。</p>
-        <p class="dq-applied" data-test="quality-applied">当前已应用：{{marketLabel(applied.market)}} · {{applied.date}}</p>
+        <p v-if="initial.date!==shanghaiToday()&&applied.date===initial.date" class="dq-note" role="status">周末休市，默认查看周五（{{initial.date}}）。如遇节假日，按沪深交易日历继续回退。</p>
+        <p v-if="calendarNote" role="status" class="dq-note">{{calendarNote}}</p><p class="dq-applied" data-test="quality-applied">当前已应用：{{marketLabel(applied.market)}} · {{applied.date}}</p>
       </section>
       <p v-if="report.error" role="alert" class="dq-error" data-test="quality-error">{{report.error}}{{staleNote}}</p>
       <p v-if="report.busy" role="status" data-test="quality-loading">正在查询数据质量…</p>

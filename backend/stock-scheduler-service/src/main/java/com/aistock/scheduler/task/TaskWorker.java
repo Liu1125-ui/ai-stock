@@ -4,6 +4,9 @@ import org.springframework.beans.factory.annotation.Value;import org.springframe
 import org.springframework.scheduling.annotation.Scheduled;import org.springframework.stereotype.Component;
 @Component
 public class TaskWorker {
+ @Value("${MARKET_ADAPTIVE_PACE:false}") private boolean adaptive;
+ private final MarketPace pace = new MarketPace();
+ private Instant nextMarket = Instant.MIN, nextScan = Instant.MIN;
  private static final Set<String> OLD_TYPES=Set.of("MARKET_REFRESH","PREDICTION_VERIFY");
  private final TaskRepository repository;private final MarketRefreshClient market;private final MarketReceiptClient receipts;
  private final PredictionTaskClient predictions;private final ComparisonTaskClient comparisons;private final Clock clock;
@@ -30,6 +33,7 @@ public class TaskWorker {
  }
  @Scheduled(fixedDelayString="${aistock.scheduler.poll-ms:1000}")
  public synchronized void tick(){
+  if (adaptive && clock.instant().isBefore(nextScan)) return;
   if(token==null||token.isBlank())return;var allowed=new HashSet<String>();
   if(enabled)allowed.addAll(OLD_TYPES);if(comparisonEnabled)allowed.add("COMPARISON_UPDATE");
   if(!allowed.isEmpty())runTypes(allowed);
@@ -38,7 +42,18 @@ public class TaskWorker {
  public synchronized void runComparisonOnce(){runTypes(Set.of("COMPARISON_UPDATE"));}
  private void runTypes(Set<String> allowed){
   for(var pending:repository.pendingReceipts(allowed))recover(pending);
-  var claim=repository.claim(clock.instant(),allowed);if(claim==null)return;
+  var now=clock.instant();
+  var eligible=new HashSet<>(allowed);
+  if(adaptive && now.isBefore(nextMarket)) eligible.remove("MARKET_REFRESH");
+  var claim=eligible.isEmpty()?null:repository.claim(now,eligible);
+  if(claim==null){
+   if(adaptive){
+    nextScan=now.plusMillis(500);
+    if(nextMarket.isAfter(now) && nextMarket.isBefore(nextScan)) nextScan=nextMarket;
+   }
+   return;
+  }
+  boolean measured=false;
   try{
    MarketRefreshClient.Result result;
    if("COMPARISON_UPDATE".equals(claim.taskType()))result=comparisons.execute(claim,repository.comparisonContext(claim.taskId()));
@@ -50,10 +65,22 @@ public class TaskWorker {
     var response=market.refresh(new MarketRefreshClient.Request(claim.attemptId(),claim.instrumentId(),claim.targetDate(),
       claim.leaseUntil(),constraint,aksharePreparation?dailyKey:null,incrementalEnabled&&dailyKey!=null),token);
     result=response!=null&&"OK".equals(response.code())?response.data():null;
+    if(adaptive){
+     boolean valid=result!=null && claim.attemptId().equals(result.operationId());
+     pace.record(valid && "AVAILABLE".equals(result.state()) && result.versionId()!=null,
+       valid ? result.errorCode() : null);
+     measured=true;
+    }
    }else result=unsupported(claim);
    if(result!=null&&!"RUNNING".equals(result.state())){if(!repository.finish(claim,result,clock.instant()))recover(claim);}
    else {if(result==null&&"COMPARISON_UPDATE".equals(claim.taskType()))repository.markComparisonUnknown(claim,clock.instant());recover(claim);}
   }catch(Exception unknown){if("COMPARISON_UPDATE".equals(claim.taskType()))repository.markComparisonUnknown(claim,clock.instant());recover(claim);}
+  finally {
+   if(adaptive && "MARKET_REFRESH".equals(claim.taskType())){
+    if(!measured)pace.record(false,null);
+    nextMarket=clock.instant().plusMillis(pace.delay());
+   }
+  }
  }
  private void recover(TaskRepository.Claim claim){
   try{

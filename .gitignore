@@ -11,3 +11,4 @@ runtime/
 .arts/
 .codeartsdoer/
 .merkle-snapshot.json
+.security/

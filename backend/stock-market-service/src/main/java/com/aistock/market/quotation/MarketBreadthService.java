@@ -15,7 +15,10 @@ import org.springframework.stereotype.Service;
 public class MarketBreadthService {
     public record SentimentView(String state, String tradeDate, Integer directoryTotal, Integer participated,
                                 Integer up, Integer down, Integer flat, Integer excluded,
-                                MarketBreadthCalculator.Excluded excludedReasons, String finished) {}
+                                MarketBreadthCalculator.Excluded excludedReasons, String finished,
+                                String totalAmountYuan, Integer amountMissing, Integer limitUpApprox,
+                                Integer limitDownApprox, Integer strongUp, Integer strongDown,
+                                String limitRuleNote, List<MarketBreadthCalculator.Bucket> distribution) {}
     public record RankingView(String state, String tradeDate, Integer directoryTotal, Integer participated,
                               Integer missing, String type, Integer page, Integer size, Integer total,
                               Integer totalPages, Integer metricMissing, String finished,
@@ -38,11 +41,17 @@ public class MarketBreadthService {
         ensureFresh();
         var current = state;
         if (!"DONE".equals(current.state()) || current.report() == null) {
-            return new SentimentView(current.state(), null, null, null, null, null, null, null, null, finished(current));
+            return new SentimentView(current.state(), null, null, null, null, null, null, null, null, finished(current),
+                    null, null, null, null, null, null, null, null);
         }
         var r = current.report();
+        var m = r.metrics();
         return new SentimentView("DONE", r.tradeDate(), r.directoryTotal(), r.participated(), r.up(), r.down(), r.flat(),
-                r.excluded(), r.excludedReasons(), finished(current));
+                r.excluded(), r.excludedReasons(), finished(current),
+                m == null ? null : m.totalAmountYuan(), m == null ? null : m.amountMissing(),
+                m == null ? null : m.limitUpApprox(), m == null ? null : m.limitDownApprox(),
+                m == null ? null : m.strongUp(), m == null ? null : m.strongDown(),
+                m == null ? null : m.limitRuleNote(), m == null ? null : m.distribution());
     }
 
     public synchronized RankingView ranking(String typeInput, int page, int size) {

@@ -76,6 +76,30 @@ class MarketBreadthCalculatorTest {
         assertEquals(0, report.excludedReasons().invalid());
         assertEquals(report.directoryTotal(), report.participated() + report.excluded());
         assertEquals(report.participated(), report.up() + report.down() + report.flat());
+        var metrics = report.metrics();
+        assertNotNull(metrics);
+        assertEquals("3400", metrics.totalAmountYuan());
+        assertEquals(1, metrics.amountMissing());
+        assertEquals(1, metrics.limitUpApprox());
+        assertEquals(3, metrics.limitDownApprox());
+        assertEquals(1, metrics.strongUp());
+        assertEquals(3, metrics.strongDown());
+        assertEquals(9, metrics.distribution().size());
+        assertEquals(report.participated(), metrics.distribution().stream().mapToInt(MarketBreadthCalculator.Bucket::count).sum());
+    }
+
+    @Test void limitThresholdsRespectDualBoardAndStName() {
+        var today = "2026-11-21";
+        var directory = new ArrayList<MarketSnapshotService.Entry>();
+        var series = new HashMap<String, MarketSnapshotService.Series>();
+        add(directory, series, "SZ300001", "创业板涨停", List.of(p("2026-11-20", "10", "10", "10", "100", 1), p(today, "12", "12", "10", "200", 1)));
+        add(directory, series, "SZ300002", "创业板未板", List.of(p("2026-11-20", "10", "10", "10", "100", 1), p(today, "11", "11", "10", "200", 1)));
+        add(directory, series, "SH600009", "*ST样板", List.of(p("2026-11-20", "10", "10", "10", "100", 1), p(today, "10.5", "10.5", "10", "150", 1)));
+        var report = MarketBreadthCalculator.compute(new MarketSnapshotService.Snapshot(today, List.copyOf(directory), Map.copyOf(series), 1L));
+        assertEquals(2, report.metrics().limitUpApprox());
+        assertEquals(0, report.metrics().limitDownApprox());
+        assertEquals("550", report.metrics().totalAmountYuan());
+        assertTrue(report.metrics().limitRuleNote().contains("近似"));
     }
 
     @Test void rankingIsStableByCodeAndHasStageReturns() {

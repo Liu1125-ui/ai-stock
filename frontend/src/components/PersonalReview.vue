@@ -36,4 +36,4 @@ async function review(){
 <p v-if="note" role="status">{{note}}</p>
 <div v-for="r in rows" :key="r.id"><router-link :to="{path:'/predictions',query:{predictionId:r.id}}">{{r.stock}} · 原点 {{r.date}}</router-link> 已核验 {{r.count}}/5 · 比率平均绝对误差 {{r.mae}} · 基线 {{r.baseline}} <small>{{r.model}}</small></div>
 </section></template>
-<style scoped>.review{padding:14px 0;overflow-wrap:anywhere}.review div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}button{background:transparent;color:var(--accent);border:1px solid currentColor;border-radius:6px;padding:7px;cursor:pointer}</style>
+<style scoped>.review{padding:2px 0;overflow-wrap:anywhere}.review div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}button{background:transparent;color:var(--accent);border:1px solid currentColor;border-radius:6px;padding:7px;cursor:pointer}</style>

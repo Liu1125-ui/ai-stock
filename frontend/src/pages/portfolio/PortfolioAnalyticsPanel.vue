@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onUnmounted,ref,watch} from 'vue'
 import PageState from '../../components/PageState.vue'
+import InfoTip from '../../components/InfoTip.vue'
 import {
   portfolioAnalytics,portfolioValuations,savePortfolioValuation,
   type IndustryRisk,type PortfolioAnalysis,type PortfolioValuation
@@ -8,6 +9,7 @@ import {
 import {formatFen,formatPercent,missingReasonLabel} from './portfolioLedgerView'
 
 const props=defineProps<{owner:string;active:boolean;revision:number}>()
+const emit=defineEmits<{analytics:[payload:{industryRisk:IndustryRisk|null;positions:Array<{instrumentId:string;marketValueFen:number}>;equityFen:number|null}]}>()
 const valuations=ref<PortfolioValuation[]>([]),analysis=ref<PortfolioAnalysis|null>(null)
 const loading=ref(false),saving=ref(false),error=ref(''),saveError=ref(''),saveNotice=ref('')
 const date=ref('')
@@ -21,16 +23,112 @@ const curveAvailable=computed(()=>curve.value?.state==='AVAILABLE')
 const benchmarkAvailable=computed(()=>benchmark.value?.state==='AVAILABLE')
 const attributionAvailable=computed(()=>attribution.value?.state==='AVAILABLE')
 
+type CheckState='ok'|'warn'|'unavailable'
+interface Precheck{key:string;label:string;state:CheckState;text:string}
+interface ChangeSplit{key:string;label:string;amountFen:number|null;note:string}
+interface QuantityChange{instrumentId:string;fromQty:number;toQty:number;delta:number}
+interface ChangeCheck{
+ fromDate:string|null;toDate:string|null
+ prechecks:Precheck[]
+ splits:ChangeSplit[]|null
+ reason:string
+ quantityChanges:QuantityChange[]|null
+ quantityReason:string
+}
+function mergeQuantities(from:PortfolioValuation,to:PortfolioValuation):QuantityChange[]{
+ const map=new Map<string,{fromQty:number;toQty:number}>()
+ for(const p of from.positions)map.set(p.instrumentId,{fromQty:p.quantity,toQty:0})
+ for(const p of to.positions){const row=map.get(p.instrumentId)??{fromQty:0,toQty:0};row.toQty=p.quantity;map.set(p.instrumentId,row)}
+ return [...map.entries()].filter(([,v])=>v.fromQty!==v.toQty)
+  .map(([instrumentId,v])=>({instrumentId,fromQty:v.fromQty,toQty:v.toQty,delta:v.toQty-v.fromQty}))
+  .sort((x,y)=>x.instrumentId.localeCompare(y.instrumentId))
+}
+/** 08 风险变化：比较两次完整估值前核对币种、日期、持仓与行业版本，分开说明价格/数量/资金进出/分类调整；缺少依据不归因。 */
+const changeCheck=computed<ChangeCheck|null>(()=>{
+ const a=attribution.value
+ if(!a)return null
+ const fromDate=a.fromDate,toDate=a.toDate
+ const fromVal=fromDate?valuations.value.find(v=>v.valuationDate===fromDate):undefined
+ const toVal=toDate?valuations.value.find(v=>v.valuationDate===toDate):undefined
+ const industry=risk.value?.industryRisk
+ const snapshot=industry?.snapshotDate,standard=industry?.standard
+ const industryText=snapshot||standard
+  ?`行业分类仅当前快照（${snapshot||'日期未提供'}${standard?'，'+standard:''}），无法还原两次估值各自的历史行业版本，因此不做“分类调整”归因。`
+  :'行业分类仅当前快照且未提供快照日期与标准，无法还原两次估值的行业版本，不做“分类调整”归因。'
+ const currency:Precheck={key:'currency',label:'币种',state:'ok',text:'组合账本只记录沪深股票与现金，两次估值均以人民币元计价，不涉及外币折算。'}
+ if(a.state!=='AVAILABLE'){
+  return {
+   fromDate,toDate,
+   prechecks:[
+    currency,
+    {key:'date',label:'日期',state:'warn',text:a.reason||'缺少两个完整估值日，无法确定比较区间。'},
+    {key:'holdings',label:'持仓版本',state:'warn',text:'未完成两次估值对账，无法核对期初/期末持仓数量与资金。'},
+    {key:'industry',label:'行业版本',state:'unavailable',text:industryText},
+   ],
+   splits:null,
+   reason:`缺少依据：${a.reason||'暂不满足收益归因条件'}；不输出价格、数量、资金进出等拆分数值。`,
+   quantityChanges:null,quantityReason:'',
+  }
+ }
+ const datesOk=!!(fromVal&&toVal&&fromVal.state==='COMPLETE'&&toVal.state==='COMPLETE')
+ const reconciled=a.reconciled===true&&a.differenceFen===0
+ const dateText=datesOk
+  ?`${fromDate} → ${toDate}：两次均为完整估值（不含期初当日流水，含期末当日流水）。`
+  :`${fromDate||'—'} → ${toDate||'—'}：保存的估值记录${fromVal?'':'缺少期初 '+fromDate+' '}${toVal?'':'缺少期末 '+toDate+' '}，无法核对当日保存快照；期间口径仍不含期初当日流水、含期末当日流水。`
+ const holdingsText=reconciled
+  ?'按账本流水与两次估值重建期初/期末持仓数量及资金，对账差异 0 分（价格+数量+分红+费用+更正+资金进出=权益变动）。'
+  :`对账差异 ${formatFen(a.differenceFen)} 元，两次估值与流水未对平；不输出拆分数值，请重新计算对应日期估值后再对账。`
+ const quantityChanges=datesOk&&fromVal&&toVal?mergeQuantities(fromVal,toVal):null
+ const quantityReason=quantityChanges===null?'需要两次完整估值的保存记录才能核对持仓数量变化。':''
+ if(!reconciled){
+  return {
+   fromDate,toDate,
+   prechecks:[
+    currency,
+    {key:'date',label:'日期',state:datesOk?'ok':'warn',text:dateText},
+    {key:'holdings',label:'持仓版本',state:'warn',text:holdingsText},
+    {key:'industry',label:'行业版本',state:'unavailable',text:industryText},
+   ],
+   splits:null,
+   reason:`${holdingsText}`,
+   quantityChanges,quantityReason,
+  }
+ }
+ return {
+  fromDate,toDate,
+  prechecks:[
+   currency,
+   {key:'date',label:'日期',state:datesOk?'ok':'warn',text:dateText},
+   {key:'holdings',label:'持仓版本',state:'ok',text:holdingsText},
+   {key:'industry',label:'行业版本',state:'unavailable',text:industryText},
+  ],
+  splits:[
+   {key:'price',label:'价格变化',amountFen:a.priceImpactFen,note:'期初持仓数量 ×（期末收盘价 − 期初收盘价）'},
+   {key:'quantity',label:'数量变化（期间买卖）',amountFen:a.tradeImpactFen,note:'期间买卖数量 ×（期末收盘价 − 成交价）；分红、费用、更正另列于下方逐项对账'},
+   {key:'cashFlow',label:'资金进出（外部净流入）',amountFen:a.externalFlowFen,note:`期间入金 − 出金；扣除外部现金流后收益 ${formatFen(a.netGainFen)} 元`},
+   {key:'classification',label:'分类调整（行业）',amountFen:null,note:'缺少历史行业分类版本，不归因'},
+  ],
+  reason:'',
+  quantityChanges,quantityReason,
+ }
+})
+
 function resetMessages(){error.value='';saveError.value='';saveNotice.value=''}
 
 async function load(){
   const owner=props.owner,account=epoch,turn=++loadSequence
-  if(!owner||!props.active){valuations.value=[];analysis.value=null;loading.value=false;return}
+  if(!owner||!props.active){valuations.value=[];analysis.value=null;loading.value=false;emit('analytics',{industryRisk:null,positions:[],equityFen:null});return}
   loading.value=true;error.value=''
   try{
     const [list,result]=await Promise.all([portfolioValuations(),portfolioAnalytics()])
     if(account!==epoch||turn!==loadSequence)return
     valuations.value=list.points;analysis.value=result
+  const latestComplete=[...list.points].filter(p=>p.state==='COMPLETE').sort((a,b)=>b.valuationDate.localeCompare(a.valuationDate))[0]
+  emit('analytics',{
+   industryRisk:result?.risk?.industryRisk??null,
+   positions:latestComplete?latestComplete.positions.filter(p=>p.marketValueFen!=null&&p.marketValueFen>0).map(p=>({instrumentId:p.instrumentId,marketValueFen:p.marketValueFen!})):[],
+   equityFen:latestComplete?.equityFen??null,
+  })
   }catch(e){
     if(account===epoch&&turn===loadSequence)error.value=(e as Error).message||'估值与分析读取失败'
   }finally{
@@ -83,8 +181,13 @@ onUnmounted(()=>{epoch++;loadSequence++})
   <section class="panel analytics-panel" aria-label="资产估值与分析">
     <div class="heading">
       <div>
-        <h2>资产估值与分析（每日估值 / 资产曲线 / 风险 / 归因 / 基准）</h2>
-        <p class="hint small">估值使用行情服务已保存的 RAW 收盘价；缺价时不完整且不填零、不沿用前值、不计入曲线。所有分析仅作个人记录与复盘，不构成投资建议，不保证收益；样本较短时只作参考。</p>
+        <div class="heading-title">
+          <h2>资产估值与分析（每日估值 / 资产曲线 / 风险 / 归因 / 基准）</h2>
+          <InfoTip label="资产估值口径与风险说明">
+            <p>估值使用行情服务已保存的 RAW 收盘价；缺价时不完整且不填零、不沿用前值、不计入曲线。所有分析仅作个人记录与复盘，不构成投资建议，不保证收益；样本较短时只作参考。</p>
+          </InfoTip>
+        </div>
+        <p class="hint small">RAW 收盘价估值 · 缺价不填零 · 仅作复盘，不构成投资建议</p>
       </div>
       <button v-if="active" type="button" data-test="analytics-reload" :disabled="loading||saving||!owner" @click="load">重新读取估值与分析</button>
     </div>
@@ -104,7 +207,12 @@ onUnmounted(()=>{epoch++;loadSequence++})
         </div>
         <button type="button" data-test="valuation-save" :disabled="saving||!owner" @click="saveValuation">{{saving?'正在计算并保存估值…':'计算并保存估值'}}</button>
       </div>
-      <p class="hint small">估值日须为行情日历开市日、不早于账本启用日期且不晚于最近可估值交易日（上海时间 20:00 前仅可取前一日）；失败会保留所选日期，可直接重试。</p>
+      <p class="hint small valuation-rule">
+        <InfoTip label="估值日期规则">
+          <p>估值日须为行情日历开市日、不早于账本启用日期且不晚于最近可估值交易日（上海时间 20:00 前仅可取前一日）；失败会保留所选日期，可直接重试。</p>
+        </InfoTip>
+        估值日规则与失败重试说明（点开 ⓘ）
+      </p>
       <p v-if="saveError" role="alert" class="error" data-test="valuation-error">{{saveError}}</p>
       <p v-if="saveNotice" role="status" class="notice" data-test="valuation-notice">{{saveNotice}}</p>
 
@@ -192,7 +300,9 @@ onUnmounted(()=>{epoch++;loadSequence++})
             <p v-else class="hint" data-test="risk-concentration-unavailable">集中度：{{risk.concentration.reason||'暂无完整估值，无法计算集中度。'}}</p>
 
             <h4>行业风险</h4>
-            <p class="hint small">按最新完整估值持仓市值汇总；未匹配/缺失分类计入未分类且不推断归属；行业分类取行情服务当前快照，不重算历史成分。</p>
+            <InfoTip label="行业风险口径">
+              <p>按最新完整估值持仓市值汇总；未匹配/缺失分类计入未分类且不推断归属；行业分类取行情服务当前快照，不重算历史成分。</p>
+            </InfoTip>
             <template v-if="risk.industryRisk.state==='AVAILABLE'">
               <p class="hint small" data-test="risk-industry-meta">分类标准：{{risk.industryRisk.standard||'未提供'}}；快照日期：{{risk.industryRisk.snapshotDate||'未提供'}}；已分类持仓 {{industryClassifiedCount(risk.industryRisk)}} 只，未分类 {{risk.industryRisk.unclassifiedCount||0}} 只（未分类市值 {{formatFen(risk.industryRisk.unclassifiedValueFen||0)}} 元），覆盖率 {{formatPercent(risk.industryRisk.coveragePercent,4)}}。</p>
               <p v-if="risk.industryRisk.reason" class="warning small" data-test="risk-industry-reason">{{risk.industryRisk.reason}}</p>
@@ -216,6 +326,53 @@ onUnmounted(()=>{epoch++;loadSequence++})
             <ul v-if="risk.missing.length" class="plain-list small warning"><li v-for="item in risk.missing" :key="item">{{item}}</li></ul>
           </template>
           <p v-else class="hint">暂无风险数据。</p>
+        </section>
+
+        <section class="analysis-block" data-test="change-check-section" aria-label="两次估值核对与变化拆分">
+          <h3>两次估值核对与变化拆分</h3>
+          <template v-if="changeCheck">
+            <InfoTip label="两次估值核对与变化归因口径">
+              <p>比较两次完整估值前先核对币种、日期、持仓与行业版本；缺少依据的项不强行归因。</p>
+            </InfoTip>
+            <ul class="plain-list" data-test="change-prechecks">
+              <li v-for="c in changeCheck.prechecks" :key="c.key" :data-check="c.key" :data-state="c.state">
+                <strong>{{c.label}}</strong>
+                <span class="check-state"> · {{c.state==='ok'?'通过':c.state==='warn'?'未能核对':'不可归因'}}</span>
+                <span class="hint"> · {{c.text}}</span>
+              </li>
+            </ul>
+            <template v-if="changeCheck.splits">
+              <div class="table-wrap">
+                <table class="data-table" data-test="change-splits">
+                  <thead><tr><th>变化项</th><th>金额（元）</th><th>口径与说明</th></tr></thead>
+                  <tbody>
+                    <tr v-for="s in changeCheck.splits" :key="s.key" :data-split="s.key">
+                      <th>{{s.label}}</th>
+                      <td class="num" :class="{muted:s.amountFen==null}">{{s.amountFen==null?'不归因':formatFen(s.amountFen)}}</td>
+                      <td class="wrap">{{s.note}}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+            <p v-else class="hint" role="status" data-test="change-unavailable">{{changeCheck.reason}}</p>
+            <template v-if="changeCheck.quantityChanges">
+              <h4>持仓数量变化（来自两次保存估值记录）</h4>
+              <p v-if="!changeCheck.quantityChanges.length" class="hint small" data-test="change-quantity-same">两次估值的持仓数量一致，无数量变化。</p>
+              <div v-else class="table-wrap">
+                <table class="data-table" data-test="change-quantities">
+                  <thead><tr><th>股票</th><th>期初数量（股）</th><th>期末数量（股）</th><th>变动（股）</th></tr></thead>
+                  <tbody>
+                    <tr v-for="q in changeCheck.quantityChanges" :key="q.instrumentId">
+                      <td>{{q.instrumentId}}</td><td class="num">{{q.fromQty}}</td><td class="num">{{q.toQty}}</td><td class="num">{{q.delta>0?'+':''}}{{q.delta}}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+            <p v-else-if="changeCheck.quantityReason" class="hint small" data-test="change-quantity-reason">{{changeCheck.quantityReason}}</p>
+          </template>
+          <p v-else class="hint">尚无归因数据，暂无法核对两次估值。</p>
         </section>
 
         <section class="analysis-block" data-test="attribution-section" aria-label="收益归因">
@@ -279,6 +436,8 @@ onUnmounted(()=>{epoch++;loadSequence++})
 .analytics-panel{background:light-dark(white,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin:24px 0}
 .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 h2{font-size:20px;margin:0}
+.heading-title{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.valuation-rule{display:flex;align-items:center;gap:2px;margin:2px 0}
 h3{font-size:16px;margin:22px 0 8px}
 h4{font-size:14px;margin:14px 0 6px}
 .valuation-actions{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px}
@@ -296,6 +455,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .data-table{width:100%;border-collapse:collapse;font-size:14px}
 .data-table th,.data-table td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;white-space:nowrap}
 .data-table tbody th{font-weight:500;color:light-dark(#374151,#d1d5db)}
+.data-table .wrap{white-space:normal;min-width:220px}
+.data-table .num{font-variant-numeric:tabular-nums;text-align:right}
+.data-table .muted{color:light-dark(#6b7280,#9ca3af)}
+.check-state{color:light-dark(#166534,#86efac)}
+li[data-state="warn"] .check-state{color:light-dark(#92400e,#fcd34d)}
+li[data-state="unavailable"] .check-state{color:light-dark(#6b7280,#9ca3af)}
 .plain-list{margin:6px 0;padding-left:20px;line-height:1.7}
 .small{font-size:13px}
 .hint{color:light-dark(#4b5563,#c8d0da)}
