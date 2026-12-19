@@ -53,6 +53,7 @@ function recordStatusText(r:PredictionRecord){
  if(r.state==='RUNNING')return '正在处理'
  const code=r.errorCode
  if(!code)return '当时未生成：原因未记录'
+ if(code==='SOURCE_BUSY')return '当时未生成：行情源采集繁忙'
  const marketRelated=/INPUT|SOURCE|MARKET|CALENDAR|WINDOW|FRESHNESS/.test(code)
  return marketRelated?'当时未生成：行情尚未就绪':'当时未生成：'+predictionFailure(code)
 }

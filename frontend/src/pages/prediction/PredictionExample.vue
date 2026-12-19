@@ -47,7 +47,7 @@ const points:VerificationPoint[]=[
 const comparison=compareErrors({points,verifiedCount:5,metrics:{"ratioMae": "0.0066928538283062645011600928074245939675174013921113689095127610208816705336426914", "baselineRatioMae": "0.0066511987625676720804331013147718484145398298530549110595514307811291569992266048"}})
 </script>
 <template>
- <div class="example" :class="{compact:props.compact}">
+ <div class="example" :class="{compact:props.compact,open}">
   <button type="button" :aria-expanded="open" @click="open=!open">{{open?'收起示例':props.buttonLabel}}</button>
   <section v-if="open" aria-label="历史预测示例">
    <h3>中信证券 · 已核验 5/5 个交易日</h3>
@@ -67,8 +67,9 @@ const comparison=compareErrors({points,verifiedCount:5,metrics:{"ratioMae": "0.0
 </template>
 <style scoped>
 .example{margin:8px 0;min-width:0}
-.example.compact{display:inline-block;margin:0}
-.example.compact>button{padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-height:40px}
+.example.compact{display:inline-block;margin:0;flex:0 0 auto}
+.example.compact.open{flex:1 1 100%;width:100%}
+.example.compact>button{padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-height:44px;white-space:nowrap}
 .example.compact>section{margin-top:10px}
 .raw-val{color:var(--muted);font-size:11px;margin-left:2px}
 button,summary{cursor:pointer;color:var(--accent);background:transparent;border:0;padding:10px 0;font:inherit;font-weight:600}

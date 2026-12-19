@@ -424,8 +424,8 @@ onMounted(()=>{
 <style scoped>
 
 .catalogue-filters{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px}.catalogue-filters select{min-height:36px;margin-left:4px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:light-dark(white,#172231);color:inherit;font:inherit}
-.search-controls{display:flex;gap:8px;align-items:flex-start}
-.search-field{position:relative;flex:1;min-width:0}
+.search-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.search-field{position:relative;flex:1 1 220px;min-width:200px}
 .search-field input,.search-action{box-sizing:border-box;min-height:44px;border:1px solid var(--border);border-radius:8px;background:light-dark(#fff,#172231);color:var(--ink);font:inherit;padding:8px 12px}
 .search-field input{width:100%}
 .search-action{cursor:pointer;white-space:nowrap}

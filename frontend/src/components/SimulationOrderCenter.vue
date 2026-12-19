@@ -278,7 +278,7 @@ defineExpose({reload:loadOrders})
 <span v-if="stockName" class="hint picked-stock" data-test="order-stock-name">已选 {{stockName}}（{{normalized}}）</span>
 </div>
 <label>方向<select v-model.number="side" data-test="order-side"><option :value="1">买入</option><option :value="-1">卖出</option></select></label>
-<label>数量（股）<input inputmode="numeric" v-model.trim="qty" data-test="order-qty" placeholder="买入 100 的整数倍"></label>
+<label>数量（股）<input inputmode="numeric" v-model.trim="qty" data-test="order-qty" :placeholder="side===1?(starBoard?'科创板 200 起，1 股递增':'买入 100 的整数倍'):'可卖任意正整数'"></label>
 <label>限价（元）<input inputmode="decimal" v-model.trim="limit" data-test="order-limit" placeholder="例如 10.50"></label>
 <button type="submit" :disabled="submitting" data-test="order-submit">{{submitting?'正在提交…':'提交模拟委托'}}</button>
 </form>
@@ -328,6 +328,7 @@ defineExpose({reload:loadOrders})
 .order-center label{font-size:.9em}
 .order-center input,.order-center select{display:block;padding:8px;border-radius:5px;border:1px solid #94a3b8}
 .order-center input{width:145px}
+.order-center select{min-width:78px;white-space:nowrap;flex-shrink:0}
 .order-center button{padding:8px;border-radius:5px;border:1px solid #94a3b8}
 .order-center .hint{color:light-dark(#64748b,#94a3b8);font-size:.92em;line-height:1.6}
 .order-center .warning{color:light-dark(#b45309,#fbbf24)}
