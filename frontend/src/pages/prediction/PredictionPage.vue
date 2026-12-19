@@ -26,7 +26,7 @@ const pending=ref<PredictionInput|null>(null)
 const pendingId=ref<string|null>(null)
 
 const stock=computed(()=>String(route.params.id||''))
-const quoteOnly=computed(()=>stock.value==='HK00700')
+const quoteOnly=computed(()=>Boolean(stock.value)&&!/^(SH|SZ)[0-9]{6}$/.test(stock.value))
 const owner=computed(()=>auth.profile?.userId||'')
 const supported=computed(()=>{
   const choices=models.value.filter(model=>supportsFiveDayPrediction(model,stock.value))

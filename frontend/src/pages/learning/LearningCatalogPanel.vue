@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
+import {computed, nextTick, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {getLearning, setLearningFavorite, type LearningArticle, type LearningView} from '../../api/learning'
 import {useAuthStore} from '../../stores/auth'
@@ -14,6 +14,16 @@ const loading = ref(false)
 const error = ref('')
 const actionError = ref('')
 const selectedId = ref<string | null>(props.article || null)
+const detailHeading = ref<HTMLElement | null>(null)
+function focusArticleDetail() {
+  if (!selected.value) return
+  void nextTick(() => {
+    const el = detailHeading.value
+    if (!el) return
+    el.scrollIntoView?.({block: 'start'})
+    el.focus?.({preventScroll: true})
+  })
+}
 const query = ref('')
 const category = ref('ALL')
 const favoritesOnly = ref(false)
@@ -45,7 +55,15 @@ watch(owner, () => {
   void load()
 }, {immediate: true})
 watch(() => props.refreshKey, () => { void load() })
-watch(() => props.article, value => { if (value) selectedId.value = value })
+watch(() => props.article, value => {
+  if (value) {
+    selectedId.value = value
+    focusArticleDetail()
+  }
+})
+watch(() => [view.value, selectedId.value], ([loaded, id]) => {
+  if (loaded && id && props.article === id) focusArticleDetail()
+})
 
 const articles = computed(() => view.value?.articles || [])
 const favoriteIds = computed(() => view.value?.favoriteIds || [])
@@ -66,18 +84,19 @@ function choose(article: LearningArticle) {
 }
 async function toggleFavorite(articleId: string) {
   if (favoriteBusy.value || !view.value) return
+  const turn = generation
   const next = !view.value.favoriteIds.includes(articleId)
   favoriteBusy.value = articleId
   actionError.value = ''
   try {
     const result = await setLearningFavorite(articleId, next)
-    if (view.value && !error.value) {
+    if (turn === generation && view.value && !error.value) {
       view.value = {...view.value, favoriteIds: result.favoriteIds}
     }
   } catch (cause) {
-    actionError.value = (cause as Error).message || '收藏操作失败，请稍后重试'
+    if (turn === generation) actionError.value = (cause as Error).message || '收藏操作失败，请稍后重试'
   } finally {
-    favoriteBusy.value = ''
+    if (turn === generation) favoriteBusy.value = ''
   }
 }
 function returnOrigin() {
@@ -148,7 +167,7 @@ function returnOrigin() {
         <div class="detail-head">
           <div>
             <span class="tag">{{ label(selected.category) }}</span>
-            <h3 id="article-detail-heading">{{ selected.title }}</h3>
+            <h3 id="article-detail-heading" ref="detailHeading" tabindex="-1">{{ selected.title }}</h3>
           </div>
           <div class="detail-actions">
             <button v-if="returnPath" type="button" class="primary" data-test="return-origin" @click="returnOrigin">返回原位置</button>
@@ -200,7 +219,8 @@ button.primary{background:var(--action-bg,var(--accent));border-color:transparen
 button.ghost{color:var(--accent)}
 button:disabled{opacity:.6;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.article-detail{border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:16px;background:var(--canvas);min-width:0}
+.article-detail{border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:16px;background:var(--canvas);min-width:0;scroll-margin-top:84px}
+#article-detail-heading{scroll-margin-top:88px;outline-offset:4px}
 .detail-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}
 .detail-head h3{font-size:19px;margin:6px 0 0;overflow-wrap:anywhere}
 .detail-actions{margin-top:0}

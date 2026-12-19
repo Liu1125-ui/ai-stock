@@ -129,7 +129,34 @@ export function validateStrategyForm(form:StrategyForm):FormError[]{
     if(long===null||long<3||long>250)errors.push(fail('longWindow','长期均线窗口须为 3 至 250 的整数。'))
     if(short!==null&&long!==null&&short>=long)errors.push(fail('shortWindow','短期均线窗口须小于长期均线窗口。'))
   }
+  const checkPct=(field:keyof StrategyForm,label:string,minInclusive:number,maxInclusive:number,allowZero:boolean)=>{
+    const raw=(form[field]??'').trim()
+    if(!raw)return
+    const ppm=parsePercentToPpm(raw)
+    if(ppm===null)errors.push(fail(field,`${label}须为有效百分比，最多四位小数。`))
+    else if((allowZero?ppm<minInclusive:ppm<=minInclusive)||ppm>maxInclusive){
+      errors.push(fail(field,`${label}须在 ${ppmToPercent(minInclusive)}% 至 ${ppmToPercent(maxInclusive)}% 之间。`))
+    }
+  }
+  checkPct('stopLossPct','固定止损',0,900_000,false)
+  checkPct('takeProfitPct','固定止盈',0,5_000_000,false)
+  checkPct('trailingStopPct','移动止损',0,900_000,false)
+  checkPct('positionRatioPct','目标仓位比例',100_000,1_000_000,true)
   return errors
+}
+
+function parsePercentToPpm(raw:string):number|null{
+  const text=raw.trim()
+  if(!/^\d+(\.\d{1,4})?$/.test(text))return null
+  const [whole,frac='']=text.split('.')
+  const ppm=Number(whole)*10_000+Number(frac.padEnd(4,'0'))
+  return Number.isSafeInteger(ppm)?ppm:null
+}
+
+function ppmToPercent(ppm:number):string{
+  const whole=Math.trunc(ppm/10_000)
+  const frac=String(Math.abs(ppm%10_000)).padStart(4,'0').replace(/0+$/,'')
+  return frac?`${whole}.${frac}`:String(whole)
 }
 
 /** 把表单转换为提交体；仅在 validateStrategyForm 无错误时调用。 */
@@ -144,9 +171,8 @@ export function toStrategyInput(form:StrategyForm,strategyId:string):StrategyInp
   const pctToPpm=(raw?:string):number|null=>{
     const text=(raw??'').trim()
     if(!text)return null
-    const parsed=Number(text)
-    if(!Number.isFinite(parsed)||parsed<=0)return null
-    return Math.round(parsed*10_000)
+    const parsed=parsePercentToPpm(text)
+    return parsed!==null&&parsed>0?parsed:null
   }
   const baseParams:StrategyParameters=form.kind==='DUAL_MA'
     ?{shortWindow:parseWindow(form.shortWindow),longWindow:parseWindow(form.longWindow)}
@@ -197,6 +223,10 @@ export function toStrategyForm(strategy:BacktestStrategy):StrategyForm{
     slippageWan:formatPpmToRate(strategy.fees.slippagePpm,'wan'),
     shortWindow:strategy.parameters.shortWindow===null?'':String(strategy.parameters.shortWindow),
     longWindow:strategy.parameters.longWindow===null?'':String(strategy.parameters.longWindow),
+    stopLossPct:strategy.parameters.stopLossPpm==null?'':ppmToPercent(strategy.parameters.stopLossPpm),
+    takeProfitPct:strategy.parameters.takeProfitPpm==null?'':ppmToPercent(strategy.parameters.takeProfitPpm),
+    trailingStopPct:strategy.parameters.trailingStopPpm==null?'':ppmToPercent(strategy.parameters.trailingStopPpm),
+    positionRatioPct:strategy.parameters.positionRatioPpm==null?'':ppmToPercent(strategy.parameters.positionRatioPpm),
   }
 }
 

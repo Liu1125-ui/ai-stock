@@ -40,11 +40,26 @@ const analytics=computed(()=>{
  if(!history.value||!account.value)return null
  try{return buildSimulationAnalytics(rows.value,account.value.initialCashFen,history.value)}catch{return null}
 })
-const equityLine=computed(()=>{
+const equitySegments=computed(()=>{
  const points=analytics.value?.equity?.points??[]
- if(points.length<2)return ''
+ if(!points.length)return {paths:[] as string[],dots:[] as Array<{x:number;y:number;date:string}>}
  const values=points.map(p=>p.equityFen),low=Math.min(...values),span=Math.max(...values)-low||1
- return points.map((p,i)=>[8+384*i/(points.length-1),92-84*(p.equityFen-low)/span].join(',')).join(' ')
+ const paths:string[]=[]
+ const dots:Array<{x:number;y:number;date:string}>=[]
+ let current:string[]=[]
+ const denom=Math.max(1,points.length-1)
+ points.forEach((p,i)=>{
+  const x=points.length===1?200:8+384*i/denom
+  const y=92-84*(p.equityFen-low)/span
+  if(p.gapBefore&&current.length){
+   if(current.length>=2)paths.push(current.join(' '))
+   current=[]
+  }
+  current.push(`${x.toFixed(2)},${y.toFixed(2)}`)
+  if(p.gapBefore||points[i+1]?.gapBefore||points.length===1)dots.push({x,y,date:p.date})
+ })
+ if(current.length>=2)paths.push(current.join(' '))
+ return {paths,dots}
 })
 const analyticsStatusText=computed(()=>{
  const value=analytics.value
@@ -480,14 +495,14 @@ function downloadArchive(){if(archiveDetail.value)downloadTrades(archiveDetail.v
 <p v-else-if="analytics&&!analytics.equity" class="warning">行情覆盖不足，无法计算权益曲线、回撤和基准。</p>
 <template v-if="analytics&&analytics.equity">
 <dl class="metrics">
-<div><dt>最大回撤</dt><dd data-test="metric-max-drawdown">{{analytics.equity.maxDrawdownPercent.toFixed(2)}}%</dd></div>
+<div><dt>可用估值日最大回撤</dt><dd data-test="metric-max-drawdown">{{analytics.equity.maxDrawdownPercent.toFixed(2)}}%</dd></div>
 <div><dt>同期模拟收益</dt><dd data-test="metric-period-return">{{analytics.equity.periodReturnPercent.toFixed(2)}}%</dd></div>
 <div><dt>同期基准</dt><dd data-test="metric-benchmark-source">{{benchmarkLabel(analytics.benchmark)}}</dd></div>
 <div><dt>基准收益</dt><dd data-test="metric-benchmark-return">{{analytics.benchmark.benchmarkReturnPercent==null?'—':analytics.benchmark.benchmarkReturnPercent.toFixed(2)+'%'}}</dd></div>
 <div><dt>相对基准</dt><dd data-test="metric-excess-return">{{analytics.benchmark.excessPercent==null?'—':analytics.benchmark.excessPercent.toFixed(2)+'%'}}</dd></div>
 </dl>
 <p class="hint" data-test="simulation-analytics-status">{{analyticsStatusText}}</p>
-<figure v-if="equityLine"><figcaption>权益曲线（按可用 RAW 收盘价估算，未补值）</figcaption><svg viewBox="0 0 400 100" width="100%" style="max-width:600px"><polyline fill="none" stroke="#3179d9" stroke-width="2" :points="equityLine"/></svg></figure>
+<figure v-if="equitySegments.paths.length||equitySegments.dots.length"><figcaption>权益曲线（按可用 RAW 收盘价估算；缺失估值日断开、不补值）</figcaption><svg viewBox="0 0 400 100" width="100%" style="max-width:600px" data-test="simulation-equity-svg"><polyline v-for="(seg,idx) in equitySegments.paths" :key="idx" data-equity-segment fill="none" stroke="#3179d9" stroke-width="2" :points="seg"/><circle v-for="d in equitySegments.dots" :key="d.date" data-equity-dot :cx="d.x" :cy="d.y" r="2.5" fill="#3179d9"/></svg></figure>
 </template>
 </template>
 </section>

@@ -310,10 +310,11 @@ public class BacktestService {
         Integer shortWindow=(Integer)rs.getObject("short_window",Integer.class);
         Integer longWindow=(Integer)rs.getObject("long_window",Integer.class);
         StrategyParameters params=new StrategyParameters(shortWindow,longWindow);
-        try{
-            String ext=rs.getString("params_ext_json");
-            if(ext!=null&&!ext.isBlank())params=json.readValue(ext,StrategyParameters.class);
-        }catch(Exception ignored){/* Keep legacy parameters when ext JSON is absent or unreadable */}
+        String ext=rs.getString("params_ext_json");
+        if(ext!=null&&!ext.isBlank()){
+            try{params=json.readValue(ext,StrategyParameters.class);}
+            catch(Exception invalid){throw new IllegalStateException("回测策略扩展参数损坏",invalid);}
+        }
         return new BacktestStrategy(UUID.fromString(rs.getString("strategy_id")),rs.getString("name"),rs.getString("kind"),
                 rs.getString("instrument_id"),rs.getDate("start_date").toLocalDate().toString(),
                 rs.getDate("end_date").toLocalDate().toString(),rs.getLong("initial_capital_fen"),
@@ -440,7 +441,9 @@ public class BacktestService {
 
     private static String hashBars(List<BacktestEngine.Bar> bars){
         StringBuilder text=new StringBuilder();
-        for(BacktestEngine.Bar bar:bars)text.append(bar.date()).append('|').append(bar.openFen()).append('|').append(bar.closeFen()).append('\n');
+        for(BacktestEngine.Bar bar:bars)text.append(bar.date()).append('|').append(bar.openFen()).append('|')
+                .append(bar.highFen()==null?"":bar.highFen()).append('|').append(bar.lowFen()==null?"":bar.lowFen()).append('|')
+                .append(bar.closeFen()).append('\n');
         return sha256(text.toString());
     }
 

@@ -4,6 +4,7 @@ import com.aistock.common.*;
 import com.aistock.prediction.aiusage.AiUsageRecorder;
 import com.aistock.prediction.aiusage.AiUsageRecords;
 import com.aistock.prediction.explanation.MaasClient;
+import com.aistock.prediction.maas.MaasOperationGate;
 import com.aistock.prediction.modelcatalog.ModelRecords.Actor;
 import com.fasterxml.jackson.databind.*;
 import java.time.*;
@@ -22,13 +23,17 @@ public class QuickComparisonController {
     private final MaasClient ai;
     private final boolean enabled;
     private final AiUsageRecorder usage;
+    private final MaasOperationGate gate;
     public QuickComparisonController(JdbcTemplate db,ObjectMapper json,MaasClient ai,boolean enabled){
-        this(db,json,ai,enabled,AiUsageRecorder.noop());
+        this(db,json,ai,enabled,AiUsageRecorder.noop(),null);
     }
     @Autowired
     public QuickComparisonController(JdbcTemplate db,ObjectMapper json,MaasClient ai,
             @Value("${aistock.comparison-ai.enabled:false}") boolean enabled,AiUsageRecorder usage){
-        this.db=db; this.json=json; this.ai=ai; this.enabled=enabled; this.usage=usage;
+        this(db,json,ai,enabled,usage,db!=null&&db.getDataSource()!=null?new MaasOperationGate(db):null);
+    }
+    QuickComparisonController(JdbcTemplate db,ObjectMapper json,MaasClient ai,boolean enabled,AiUsageRecorder usage,MaasOperationGate gate){
+        this.db=db; this.json=json; this.ai=ai; this.enabled=enabled; this.usage=usage; this.gate=gate;
     }
     public record Series(String id,String provider,String version,List<Double> prices){}
     public record Snapshot(UUID ticket,String period,List<LocalDate> days,List<Series> stocks){}
@@ -59,16 +64,17 @@ public class QuickComparisonController {
             for(var v:row.prices())require(v!=null&&v>=0.000001&&v<=100000000);
         }
     }
-    private ApiResponse<?> ok(Object data){return ApiResponse.success(data,TraceIds.normalize(null));}
+    private ApiResponse<?> ok(Object data,String trace){return ApiResponse.success(data,TraceIds.normalize(trace));}
+    public ApiResponse<?> save(Authentication auth,Snapshot snapshot){return save(auth,snapshot,null);}
     @PostMapping("/api/v1/comparisons/quick")
-    public ApiResponse<?> save(Authentication auth,@RequestBody Snapshot snapshot){
+    public ApiResponse<?> save(Authentication auth,@RequestBody Snapshot snapshot,@RequestHeader(value="X-Trace-Id",required=false) String trace){
         String user=owner(auth);
         validate(snapshot);
         String ticket=snapshot.ticket().toString();
         db.update("INSERT INTO quick_comparison(owner_id,ticket,snapshot) VALUES(?,?,?) ON DUPLICATE KEY UPDATE ticket=ticket",
                 user,ticket,json.valueToTree(snapshot).toString());
         require(snapshot.equals(read(user,ticket)));
-        return ok(ticket);
+        return ok(ticket,trace);
     }
     private Snapshot read(String user,String ticket){
         var list=db.queryForList("SELECT snapshot FROM quick_comparison WHERE owner_id=? AND ticket=?",String.class,user,ticket);
@@ -76,8 +82,9 @@ public class QuickComparisonController {
         try{return json.readValue(list.get(0),Snapshot.class);}
         catch(Exception e){throw ComparisonAiFacts.invalid();}
     }
+    public ApiResponse<?> history(Authentication auth){return history(auth,null);}
     @GetMapping("/api/v1/comparisons/quick")
-    public ApiResponse<?> history(Authentication auth){
+    public ApiResponse<?> history(Authentication auth,@RequestHeader(value="X-Trace-Id",required=false) String trace){
         var rows=db.query("""
             SELECT created_at,snapshot,ai_state,explanation,model,
               IFNULL(ai_started<CURRENT_TIMESTAMP(3)-INTERVAL 10 MINUTE,0)
@@ -94,7 +101,7 @@ public class QuickComparisonController {
                 }catch(java.io.IOException e){throw ComparisonAiFacts.invalid();}
                 return row;
             },owner(auth));
-        return ok(Map.of("items",rows,"enabled",enabled&&ai.enabled()));
+        return ok(Map.of("items",rows,"enabled",enabled&&ai.enabled()),trace);
     }
     static Map<String,String> facts(Snapshot s){
         var facts=new LinkedHashMap<String,String>();
@@ -114,33 +121,51 @@ public class QuickComparisonController {
         facts.put("BASIS_LIMIT","采用本币未复权收盘价，未调整分红、拆股与汇率");
         facts.put("VOLUME_RELATIONS","该快照未保留成交量，不能比较量能");
         facts.put("DATA_LIMIT","只统计共同交易日，可能遗漏其他日期的波动");
-        facts.put("HISTORY_LIMIT","依据用户保存的快速对比快照，不随行情更新");
+        facts.put("HISTORY_LIMIT","依据用户端提交并保存的快速对比快照，未向行情服务二次核验，且不随行情更新");
         facts.put("FRESHNESS_LIMIT","历史表现不代表未来收益");
         return facts;
     }
+    public ApiResponse<?> explain(Authentication auth,Explain input){return explain(auth,input,null);}
     @PostMapping("/api/v1/comparison-explanations/quick")
-    public ApiResponse<?> explain(Authentication auth,@RequestBody Explain input){
+    public ApiResponse<?> explain(Authentication auth,@RequestBody(required=false) Explain input,@RequestHeader(value="X-Trace-Id",required=false) String trace){
         try(var attempt=usage.attempt(AiUsageRecords.QUICK_COMPARISON)){
             try{
                 String user=owner(auth);
-                require(input.ticket()!=null);
+                require(input!=null&&input.ticket()!=null);
                 String ticket=input.ticket().toString();
                 var saved=read(user,ticket);
                 validate(saved);
                 if(!enabled||!ai.enabled()){attempt.failure(AiUsageRecords.AI_NOT_CONFIGURED);throw ComparisonAiFacts.invalid();}
-                if(db.update("UPDATE quick_comparison SET ai_state='RUNNING',ai_started=CURRENT_TIMESTAMP(3),model=? WHERE owner_id=? AND ticket=? AND ai_state IN ('NONE','FAILED')",ai.model(),user,ticket)!=1){
-                    if(isDone(user,ticket))attempt.cacheHit();
-                    return ok(ticket);
+                String model=ai.model();
+                if(model!=null&&model.length()>160)model=model.substring(0,160);
+                // Enforce global single-slot paid MaaS concurrency gate before taking RUNNING state.
+                boolean acquired=false;
+                if(gate!=null){
+                    gate.lockAndAcquire("QUICK_COMPARISON",input.ticket(),Instant.now());
+                    acquired=true;
                 }
                 try{
-                    var values=facts(saved);
-                    var answer=ComparisonAiTemplate.render(ai.generateComparison(values),new ComparisonAiFacts.Facts(values,null,null),json);
-                    db.update("UPDATE quick_comparison SET ai_state='DONE',explanation=? WHERE owner_id=? AND ticket=?",answer.toString(),user,ticket);
-                }catch(RuntimeException e){
-                    db.update("UPDATE quick_comparison SET ai_state='FAILED' WHERE owner_id=? AND ticket=? AND ai_state='RUNNING'",user,ticket);
-                    throw e;
+                    int claimed=db.update("""
+                        UPDATE quick_comparison
+                        SET ai_state='RUNNING',ai_started=CURRENT_TIMESTAMP(3),model=?
+                        WHERE owner_id=? AND ticket=? AND (ai_state IN ('NONE','FAILED') OR (ai_state='RUNNING' AND ai_started<CURRENT_TIMESTAMP(3)-INTERVAL 10 MINUTE))
+                        """,model,user,ticket);
+                    if(claimed!=1){
+                        if(isDone(user,ticket))attempt.cacheHit();
+                        return ok(ticket,trace);
+                    }
+                    try{
+                        var values=facts(saved);
+                        var answer=ComparisonAiTemplate.render(ai.generateComparison(values),new ComparisonAiFacts.Facts(values,null,null),json);
+                        db.update("UPDATE quick_comparison SET ai_state='DONE',explanation=? WHERE owner_id=? AND ticket=?",answer.toString(),user,ticket);
+                    }catch(RuntimeException e){
+                        db.update("UPDATE quick_comparison SET ai_state='FAILED' WHERE owner_id=? AND ticket=? AND ai_state='RUNNING'",user,ticket);
+                        throw e;
+                    }
+                    return ok(ticket,trace);
+                }finally{
+                    if(acquired)gate.release("QUICK_COMPARISON",input.ticket());
                 }
-                return ok(ticket);
             }catch(BusinessException e){attempt.failure(e.code());throw e;}
             catch(RuntimeException e){attempt.failure(AiUsageRecords.AI_UNAVAILABLE);throw e;}
         }

@@ -239,7 +239,7 @@ const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.mis
         <h2 id="stock-daily-heading" tabindex="-1">日线与技术指标</h2>
       </div>
       <template v-if="!busy&&history">
-        <ChartToolbar :period="period" :settings="chartSettings" :bars="history.bars" :instrument-id="history.instrumentId" :active-index="chartHover" @update:period="changePeriod" @update:settings="chartSettings=$event"/>
+        <ChartToolbar :period="period" :settings="chartSettings" :bars="history.bars" :instrument-id="history.instrumentId" :active-index="chartHover" :last-trade-date="history.lastTradeDate" :actual-range="history.actualRange" :intraday-note="id==='HK00700'?undefined:'暂无盘中报价'" @update:period="changePeriod" @update:settings="chartSettings=$event"/>
         <section v-if="history.bars.length" class="chart-focus">
 <button v-if="fullscreen" @click="toggleChart">切换全屏</button>
 <MarketChart :response="history" :settings="chartSettings" @hover="chartHover=$event"/></section>

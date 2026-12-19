@@ -7,6 +7,7 @@ const props=defineProps<{names?:Map<string,string>}>()
 interface Candidate{record:PredictionRecord;check:VerificationHistory;verified:number}
 const STEP_MS=900
 const open=ref(false),busy=ref(false),error=ref(''),candidateNote=ref('')
+const failedReads=ref(0)
 const candidates=ref<Candidate[]>([])
 const selectedId=ref('')
 const revealed=ref(0),playing=ref(false)
@@ -104,7 +105,7 @@ watch(selectedId,()=>{
 
 async function loadCandidates(){
  const id=++generation
- busy.value=true;error.value='';candidateNote.value=''
+ busy.value=true;error.value='';candidateNote.value='';failedReads.value=0
  candidates.value=[];selectedId.value='';revealed.value=0;stop()
  const records=new Map<string,PredictionRecord>()
  try{
@@ -139,7 +140,13 @@ async function loadCandidates(){
  if(id!==generation)return
  found.sort((a,b)=>b.record.createdAt.localeCompare(a.record.createdAt))
  candidates.value=found
- candidateNote.value=failed?`另有 ${failed} 条记录核验读取失败，未列入可选列表，可重试。`:''
+ failedReads.value=failed
+ if(!found.length&&failed>0){
+  error.value=`核验记录读取失败（${failed} 条未读到），请稍后重试。`
+  candidateNote.value=''
+ }else{
+  candidateNote.value=failed?`另有 ${failed} 条记录核验读取失败，未列入可选列表，可重试。`:''
+ }
  busy.value=false
 }
 function toggle(){

@@ -37,10 +37,11 @@ onMounted(()=>void load())
 
 const state=computed(()=>{
  if(sentiment.value?.state==='DONE')return 'DONE'
- if(sentiment.value?.state==='FAILED'||ranking.value?.state==='FAILED')return 'FAILED'
+ if(sentiment.value?.state==='FAILED')return 'FAILED'
  if(sentiment.value?.state==='RUNNING'||ranking.value?.state==='RUNNING')return 'RUNNING'
  return loading.value?'RUNNING':''
 })
+const rankingFailed=computed(()=>ranking.value?.state==='FAILED')
 const excludedText=computed(()=>{
  const reasons=sentiment.value?.excludedReasons
  if(!reasons)return ''
@@ -156,6 +157,7 @@ function directionClass(value:string|null|undefined){
     <button type="button" :disabled="page>=(ranking.totalPages||1)||loading" @click="changePage(page+1)">下一页</button>
    </div>
   </template>
+  <p v-else-if="rankingFailed" role="alert" class="notice">市场排行读取失败，请点击刷新重试。</p>
  </section>
 </template>
 <style scoped>
@@ -184,7 +186,7 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--border);border-rad
 .metric-chip{display:inline-flex;align-items:baseline;gap:4px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;background:var(--canvas);color:var(--muted);font-variant-numeric:tabular-nums}
 .metric-chip strong{color:var(--ink)}
 .metric-chip.up strong{color:var(--rise-color)}.metric-chip.down strong{color:var(--fall-color)}
-.dist-chart{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;align-items:end;margin:6px 0 10px;padding:8px 6px 6px;border:1px solid var(--border);border-radius:10px;background:var(--canvas);font-variant-numeric:tabular-nums}
+.dist-chart{display:grid;grid-template-columns:repeat(9,minmax(36px,1fr));gap:4px;align-items:end;margin:6px 0 10px;padding:8px 6px 6px;border:1px solid var(--border);border-radius:10px;background:var(--canvas);font-variant-numeric:tabular-nums;overflow-x:auto;max-width:100%}
 .dist-col{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .dist-count{font-size:11px;color:var(--muted);line-height:1.1}
 .dist-bar-wrap{width:100%;height:38px;display:flex;align-items:flex-end;justify-content:center}

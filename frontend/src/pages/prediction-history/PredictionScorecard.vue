@@ -147,7 +147,7 @@ function finish(){
         <select v-model="step" aria-label="预测天数"><option :value="0">全部预测天数</option><option v-for="i in 5" :key="i" :value="i">T+{{i}}</option></select>
       </div>
       <template v-if="summary.model!==null&&summary.base!==null">
-        <p><strong>{{summary.count}} 个有效样本 · 模型平均误差{{percent(summary.model)===percent(summary.base)?'与不变价接近（按显示精度）':summary.model<summary.base?'低于不变价':'高于不变价'}}</strong></p>
+        <p><strong>{{summary.count}} 个有效样本 · {{percent(summary.model)===percent(summary.base)?'模型误差与不变价基线显示值接近':summary.model<summary.base?'模型误差低于不变价基线':'模型误差高于不变价基线'}}（模型 {{percent(summary.model)}} vs 不变价基线 {{percent(summary.base)}}）</strong></p>
         <dl>
           <div><dt>有效样本数</dt><dd>{{summary.count}}</dd></div>
           <div><dt>模型平均误差</dt><dd>{{percent(summary.model)}}</dd></div>

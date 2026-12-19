@@ -68,8 +68,8 @@ export function signalCodes(bars:readonly TechBar[]):SignalCode[]|null{
  if(prevFast<=prevSlow&&lastFast>lastSlow)out.push('UP')
  else if(prevFast>=prevSlow&&lastFast<lastSlow)out.push('DOWN')
  if(rows[20].volume*5>=rows.slice(15,20).reduce((sum,row)=>sum+row.volume,0)*2)out.push('VOLUME')
- if(rows.slice(17,21).every((row,i)=>row.close>rows[16+i].close))out.push('RISE3')
- else if(rows.slice(17,21).every((row,i)=>row.close<rows[16+i].close))out.push('FALL3')
+ if(rows.slice(18,21).every((row,i)=>row.close>rows[17+i].close))out.push('RISE3')
+ else if(rows.slice(18,21).every((row,i)=>row.close<rows[17+i].close))out.push('FALL3')
  if(rows[20].close>Math.max(...rows.slice(0,20).map(row=>row.high)))out.push('BRKUP')
  else if(rows[20].close<Math.min(...rows.slice(0,20).map(row=>row.low)))out.push('BRKDOWN')
  return out

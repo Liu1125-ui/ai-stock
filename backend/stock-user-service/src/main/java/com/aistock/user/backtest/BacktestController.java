@@ -29,7 +29,12 @@ public class BacktestController {
     private static final Set<String> STRATEGY_FIELDS=Set.of("strategyId","name","kind","instrumentId","startDate","endDate",
             "initialCapitalFen","fees","parameters");
     private static final Set<String> FEE_FIELDS=Set.of("commissionPpm","minCommissionFen","stampPpm","transferPpm","slippagePpm");
-    private static final Set<String> PARAM_FIELDS=Set.of("shortWindow","longWindow");
+    private static final Set<String> PARAM_FIELDS=Set.of(
+            "shortWindow","longWindow",
+            "fastWindow","slowWindow","signalWindow",
+            "rsiPeriod","oversold","overbought",
+            "bollPeriod","bollK",
+            "stopLossPpm","takeProfitPpm","trailingStopPpm","positionRatioPpm");
     private final BacktestService backtests;
     private final ObjectMapper json;
 
@@ -63,8 +68,15 @@ public class BacktestController {
                 intValue(feesNode,"stampPpm"),intValue(feesNode,"transferPpm"),intValue(feesNode,"slippagePpm"));
         JsonNode paramsNode=node.get("parameters");
         if(paramsNode==null||!paramsNode.isObject())throw malformed();
-        exactFields(paramsNode,PARAM_FIELDS);
-        StrategyParameters parameters=new StrategyParameters(nullableInt(paramsNode,"shortWindow"),nullableInt(paramsNode,"longWindow"));
+        allowedFields(paramsNode,PARAM_FIELDS);
+        if(!paramsNode.has("shortWindow")||!paramsNode.has("longWindow"))throw malformed();
+        StrategyParameters parameters=new StrategyParameters(
+                nullableInt(paramsNode,"shortWindow"),nullableInt(paramsNode,"longWindow"),
+                nullableInt(paramsNode,"fastWindow"),nullableInt(paramsNode,"slowWindow"),nullableInt(paramsNode,"signalWindow"),
+                nullableInt(paramsNode,"rsiPeriod"),nullableInt(paramsNode,"oversold"),nullableInt(paramsNode,"overbought"),
+                nullableInt(paramsNode,"bollPeriod"),nullableInt(paramsNode,"bollK"),
+                nullableInt(paramsNode,"stopLossPpm"),nullableInt(paramsNode,"takeProfitPpm"),
+                nullableInt(paramsNode,"trailingStopPpm"),nullableInt(paramsNode,"positionRatioPpm"));
         return ok(backtests.createStrategy(who.userId(),new StrategyInput(strategyId,name,kind,instrumentId,startDate,endDate,
                 initialCapitalFen,fees,parameters)),request);
     }
@@ -122,6 +134,11 @@ public class BacktestController {
         var names=new HashSet<String>();
         node.fieldNames().forEachRemaining(names::add);
         if(names.size()!=node.size()||!allowed.equals(names))throw malformed();
+    }
+    private static void allowedFields(JsonNode node,Set<String> allowed){
+        var names=new HashSet<String>();
+        node.fieldNames().forEachRemaining(names::add);
+        if(names.size()!=node.size()||!allowed.containsAll(names))throw malformed();
     }
     private static String text(JsonNode node,String field){
         JsonNode value=node.get(field);

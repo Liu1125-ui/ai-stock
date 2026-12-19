@@ -4,7 +4,7 @@ import {useRouter} from 'vue-router'
 import {useAuthStore} from '../stores/auth'
 import {calculateFee} from './simulationFee'
 import {parseYuanToCents,quotePriceToCents,simulationOverview,type SimulationOverview} from './simulationReview'
-import {availableSellQuantity,BUY_LOT,buyRatioQuantity,maxBuyCapacity,ORDER_FEE_RATES,sellRatioQuantity} from './simulationOrderDraft'
+import {availableSellQuantity,buyRatioQuantity,buyStep,isStarBoard,maxBuyCapacity,minBuyQty,ORDER_FEE_RATES,sellRatioQuantity} from './simulationOrderDraft'
 import {getSimulationAccount,getSimulationOrders,getSimulationTrades,submitSimulationOrder,type SimulationAccount,type SimulationOrder} from '../api/simulation'
 import {QUICK_ORDER_EVENT,type QuickOrderDetail} from './quickActions'
 
@@ -29,7 +29,9 @@ const availableCashFen=computed(()=>overview.value?.cashFen??null)
 const heldQty=computed(()=>overview.value?.holdings.find(h=>h.id===normalizedId.value)?.qty??0)
 const frozenSellQty=computed(()=>orders.value.filter(o=>o.instrumentId===normalizedId.value&&o.side===-1&&(o.status==='PENDING'||o.status==='NEEDS_REVIEW')).reduce((sum,o)=>sum+o.qty,0))
 const availableSellQty=computed(()=>availableSellQuantity(heldQty.value,frozenSellQty.value))
-const buyCap=computed(()=>side.value===1&&limitFen.value&&limitFen.value>0&&availableCashFen.value!=null?maxBuyCapacity(availableCashFen.value,limitFen.value):null)
+const buyMin=computed(()=>minBuyQty(normalizedId.value))
+const buyLotStep=computed(()=>buyStep(normalizedId.value))
+const buyCap=computed(()=>side.value===1&&limitFen.value&&limitFen.value>0&&availableCashFen.value!=null?maxBuyCapacity(availableCashFen.value,limitFen.value,ORDER_FEE_RATES,normalizedId.value):null)
 const feePreview=computed(()=>{
   if(!qtyNumber.value||!limitFen.value||limitFen.value<=0)return null
   try{
@@ -75,9 +77,9 @@ function handleOpen(event:Event){
 
 function applyRatio(num:number,den:number){
   if(side.value===1){
-    if(!buyCap.value||buyCap.value.qty<=0)return
-    const next=buyRatioQuantity(buyCap.value.qty,num,den)
-    if(next>0)qty.value=String(next)
+    if(!buyCap.value||buyCap.value.qty<buyMin.value)return
+    const next=buyRatioQuantity(buyCap.value.qty,num,den,buyLotStep.value)
+    if(next>=buyMin.value)qty.value=String(next)
   }else{
     const next=sellRatioQuantity(availableSellQty.value,num,den)
     if(next>0)qty.value=String(next)
@@ -100,7 +102,12 @@ async function submit(){
   submitError.value=''
   if(!limitFen.value||limitFen.value<=0){submitError.value='限价须为大于 0 的金额，最多两位小数。';return}
   if(!qtyNumber.value){submitError.value='数量须为正整数。';return}
-  if(side.value===1&&qtyNumber.value%BUY_LOT!==0){submitError.value=`买入数量须为 ${BUY_LOT} 股整数倍。`;return}
+  if(side.value===1&&(qtyNumber.value<buyMin.value||(qtyNumber.value-buyMin.value)%buyLotStep.value!==0)){
+    submitError.value=isStarBoard(normalizedId.value)
+      ?`科创板买入须 ${buyMin.value} 股起步，超出部分按 ${buyLotStep.value} 股递增。`
+      :`买入数量须为 ${buyMin.value} 股整数倍。`
+    return
+  }
   if(side.value===1&&availableCashFen.value===null){submitError.value='请先前往模拟账户设置初始资金后再提交买入委托。';return}
   if(side.value===1&&feePreview.value&&availableCashFen.value!==null&&feePreview.value.reserveFen>availableCashFen.value){
     submitError.value=`可用资金不足（需冻结 ${money(feePreview.value.reserveFen)} 元，当前可用 ${money(availableCashFen.value)} 元）。`;return

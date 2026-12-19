@@ -22,7 +22,8 @@ const stopTarget=ref<AlertRule|null>(null)
 const dirty=computed(()=>!!auth.profile&&(
  instrument.value!==(editing.value?.instrumentId??validStock(route.query.instrumentId))||
  condition.value!==(editing.value?.condition??'PRICE_ABOVE')||
- threshold.value!==(editing.value?.threshold??'')
+ threshold.value!==(editing.value?.threshold??'')||
+ referencePrice.value!==(editing.value?.referencePrice??'')
 ))
 const discardDraft=useUnsavedDraft(dirty,'预警规则草稿')
 function cancelEdit(){if(discardDraft())reset()}

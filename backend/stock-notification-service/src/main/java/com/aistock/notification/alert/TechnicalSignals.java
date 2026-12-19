@@ -102,10 +102,8 @@ public class TechnicalSignals {
   BigDecimal previousFive=BigDecimal.ZERO;
   for(int i=15;i<20;i++)previousFive=previousFive.add(volume[i]);
   if(volume[20].multiply(BigDecimal.valueOf(5)).compareTo(previousFive.multiply(BigDecimal.valueOf(2)))>=0)signals.add("VOLUME");
-  boolean rising=close[17].compareTo(close[16])>0&&close[18].compareTo(close[17])>0&&
-   close[19].compareTo(close[18])>0&&close[20].compareTo(close[19])>0;
-  boolean falling=close[17].compareTo(close[16])<0&&close[18].compareTo(close[17])<0&&
-   close[19].compareTo(close[18])<0&&close[20].compareTo(close[19])<0;
+  boolean rising=close[18].compareTo(close[17])>0&&close[19].compareTo(close[18])>0&&close[20].compareTo(close[19])>0;
+  boolean falling=close[18].compareTo(close[17])<0&&close[19].compareTo(close[18])<0&&close[20].compareTo(close[19])<0;
   if(rising)signals.add("RISE3");
   else if(falling)signals.add("FALL3");
   BigDecimal highest=high[0],lowest=low[0];

@@ -69,8 +69,9 @@ public final class AiUsageMaasClient implements MaasClient {
             return result;
         } catch (RuntimeException e) {
             long duration = elapsedMillis(started);
+            TokenUsage usage = delegate.lastTokenUsage();
             String code = e instanceof BusinessException business ? business.code() : AiUsageRecords.AI_UNAVAILABLE;
-            recorder.externalCall(defaultKind, delegate.model(), duration, TokenUsage.UNKNOWN, code);
+            recorder.externalCall(defaultKind, delegate.model(), duration, usage == null ? TokenUsage.UNKNOWN : usage, code);
             throw e;
         }
     }

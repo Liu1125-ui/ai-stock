@@ -119,7 +119,7 @@ export function buildMarketChartOption(response:DailyResponse,settings:MarketCha
   2:[{left:64,right:25,top:58,height:'64%'},{left:64,right:25,top:'76%',height:'14%'}],
   3:[{left:64,right:25,top:58,height:'52%'},{left:64,right:25,top:'64%',height:'13%'},{left:64,right:25,top:'81%',height:'11%'}],
   4:[{left:64,right:25,top:58,height:'39%'},{left:64,right:25,top:'51%',height:'11%'},{left:64,right:25,top:'66%',height:'11%'},{left:64,right:25,top:'81%',height:'10%'}],
-  5:[{left:64,right:25,top:56,height:'32%'},{left:64,right:25,top:'43%',height:'9%'},{left:64,right:25,top:'56%',height:'9%'},{left:64,right:25,top:'69%',height:'9%'},{left:64,right:25,top:'82%',height:'9%'}],
+  5:[{left:64,right:25,top:50,height:'27%'},{left:64,right:25,top:'40%',height:'10%'},{left:64,right:25,top:'54%',height:'10%'},{left:64,right:25,top:'68%',height:'10%'},{left:64,right:25,top:'82%',height:'10%'}],
  }
  const grid=layouts[paneCount]||layouts[5]
  const paneIndex=(name:string)=>panes.indexOf(name)
@@ -153,7 +153,11 @@ export function buildMarketChartOption(response:DailyResponse,settings:MarketCha
   }
  }
  const series:EChartsOption['series']=[
-  {name:'日线',type:'candlestick',xAxisIndex:0,yAxisIndex:0,data:bars.map(b=>[Number(b.open),Number(b.close),Number(b.low),Number(b.high)]),
+  {name:'日线',type:'candlestick',xAxisIndex:0,yAxisIndex:0,data:bars.map(b=>{
+    if(b.tradeStatus===0)return [null,null,null,null]
+    const o=validNumeric(b.open),c=validNumeric(b.close),l=validNumeric(b.low),h=validNumeric(b.high)
+    return o===null||c===null||l===null||h===null?[null,null,null,null]:[o,c,l,h]
+   }),
    itemStyle:{color:colors.rise,color0:colors.fall,borderColor:colors.rise,borderColor0:colors.fall},...(config.showMarkPoint?{markPoint:markPoint()}:{})},
  ]
  if(config.showMa){
@@ -161,7 +165,7 @@ export function buildMarketChartOption(response:DailyResponse,settings:MarketCha
  }
  if(hasMa60)series.push(line('MA60','ma60',0,'#0d9488'))
  if(hasMaExt)series.push(line('MA30','ma30',0,'#64748b'),line('MA120','ma120',0,'#b45309'),line('MA250','ma250',0,'#be185d'))
- if(hasBoll)series.push(line('BOLL中','bollMid',0,'#475569',true),line('BOLL上','bollUpper',0,'#dc2626',true),line('BOLL下','bollLower',0,'#16a34a',true))
+ if(hasBoll)series.push(line('BOLL中','bollMid',0,'#475569',true),line('BOLL上','bollUpper',0,colors.rise,true),line('BOLL下','bollLower',0,colors.fall,true))
  if(hasVolume&&volumePane>=0){
   series.push({name:'成交量',type:'bar',xAxisIndex:volumePane,yAxisIndex:volumePane,
    itemStyle:{color:colors.muted,opacity:0.78},

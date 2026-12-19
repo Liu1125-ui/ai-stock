@@ -6,7 +6,7 @@ import {calculateFee} from './simulationFee'
 import {parseYuanToCents, type SimulationOverview} from './simulationReview'
 import {searchInstruments, type Instrument} from '../api/market'
 import {useUnsavedDraft} from '../router/useUnsavedDraft'
-import {availableSellQuantity, BUY_LOT, buyRatioQuantity, maxBuyCapacity, ORDER_FEE_RATES as FEE_RATES, sellRatioQuantity} from './simulationOrderDraft'
+import {availableSellQuantity, buyRatioQuantity, buyStep, isStarBoard, maxBuyCapacity, minBuyQty, ORDER_FEE_RATES as FEE_RATES, sellRatioQuantity} from './simulationOrderDraft'
 import {cancelSimulationOrder,getSimulationOrders,settleSimulationOrders,submitSimulationOrder,type SimulationAccount,type SimulationOrder,type SimulationOrderStatus} from '../api/simulation'
 const props=defineProps<{owner:string;account:SimulationAccount|null;overview?:SimulationOverview|null}>()
 const emit=defineEmits<{(e:'changed'):void;(e:'orders',orders:SimulationOrder[]):void}>()
@@ -33,14 +33,18 @@ const frozenSellQty=computed(()=>{
  return orders.value.filter(o=>o.instrumentId===normalized.value&&o.side===-1&&(o.status==='PENDING'||o.status==='NEEDS_REVIEW')).reduce((sum,o)=>sum+o.qty,0)
 })
 const availableSellQty=computed(()=>availableSellQuantity(heldQty.value,frozenSellQty.value))
-const buyCapacity=computed(()=>instrumentValid.value&&side.value===1&&limitFen.value!=null&&limitFen.value>0&&availableCashFen.value!=null?maxBuyCapacity(availableCashFen.value,limitFen.value):null)
+const starBoard=computed(()=>isStarBoard(normalized.value))
+const buyMin=computed(()=>minBuyQty(normalized.value))
+const buyLotStep=computed(()=>buyStep(normalized.value))
+const buyCapacity=computed(()=>instrumentValid.value&&side.value===1&&limitFen.value!=null&&limitFen.value>0&&availableCashFen.value!=null?maxBuyCapacity(availableCashFen.value,limitFen.value,FEE_RATES,normalized.value):null)
 const ratioMaxText=computed(()=>{
  if(side.value===1){
   if(availableCashFen.value==null)return '未设置初始资金，无法计算可买上限。'
   if(limitFen.value==null||limitFen.value<=0)return '填写限价后计算可买上限与快捷比例。'
   const cap=buyCapacity.value
-  if(!cap||cap.qty<=0)return `可用资金 ${money(availableCashFen.value)} 元不足以买入 100 股（限价金额 + 费用上限须不超过可用资金）。`
-  return `最多可买 ${cap.qty} 股（限价金额 ${money(cap.amountFen)} 元 + 买入费用上限 ${money(cap.feeFen)} 元 ≤ 可用资金 ${money(availableCashFen.value)} 元，整手 ${BUY_LOT} 股）。`
+  if(!cap||cap.qty<=0)return `可用资金 ${money(availableCashFen.value)} 元不足以买入 ${buyMin.value} 股（限价金额 + 费用上限须不超过可用资金）。`
+  const ruleLabel=starBoard.value?`科创板 ${buyMin.value} 股起步、${buyLotStep.value} 股递增`:`整手 ${buyMin.value} 股`
+  return `最多可买 ${cap.qty} 股（限价金额 ${money(cap.amountFen)} 元 + 买入费用上限 ${money(cap.feeFen)} 元 ≤ 可用资金 ${money(availableCashFen.value)} 元，${ruleLabel}）。`
  }
  if(availableSellQty.value<=0)return frozenSellQty.value>0?`可卖数量为 0：持仓 ${heldQty.value} 股已被未完成卖出委托冻结 ${frozenSellQty.value} 股。`:'当前没有可卖数量。'
  return `最多可卖 ${availableSellQty.value} 股（按可卖数量已扣未完成卖出委托冻结 ${frozenSellQty.value} 股；卖出允许零股）。`
@@ -48,7 +52,7 @@ const ratioMaxText=computed(()=>{
 function ratioDisabled(r:{num:number;den:number}){
  if(side.value===1){
   const cap=buyCapacity.value
-  return !cap||cap.qty<BUY_LOT||buyRatioQuantity(cap.qty,r.num,r.den)<=0
+  return !cap||cap.qty<buyMin.value||buyRatioQuantity(cap.qty,r.num,r.den,buyLotStep.value)<buyMin.value
  }
  return availableSellQty.value<=0||sellRatioQuantity(availableSellQty.value,r.num,r.den)<=0
 }
@@ -56,11 +60,12 @@ function applyRatio(r:{key:string;label:string;num:number;den:number}){
  ratioNote.value=''
  if(side.value===1){
   const cap=buyCapacity.value
-  if(!cap||cap.qty<=0){ratioNote.value='当前没有可买入的整手数量，未填入。';return}
-  const value=buyRatioQuantity(cap.qty,r.num,r.den)
-  if(value<=0){ratioNote.value='按 '+r.label+' 计算的整手数量不足 100 股，未填入；可改选更大比例。';return}
+  if(!cap||cap.qty<=0){ratioNote.value=`当前没有可买入的 ${buyMin.value} 股起步数量，未填入。`;return}
+  const value=buyRatioQuantity(cap.qty,r.num,r.den,buyLotStep.value)
+  if(value<buyMin.value){ratioNote.value=`按 ${r.label} 计算的数量不足 ${buyMin.value} 股，未填入；可改选更大比例。`;return}
   qty.value=String(value)
-  ratioNote.value='已按 '+r.label+' 填入 '+value+' 股（整手 100 股，按可用资金、冻结与费用上限计算）；只填数量，未提交委托。'
+  const ruleLabel=starBoard.value?`科创板 ${buyMin.value} 股起步、${buyLotStep.value} 股递增`:`整手 ${buyMin.value} 股`
+  ratioNote.value='已按 '+r.label+' 填入 '+value+' 股（'+ruleLabel+'，按可用资金、冻结与费用上限计算）；只填数量，未提交委托。'
   return
  }
  const value=sellRatioQuantity(availableSellQty.value,r.num,r.den)
@@ -156,7 +161,14 @@ function validationError(){
  if(!/^[1-9]\d*$/.test(qty.value.trim()))return '股数须为正整数。'
  const count=Number(qty.value.trim())
  if(!Number.isSafeInteger(count))return '股数过大。'
- if(side.value===1&&count%100!==0)return '买入数量须为 100 股整数倍；卖出可为任意正整数（含零股）。'
+ if(side.value===1){
+  const min=minBuyQty(instrument),step=buyStep(instrument)
+  if(count<min||(count-min)%step!==0){
+   return isStarBoard(instrument)
+    ?`科创板买入须 ${min} 股起步，超出部分按 ${step} 股递增。`
+    :'买入数量须为 100 股整数倍；卖出可为任意正整数（含零股）。'
+  }
+ }
  const price=parseYuanToCents(limit.value)
  if(price==null||price<=0)return '限价须为正数，最多两位小数。'
  if(price>100000000)return '限价超出支持范围。'

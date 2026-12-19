@@ -10,6 +10,7 @@ import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {useAuthStore} from '../../stores/auth'
 import {predictionHistory,prediction,hidePrediction,predictionFailure,type PredictionHistory,type PredictionRecord} from '../../api/predictions'
+import {verificationHistory} from '../../api/verifications'
 import {summaries} from '../../api/market'
 import PredictionResult from '../prediction/PredictionResult.vue'
 import FusionPreviewPanel from './FusionPreviewPanel.vue'
@@ -17,6 +18,8 @@ const route=useRoute()
 const auth=useAuthStore()
 const history=ref<PredictionHistory|null>(null)
 const stockNames=ref(new Map<string,string>())
+const stockFilter=ref('')
+const progressMap=ref(new Map<string,string>())
 const detail=ref<PredictionRecord|null>(null)
 const page=ref(1)
 const error=ref('')
@@ -27,12 +30,56 @@ let generation=0,listRequest=0,selection=0
 const selectedId=ref('')
 const reading=ref(false)
 // Move one keyed detail row so the saved comparison baseline survives selection changes.
+const filteredItems=computed(()=>{
+ const q=stockFilter.value.trim().toLowerCase()
+ const all=history.value?.items??[]
+ if(!q)return all
+ return all.filter(r=>{
+  const name=(stockNames.value.get(r.instrumentId)||'').toLowerCase()
+  return r.instrumentId.toLowerCase().includes(q)||name.includes(q)
+ })
+})
 const rows=computed(()=>{
- const items:(PredictionRecord|null)[]=[...(history.value?.items??[])]
+ const items:(PredictionRecord|null)[]=[...filteredItems.value]
  const index=items.findIndex(item=>item?.predictionId===selectedId.value)
  items.splice(index+1,0,null) // A deep link may refer to a record outside this page.
  return items
 })
+function recordStatusText(r:PredictionRecord){
+ if(r.state==='SUCCEEDED'){
+  const prog=progressMap.value.get(r.predictionId)
+  return prog?`数值已生成 · ${prog}`:'数值已生成'
+ }
+ if(r.state==='RUNNING')return '正在处理'
+ const code=r.errorCode
+ if(!code)return '当时未生成：原因未记录'
+ const marketRelated=/INPUT|SOURCE|MARKET|CALENDAR|WINDOW|FRESHNESS/.test(code)
+ return marketRelated?'当时未生成：行情尚未就绪':'当时未生成：'+predictionFailure(code)
+}
+async function loadProgress(items:PredictionRecord[],owner:number,request:number){
+ const queue=items.filter(r=>r.state==='SUCCEEDED'&&!progressMap.value.has(r.predictionId))
+ if(!queue.length)return
+ async function worker(){
+  while(owner===generation&&request===listRequest){
+   const item=queue.shift()
+   if(!item)return
+   try{
+    const res=await verificationHistory(item.predictionId,1)
+    if(owner!==generation||request!==listRequest)return
+    const count=res.current?.result.verifiedCount??0
+    const next=new Map(progressMap.value)
+    next.set(item.predictionId,count>0?`已核验 ${count}/5`:'待核验')
+    progressMap.value=next
+   }catch{
+    if(owner!==generation||request!==listRequest)return
+    const next=new Map(progressMap.value)
+    next.set(item.predictionId,'核验暂不可读')
+    progressMap.value=next
+   }
+  }
+ }
+ await Promise.all([worker(),worker()])
+}
 function clearSelection(){
  selection++
  selectedId.value=''
@@ -65,7 +112,9 @@ async function load(){
   const result=await predictionHistory(page.value)
   if(owner===generation&&request===listRequest){
    history.value=result
+   progressMap.value=new Map()
    void loadStockNames(result.items,owner,request)
+   void loadProgress(result.items,owner,request)
   }
  }catch(e){
   if(owner===generation&&request===listRequest)error.value='读取预测记录失败。'+(e as Error).message
@@ -123,6 +172,8 @@ watch(()=>auth.profile?.userId,owner=>{
  clearSelection()
  history.value=null
  stockNames.value=new Map()
+ progressMap.value=new Map()
+ stockFilter.value=''
  notice.value=''
  detailError.value=''
  error.value=''
@@ -132,14 +183,19 @@ watch(()=>auth.profile?.userId,owner=>{
 },{flush:'sync'})
 onUnmounted(()=>{generation++})
 </script>
-<template><main class="account-wrap"><section class="account-card wide"><p class="eyebrow">本人记录</p><h1>预测历史</h1><PredictionExample/><PredictionScorecard v-if="auth.profile && history && !busy" :key="auth.profile.userId" :names="stockNames"/><PredictionReplay v-if="auth.profile && history && !busy" :key="'replay-'+auth.profile.userId" :names="stockNames"/><p class="hint">数值与生成时版本保持原样；隐藏只影响列表。成功记录的详情可查看真实行情验证进度及历史版本。</p><PageState v-if="error" kind="error" :message="error"/><p v-if="notice" role="status">{{notice}}</p><el-button :loading="busy" @click="loadLinked">刷新记录</el-button><PageState v-if="busy" kind="loading" message="正在加载本人记录…"/><PageState v-else-if="history&&!history.items.length" kind="empty" message="当前没有可见预测记录。可从行情分析页发起五日预测。"/>
+<template><main class="account-wrap"><section class="account-card wide"><p class="eyebrow">本人记录</p><h1>预测历史</h1><PredictionExample/><PredictionScorecard v-if="auth.profile && history && !busy" :key="auth.profile.userId" :names="stockNames"/><PredictionReplay v-if="auth.profile && history && !busy" :key="'replay-'+auth.profile.userId" :names="stockNames"/><p class="hint">数值与生成时版本保持原样；隐藏只影响列表。成功记录的详情可查看真实行情验证进度及历史版本。</p><PageState v-if="error" kind="error" :message="error"/><p v-if="notice" role="status">{{notice}}</p><div class="history-tools">
+ <el-button :loading="busy" @click="loadLinked">刷新记录</el-button>
+ <label class="stock-filter">按股票筛选 <input v-model="stockFilter" type="search" data-test="history-stock-filter" placeholder="名称或代码，如 中信 / SH600030" autocomplete="off"/></label>
+ <button v-if="stockFilter" type="button" class="clear-filter" @click="stockFilter=''">清除筛选</button>
+</div>
+<PageState v-if="busy" kind="loading" message="正在加载本人记录…"/><PageState v-else-if="history&&!history.items.length" kind="empty" message="当前没有可见预测记录。可从行情分析页发起五日预测。"/><PageState v-else-if="history&&stockFilter&&!filteredItems.length" kind="empty" message="本页没有匹配的股票记录。" action-label="清除筛选" @action="stockFilter=''"/>
 <ul class="history-list">
  <li v-for="r in rows" :key="r?.predictionId ?? 'detail'" v-show="r ? !busy : !!selectedId"
      :class="r ? 'record-row' : 'detail-row'">
   <template v-if="r">
    <div>
     <strong>{{stockNames.get(r.instrumentId) || '股票名称暂不可用'}} · {{r.horizon}}交易日</strong>
-    <p><time :datetime="r.createdAt">{{savedTime(r.createdAt)}}</time> · {{r.state==='SUCCEEDED'?'数值已生成':r.state==='RUNNING'?'正在处理':predictionFailure(r.errorCode)}}</p>
+    <p><time :datetime="r.createdAt">{{savedTime(r.createdAt)}}</time> · {{recordStatusText(r)}}</p>
    </div>
    <div class="actions">
     <el-button :aria-expanded="selectedId===r.predictionId" @click="selectedId===r.predictionId?clearSelection():view(r.predictionId)">
@@ -162,6 +218,10 @@ onUnmounted(()=>{generation++})
 <el-pagination v-if="history&&history.total>history.size" v-model:current-page="page" :page-size="history.size" :total="history.total" layout="prev,pager,next"/><FusionPreviewPanel v-if="history?.items.length" :records="history.items"/></section></main></template>
 <style scoped>
 .history-list{padding:0;list-style:none}
+.history-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.stock-filter{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
+.stock-filter input{min-height:38px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.clear-filter{min-height:38px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--accent);cursor:pointer}
 .record-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--border)}
 .record-row>div{min-width:0;overflow-wrap:anywhere}
 .actions{flex-shrink:0}

@@ -6,7 +6,15 @@ import {formatChangePercent,formatCompactAmount,formatDecimal} from './format'
 
 export type ChartPeriod='1m'|'3m'|'6m'|'1y'|'all'
 type DisplaySettings=Required<Pick<MarketChartSettings,'showMa'|'showVolume'|'showMacd'|'showRsi'|'showMarkPoint'>>&Pick<MarketChartSettings,'showMa60'|'showMaExt'|'showBoll'|'showKdj'>
-const props=defineProps<{instrumentId?:string;period:ChartPeriod;settings:DisplaySettings;bars:readonly DailyPoint[];activeIndex:number|null}>()
+const props=defineProps<{instrumentId?:string;period:ChartPeriod;settings:DisplaySettings;bars:readonly DailyPoint[];activeIndex:number|null;lastTradeDate?:string|null;actualRange?:{from:string;to:string}|null;intradayNote?:string}>()
+const cutoffLabel=computed(()=>{
+ const date=props.lastTradeDate||props.actualRange?.to||props.bars.at(-1)?.date
+ if(!date)return ''
+ const m=/^\d{4}-(\d{2})-(\d{2})$/.exec(date)
+ const shortDate=m?`${Number(m[1])} 月 ${Number(m[2])} 日`:date
+ return `日线截至 ${shortDate} · 非实时`
+})
+const rangeLabel=computed(()=>props.actualRange?`覆盖 ${props.actualRange.from} 至 ${props.actualRange.to}`:'')
 const digits=computed(()=>chartPriceDigits(props.instrumentId))
 const emit=defineEmits<{ 'update:period':[value:ChartPeriod];'update:settings':[value:DisplaySettings] }>()
 const periods:{value:ChartPeriod;label:string}[]=[
@@ -69,8 +77,15 @@ const maText=(field:'ma5'|'ma10'|'ma20')=>{
 <template>
  <div class="chart-toolbar" data-test="chart-toolbar">
   <div class="toolbar-row">
-   <div class="period-switch" role="group" aria-label="行情周期">
-    <button v-for="item in periods" :key="item.value" type="button" :aria-pressed="period===item.value" @click="emit('update:period',item.value)">{{item.label}}</button>
+   <div class="period-meta">
+    <div class="period-switch" role="group" aria-label="行情周期">
+     <button v-for="item in periods" :key="item.value" type="button" :aria-pressed="period===item.value" @click="emit('update:period',item.value)">{{item.label}}</button>
+    </div>
+    <p v-if="cutoffLabel||intradayNote" class="cutoff-meta" data-test="chart-cutoff">
+     <span v-if="cutoffLabel">{{cutoffLabel}}</span>
+     <span v-if="rangeLabel" class="range-text">{{rangeLabel}}</span>
+     <span v-if="intradayNote" class="intraday-sep">{{intradayNote}}</span>
+    </p>
    </div>
    <div class="indicator-toggles" role="group" aria-label="图表叠加与副图">
     <label v-for="item in toggles" :key="item.key" :title="item.key==='showMarkPoint'?'仅基于已加载窗口计算':'显示或隐藏该图表层'">
@@ -111,6 +126,10 @@ const maText=(field:'ma5'|'ma10'|'ma20')=>{
 <style scoped>
 .chart-toolbar{display:grid;gap:6px;margin:0 0 8px;font-size:13px;color:var(--muted)}
 .toolbar-row{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.period-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0}
+.cutoff-meta{margin:0;display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--muted)}
+.cutoff-meta .range-text{color:var(--ink)}
+.cutoff-meta .intraday-sep::before{content:"｜";margin-right:4px;color:var(--border)}
 .period-switch{display:inline-flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .period-switch button{min-height:38px;padding:4px 10px;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .period-switch button:last-child{border-right:0}

@@ -4,19 +4,23 @@ import type {BenchmarkPoint,BacktestTrade,EquityPoint} from '../../api/backtest'
 import {buildEquityChart} from './equityChart'
 
 const props=defineProps<{points:EquityPoint[];benchmark?:BenchmarkPoint[]|null;trades?:BacktestTrade[];label?:string}>()
-const geometry=computed(()=>buildEquityChart(props.points))
-const benchmarkPath=computed(()=>{
-  if(!props.benchmark?.length||!props.points.length)return ''
+const benchValues=computed(()=>{
+  if(!props.benchmark?.length||!props.points.length)return null
   const byDate=new Map(props.benchmark.map(b=>[b.date,Number(b.nav)]))
   const vals=props.points.map(p=>byDate.get(p.date)??null)
   const valid=vals.filter((v):v is number=>v!==null&&Number.isFinite(v))
-  if(valid.length<2)return ''
-  const min=Math.min(...props.points.map(p=>Number(p.nav)),...valid)
-  const max=Math.max(...props.points.map(p=>Number(p.nav)),...valid)
+  return valid.length>=2?{vals,valid}:null
+})
+const geometry=computed(()=>buildEquityChart(props.points,benchValues.value?.valid))
+const benchmarkPath=computed(()=>{
+  const bench=benchValues.value
+  if(!bench||!props.points.length)return ''
+  const min=Math.min(...props.points.map(p=>Number(p.nav)),...bench.valid)
+  const max=Math.max(...props.points.map(p=>Number(p.nav)),...bench.valid)
   const span=max-min||1
   const pad=12,innerW=geometry.value.width-pad*2,innerH=geometry.value.height-pad*2
   let d=''
-  vals.forEach((v,i)=>{
+  bench.vals.forEach((v,i)=>{
     if(v===null)return
     const x=props.points.length===1?geometry.value.width/2:pad+(i/(props.points.length-1))*innerW
     const y=pad+innerH-((v-min)/span)*innerH

@@ -14,6 +14,7 @@ import MarketOverview from '../../components/market/MarketOverview.vue'
 import MarketBreadthPanel from '../../components/market/MarketBreadthPanel.vue'
 import WatchlistCards from '../../components/market/WatchlistCards.vue'
 import RecentPredictions from '../../components/market/RecentPredictions.vue'
+import PredictionExample from '../prediction/PredictionExample.vue'
 import CloseReview from '../../components/market/CloseReview.vue'
 import RecentMessages from '../messages/RecentMessages.vue'
 import PreferenceOnboarding from '../../components/PreferenceOnboarding.vue'
@@ -30,8 +31,14 @@ const homeMode=computed(()=>prefs.value?.homeMode||'BEGINNER')
 const mainSections=computed(()=>homeMode.value==='PRO'?['search','overview','breadth']:homeMode.value==='BEGINNER'?['learning','overview','breadth','search']:['overview','breadth','search'])
 const activitySections=computed(()=>homeMode.value==='RESEARCH'?['predictions','watchlist','messages']:['watchlist','predictions','messages'])
 watch(()=>auth.profile?.userId,id=>{if(id)void prefs.ensure(id).catch(()=>{})},{immediate:true})
+watch(()=>catalog.loading.value,(loading,wasLoading)=>{
+ if(wasLoading&&!loading&&onlyPredictable.value&&!catalog.failed.value){
+  void loadSearch(searchQuery(query.value),true)
+ }
+})
 const initialFilters=marketFilters(route.query.market,route.query.category)
 const market=ref(initialFilters.market||''),category=ref(initialFilters.category||'')
+const onlyPredictable=ref(false),scanLimited=ref(false)
 const filters=()=>marketFilters(market.value,category.value)
 const searchParams=(q:string)=>q?{q,...filters()}:filters()
 const categoryLabel:Record<string,string>={STOCK:'股票',ETF:'ETF',INDEX:'指数'}
@@ -100,12 +107,12 @@ async function prepareSearchDaily(item:Instrument){
 }
 
 function capability(item:Instrument){
- if(item.forecastCapability==='UNAVAILABLE')return '仅看行情'
+ if(item.forecastCapability==='UNAVAILABLE')return '暂无已发布模型'
  if(catalog.loading.value)return '正在确认能否预测'
  if(catalog.failed.value)return '暂无法确认'
  if(catalog.canSubmit(item.instrumentId,item.summary))return '可预测'
  if(item.summary.state==='NO_DATA'&&dailyPreparation.value?.id===item.instrumentId&&dailyPreparation.value.state==='WAITING')return '日线准备中'
- return catalog.supports(item.instrumentId)?'预测条件未满足':'仅看行情'
+ return catalog.supports(item.instrumentId)?'日线未就绪':'暂无已发布模型'
 }
 function resultDailyLabel(item:Instrument){
  if(item.instrumentId==='HK00700'&&item.summary.state!=='AVAILABLE')return '盘中报价试点 · 可查看连接状态'
@@ -117,24 +124,45 @@ function resultDailyLabel(item:Instrument){
  return quoteAvailability(item.summary)
 }
 async function loadSearch(value:string,force=false){
- const key=contextPath({path:'/',query:searchParams(value)})
+ const key=contextPath({path:'/',query:{...searchParams(value),...(onlyPredictable.value?{predictable:'1'}:{})}})
  if(!force&&key===requestedValue)return
  clearDailyPreparation()
  requestedValue=key
  const turn=++sequence
  searching.value=true
  searchError.value=''
+ scanLimited.value=false
  try{
   const selectedFilters=filters()
-  const page=await (Object.keys(selectedFilters).length?searchInstruments(value,1,20,selectedFilters):searchInstruments(value))
-  if(turn===sequence){
-   results.value=page.items
-   const item=exactMissingDaily(page.items,value)
-   if(item)void prepareSearchDaily(item)
+  if(onlyPredictable.value){
+   // Scan beyond page 1 (bounded at 10 pages / 500 items) and filter by live submit eligibility.
+   const collected:Instrument[]=[]
+   const maxPages=10,pageSize=50
+   for(let p=1;p<=maxPages;p++){
+    const res=await searchInstruments(value,p,pageSize,selectedFilters)
+    if(turn!==sequence)return
+    collected.push(...res.items)
+    if(!res.items.length||p*pageSize>=res.total){scanLimited.value=false;break}
+    if(p===maxPages)scanLimited.value=true
+   }
+   if(turn===sequence){
+    results.value=collected.filter(item=>catalog.canSubmit(item.instrumentId,item.summary))
+   }
+  }else{
+   const page=await (Object.keys(selectedFilters).length?searchInstruments(value,1,20,selectedFilters):searchInstruments(value))
+   if(turn===sequence){
+    results.value=page.items
+    const item=exactMissingDaily(page.items,value)
+    if(item)void prepareSearchDaily(item)
+   }
   }
  }catch(e){
   if(turn===sequence){results.value=[];searchError.value=(e as Error).message||'请稍后重试'}
  }finally{if(turn===sequence)searching.value=false}
+}
+function showAllResults(){
+ onlyPredictable.value=false
+ void loadSearch(searchQuery(query.value),true)
 }
 function invalidateSearch(){
  clearDailyPreparation()
@@ -261,7 +289,7 @@ onMounted(()=>{
         </section>
         <MarketOverview v-if="mainSections.includes('overview')" :style="{order: mainSections.indexOf('overview')}"/>
         <MarketBreadthPanel v-if="mainSections.includes('breadth')" :style="{order: mainSections.indexOf('breadth')}"/>
-        <section v-if="mainSections.includes('search')" class="market-panel" :class="{'main-leading': mainSections[0]==='search'}" :style="{order: mainSections.indexOf('search')}" aria-labelledby="home-search-heading"><MarketScanner :saved="watchlist.items.map(i=>i.instrumentId)" :busy="!!busyId||watchlist.loading" :ready="!catalog.loading.value&&!catalog.failed.value" :predictable="id=>catalog.supports(id)" @add="add"/><div class="section-head"><h2 id="home-search-heading">搜索证券</h2><span>股票、ETF 与指数</span></div><label class="search-label" for="stock-query">代码或名称</label><div class="catalogue-filters"><label>市场 <select v-model="market" @change="changeFilters"><option value="">全部市场</option><option value="SH">沪市</option><option value="SZ">深市</option><option value="HK">港股</option></select></label><label>品类 <select v-model="category" @change="changeFilters"><option value="">全部品类</option><option value="STOCK">股票</option><option value="ETF">ETF</option><option value="INDEX">指数</option></select></label></div><div class="search-controls">
+        <section v-if="mainSections.includes('search')" class="market-panel" :class="{'main-leading': mainSections[0]==='search'}" :style="{order: mainSections.indexOf('search')}" aria-labelledby="home-search-heading"><MarketScanner :saved="watchlist.items.map(i=>i.instrumentId)" :busy="!!busyId||watchlist.loading" :ready="!catalog.loading.value&&!catalog.failed.value" :predictable="id=>catalog.supports(id)" @add="add"/><div class="section-head"><h2 id="home-search-heading">搜索证券</h2><span>股票、ETF 与指数</span></div><label class="search-label" for="stock-query">代码或名称</label><div class="catalogue-filters"><label>市场 <select v-model="market" @change="changeFilters"><option value="">全部市场</option><option value="SH">沪市</option><option value="SZ">深市</option><option value="HK">港股</option></select></label><label>品类 <select v-model="category" @change="changeFilters"><option value="">全部品类</option><option value="STOCK">股票</option><option value="ETF">ETF</option><option value="INDEX">指数</option></select></label><label class="predictable-toggle"><input v-model="onlyPredictable" type="checkbox" data-test="only-predictable" @change="changeFilters"/> 只看可预测</label></div><div class="search-controls">
           <div class="search-field">
             <input id="stock-query" v-model="query" type="text" placeholder="例如 茅台或 600519"
               role="combobox" aria-autocomplete="list" autocomplete="off" :aria-expanded="popupOpen"
@@ -280,7 +308,11 @@ onMounted(()=>{
           </div>
           <button v-if="query" type="button" class="search-action" @click="clearSearch">清空</button>
           <button type="button" class="search-action" @click="closeSuggestions();search()">搜索</button>
-        </div><PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length && (homeMode!=='PRO' || searchQuery(query)||market||category)" class="result-list"><StockScreen :items="results" @filter="matches=$event"/><article v-for="item in filteredResults" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><button type="button" class="retry-models" v-if="capability(item)==='暂无法确认'" @click="catalog.reload()">重试</button><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='暂无法确认'">模型列表加载失败，仍可查看行情。</small><small v-else-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else-if="!catalog.loading.value||item.forecastCapability==='UNAVAILABLE'">{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='仅看行情'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><p v-else-if="homeMode==='PRO'&&!searchQuery(query)&&!market&&!category" class="search-idle">输入证券代码或名称开始搜索；也可使用上方“沪深全市场条件选股”。</p><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
+          <PredictionExample button-label="看一个五日预测示例" compact />
+        </div>
+        <p v-if="onlyPredictable&&catalog.failed.value" class="predictable-note" role="alert">模型列表读取失败，暂无法确认可预测范围。<button type="button" class="retry-models" @click="catalog.reload();loadSearch(searchQuery(query),true)">重试</button></p>
+        <p v-else-if="onlyPredictable&&scanLimited" class="predictable-note" role="status">已扫描前 500 条匹配记录并按当前提交资格筛选；如需更精准结果请输入股票名称或代码。</p>
+        <PageState v-if="searchError" kind="error" :message="'股票搜索暂不可用。'+searchError" action-label="重试搜索" @action="search(true)"/><PageState v-else-if="searching" kind="loading" message="正在搜索…"/><div v-else-if="results.length && (homeMode!=='PRO' || searchQuery(query)||market||category||onlyPredictable)" class="result-list"><StockScreen :items="results" @filter="matches=$event"/><article v-for="item in filteredResults" :key="item.instrumentId" class="result-row"><div><strong>{{item.displayName}} <em class="capability" :data-state="capability(item)">{{capability(item)}}</em></strong><button type="button" class="retry-models" v-if="capability(item)==='暂无法确认'" @click="catalog.reload()">重试</button><span>{{item.code||item.ticker}}<template v-if="item.category"> · {{marketName(item.instrumentId)}} · {{categoryLabel[item.category]}}</template></span><small aria-live="polite">{{resultDailyLabel(item)}}<template v-if="item.summary.lastTradeDate"> · {{item.summary.lastTradeDate}}</template></small><small v-if="capability(item)==='暂无法确认'">模型列表加载失败，仍可查看行情。</small><small v-else-if="capability(item)==='日线准备中'">请等待行情发布，页面将自动更新。</small><small v-else-if="!catalog.loading.value||item.forecastCapability==='UNAVAILABLE'">{{item.forecastCapability==="UNAVAILABLE"?item.forecastReason:catalog.reason(item.instrumentId,item.summary)}}<template v-if="capability(item)==='暂无已发布模型'"> · {{item.summary.state==='AVAILABLE'?'可直接查看日线':'进入分析页查看数据状态'}}</template></small></div><div class="row-actions"><button v-if="dailyPreparation?.id===item.instrumentId&&dailyPreparation.state!=='WAITING'" type="button" class="search-action" @click="search(true)">刷新行情状态</button><router-link :to="stockRoute('/market/'+item.instrumentId,route.fullPath)">{{item.instrumentId==='HK00700'?'查看盘中报价':item.summary.state==='AVAILABLE'?'查看日线':'查看分析'}}</router-link><router-link v-if="capability(item)==='可预测'" :to="stockRoute('/market/'+item.instrumentId+'/predict',route.fullPath)">发起预测</router-link><el-button v-if="item.instrumentId==='HK00700'||item.forecastCapability!=='UNAVAILABLE'" type="primary" plain :loading="busyId===item.instrumentId" :disabled="!!busyId||watchlist.items.some(x=>x.instrumentId===item.instrumentId)" @click="add(item.instrumentId)">{{watchlist.items.some(x=>x.instrumentId===item.instrumentId)?'已在自选':'加入自选'}}</el-button></div></article></div><p v-else-if="homeMode==='PRO'&&!searchQuery(query)&&!market&&!category&&!onlyPredictable" class="search-idle">输入证券代码或名称开始搜索；也可使用上方“沪深全市场条件选股”。</p><PageState v-else-if="onlyPredictable" kind="empty" message="当前筛选下没有可立即发起五日预测的股票（已区分暂无已发布模型、日线未就绪与暂无法确认）。" action-label="查看全部结果" @action="showAllResults"/><PageState v-else kind="empty" message="没有找到匹配的证券，可换一个名称或代码。" :action-label="query?'清空搜索':undefined" @action="clearSearch"/></section>
       </div>
       <div class="home-activity" role="group" aria-label="近期动态">
         <section v-if="activitySections.includes('watchlist')" class="market-panel home-watchlist" :style="{order: activitySections.indexOf('watchlist')}" aria-labelledby="home-watchlist-heading">

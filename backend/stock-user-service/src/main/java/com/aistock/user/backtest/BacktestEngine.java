@@ -154,6 +154,10 @@ public final class BacktestEngine {
                 // If one-word limit-down blocked a sell, keep pending sell for the next open day.
                 boolean deferLimitSell="SELL".equals(pending.action())&&outcome.trade()==null
                         &&outcome.skipReason()!=null&&outcome.skipReason().contains("一字跌停");
+                // Roll back target when a BUY is skipped so later valid buy signals are not permanently suppressed.
+                if("BUY".equals(pending.action())&&outcome.trade()==null&&state.position==0){
+                    target=0;
+                }
                 pending=deferLimitSell?pending:null;
             }
 
@@ -411,16 +415,19 @@ public final class BacktestEngine {
                 long budget=positionRatioPpm>=1_000_000?state.cash
                         :BigDecimal.valueOf(state.cash).multiply(BigDecimal.valueOf(positionRatioPpm))
                         .divide(ONE_MILLION,0,RoundingMode.DOWN).longValueExact();
-                long perLot=mul(price,LOT);
-                long quantity=budget/perLot*LOT;
+                int minQty=BoardLotRules.minBuyQty(config.instrumentId());
+                int step=BoardLotRules.buyStep(config.instrumentId());
+                long quantity=budget/price;
+                if(quantity<minQty)return new Outcome(null,"可用资金不足 "+minQty+" 股",null);
+                quantity=minQty+((quantity-minQty)/step)*step;
                 FeeParts fee=null;
-                while(quantity>0){
+                while(quantity>=minQty){
                     long amount=mul(quantity,price);
                     fee=fees(config.fees(),amount,false);
                     if(add(amount,fee.totalFen())<=state.cash)break;
-                    quantity-=LOT;
+                    quantity-=step;
                 }
-                if(quantity<=0)return new Outcome(null,"可用资金不足 100 股",null);
+                if(quantity<minQty)return new Outcome(null,"可用资金不足 "+minQty+" 股",null);
                 long amount=mul(quantity,price);
                 fee=fees(config.fees(),amount,false);
                 long total=add(amount,fee.totalFen());
@@ -477,7 +484,9 @@ public final class BacktestEngine {
                     cash=add(cash,sub(amount,fee.totalFen()));
                     position=0;
                 }else{
-                    if(position!=0||trade.quantity()%LOT!=0)return new Recalculation(checked,false);
+                    int minQty=BoardLotRules.minBuyQty(config.instrumentId());
+                    int step=BoardLotRules.buyStep(config.instrumentId());
+                    if(position!=0||trade.quantity()<minQty||(trade.quantity()-minQty)%step!=0)return new Recalculation(checked,false);
                     cash=sub(cash,add(amount,fee.totalFen()));
                     position=add(position,trade.quantity());
                 }

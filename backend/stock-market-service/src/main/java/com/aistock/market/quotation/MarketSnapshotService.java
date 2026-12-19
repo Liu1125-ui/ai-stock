@@ -58,7 +58,8 @@ public class MarketSnapshotService {
                   AND h.provider IN ('baostock','tushare') AND h.price_basis = 'RAW'
                 """, (rs, n) -> rs.getObject(1, LocalDate.class), STOCK);
         if (latest == null) return new Snapshot(null, List.copyOf(directory), Map.of(), System.currentTimeMillis());
-        var cutoff = latest.minusDays(120);
+        // Load ~400 calendar days (~260+ trading days) so MA120/MA250 and MA60 with suspensions are genuinely populated.
+        var cutoff = latest.minusDays(400);
         Map<String, List<RawBar>> bars = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT i.instrument_id, b.trade_date, b.open_price, b.high_price, b.low_price, b.close_price,

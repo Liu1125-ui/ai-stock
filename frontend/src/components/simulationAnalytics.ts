@@ -12,7 +12,7 @@ export interface SellStats{
  averageHoldingDays:number|null
 }
 
-export interface EquityPoint{date:string;cashFen:number;marketValueFen:number;equityFen:number}
+export interface EquityPoint{date:string;cashFen:number;marketValueFen:number;equityFen:number;gapBefore?:boolean}
 
 export interface EquityAnalytics{
  points:EquityPoint[]
@@ -103,7 +103,7 @@ export function equityAnalytics(rows:Trade[],initialCashFen:number|null,history:
  const sorted=[...dates].sort()
  if(!sorted.length)return null
  const points:EquityPoint[]=[]
- let skippedDates=0,tradeIndex=0,cash=initialCashFen
+ let skippedDates=0,tradeIndex=0,cash=initialCashFen,hadSkipSincePoint=false
  const qty:Record<string,number>={}
  for(const day of sorted){
   while(tradeIndex<active.length&&active[tradeIndex]!.date<=day){
@@ -113,7 +113,7 @@ export function equityAnalytics(rows:Trade[],initialCashFen:number|null,history:
    tradeIndex++
   }
   const held=Object.entries(qty).filter(([,shares])=>shares>0)
-  if(!held.length){points.push({date:day,cashFen:cash,marketValueFen:0,equityFen:cash});continue}
+  if(!held.length){points.push({date:day,cashFen:cash,marketValueFen:0,equityFen:cash,...(hadSkipSincePoint?{gapBefore:true}:{})});hadSkipSincePoint=false;continue}
   let marketValue=0,complete=true
   for(const [id,shares] of held){
    const close=closeById[id]?.get(day)
@@ -123,8 +123,9 @@ export function equityAnalytics(rows:Trade[],initialCashFen:number|null,history:
    marketValue+=value
   }
   const equity=cash+marketValue
-  if(!complete||!Number.isSafeInteger(marketValue)||!Number.isSafeInteger(equity)){skippedDates++;continue}
-  points.push({date:day,cashFen:cash,marketValueFen:marketValue,equityFen:equity})
+  if(!complete||!Number.isSafeInteger(marketValue)||!Number.isSafeInteger(equity)){skippedDates++;hadSkipSincePoint=true;continue}
+  points.push({date:day,cashFen:cash,marketValueFen:marketValue,equityFen:equity,...(hadSkipSincePoint?{gapBefore:true}:{})})
+  hadSkipSincePoint=false
  }
  if(!points.length)return null
  let peak=points[0]!.equityFen,maxDrawdown=0

@@ -5,7 +5,7 @@ import {match,rules,type Rule} from './screen'
 
 const props=defineProps<{items:Instrument[]}>()
 const emit=defineEmits<{filter:[ids:string[]|null]}>()
-const rule=ref<Rule>('ma'),busy=ref(false),message=ref(''),detail=ref('')
+const rule=ref<Rule>('ma'),busy=ref(false),message=ref(''),detail=ref(''),hasFailure=ref(false)
 const stocks=computed(()=>props.items.filter(s=>s.category==='STOCK'&&/^(SH|SZ)\d{6}$/.test(s.instrumentId)))
 let revision=0
 function reset(){
@@ -13,6 +13,7 @@ function reset(){
  busy.value=false
  message.value=''
  detail.value=''
+ hasFailure.value=false
  emit('filter',null)
 }
 watch([()=>props.items,rule],reset)
@@ -65,10 +66,18 @@ async function run(){
   else if(result)hits.push(row.id)
  }
  const missing=noData+suspended+stale+invalid+insufficient
- message.value=(tradeDate?'参考交易日 '+tradeDate+' · ':'')+'共 '+checked.length+' 只，匹配 '+hits.length+' 只，参与 '+participated+' 只，缺失 '+missing+' 只，读取失败 '+failed+' 只。'
+ if(failed>0&&participated===0){
+  hasFailure.value=true
+  message.value='筛选未完成：'+failed+' 只股票行情读取失败，已保留原列表，请重试。'
+  detail.value=''
+  emit('filter',null)
+  return
+ }
+ hasFailure.value=failed>0
+ message.value=(tradeDate?'参考交易日 '+tradeDate+' · ':'')+(failed>0?'筛选未完成 · ':'')+'共 '+checked.length+' 只，匹配 '+hits.length+' 只，参与 '+participated+' 只，缺失 '+missing+' 只，读取失败 '+failed+' 只。'
  const parts=[noData?'无行情 '+noData:'',suspended?'停牌 '+suspended:'',stale?'日期落后 '+stale:'',invalid?'异常 '+invalid:'',insufficient?'数据不足 '+insufficient:''].filter(Boolean)
  detail.value=parts.length?'缺失原因：'+parts.join('，')+'。缺失股票不参与命中判断。':''
- emit('filter',hits)
+ emit('filter',failed>0&&hits.length===0?null:hits)
 }
 </script>
 <template>
@@ -81,7 +90,7 @@ async function run(){
         <button type="button" :disabled="busy" @click="run">{{busy?'筛选中…':'开始筛选'}}</button>
         <button v-if="busy||message" type="button" @click="reset">恢复全部</button>
       </div>
-      <p role="status">{{message}}</p>
+      <p role="status">{{message}}<button v-if="hasFailure&&!busy" type="button" data-test="stock-screen-retry" class="inline-retry" @click="run">重试</button></p>
       <p v-if="detail" class="notice">{{detail}}</p>
     </details>
   </section>
@@ -94,4 +103,5 @@ p{color:var(--muted)}
 div{display:flex;flex-wrap:wrap;gap:8px}
 select,button{min-height:42px;max-width:100%;padding:6px 10px;color:inherit;background:var(--surface);border-radius:8px;border:1px solid var(--border);cursor:pointer}
 button:disabled{opacity:.6;cursor:not-allowed}
+.inline-retry{margin-left:8px;min-height:32px;padding:2px 10px;color:var(--accent)}
 </style>

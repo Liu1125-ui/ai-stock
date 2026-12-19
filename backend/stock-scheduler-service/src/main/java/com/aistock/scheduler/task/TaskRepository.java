@@ -169,8 +169,10 @@ import org.springframework.transaction.support.TransactionTemplate;
                 jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? WHERE task_id=?",ts(now),t.taskId());
             }
             var claimArgs=new ArrayList<Object>(expiryArgs);claimArgs.add(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
-            claimArgs.add(ts(now.minusSeconds(60)));
-            var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY CASE WHEN t.next_at<=? THEN 5 WHEN t.task_type='MARKET_REFRESH' THEN t.daily_priority ELSE 1 END DESC,t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
+            var agingCutoff=ts(now.minusSeconds(60));
+            claimArgs.add(agingCutoff);
+            claimArgs.add(agingCutoff);
+            var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY CASE WHEN t.task_type='MARKET_REFRESH' THEN t.daily_priority + (CASE WHEN t.next_at<=? THEN 1 ELSE 0 END) ELSE (CASE WHEN t.next_at<=? THEN 2 ELSE 1 END) END DESC,t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
             if(queued.isEmpty())return null;
             var t=queued.get(0);
             if("COMPARISON_UPDATE".equals(t.taskType())&&attemptTotal(t.taskId())>=comparisonContext(t.taskId()).attemptLimit()){

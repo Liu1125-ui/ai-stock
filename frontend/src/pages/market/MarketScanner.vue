@@ -74,8 +74,16 @@ const filtered=computed(()=>{
  if(sortBy.value==='default')return rows
  return [...rows].sort((a,b)=>{
   if(sortBy.value==='score')return (b.score?.score??-1)-(a.score?.score??-1)
-  if(sortBy.value==='change')return Number(b.changePercent??-999)-Number(a.changePercent??-999)
-  if(sortBy.value==='amount')return Number(b.avgAmount5Yuan??-1)-Number(a.avgAmount5Yuan??-1)
+  if(sortBy.value==='change'){
+   const av=a.changePercent!=null&&a.changePercent!==''?Number(a.changePercent):Number.NEGATIVE_INFINITY
+   const bv=b.changePercent!=null&&b.changePercent!==''?Number(b.changePercent):Number.NEGATIVE_INFINITY
+   return bv-av
+  }
+  if(sortBy.value==='amount'){
+   const av=a.avgAmount5Yuan!=null&&a.avgAmount5Yuan!==''?Number(a.avgAmount5Yuan):Number.NEGATIVE_INFINITY
+   const bv=b.avgAmount5Yuan!=null&&b.avgAmount5Yuan!==''?Number(b.avgAmount5Yuan):Number.NEGATIVE_INFINITY
+   return bv-av
+  }
   return ((b.rules.length+(b.extRules?.length??0))-(a.rules.length+(a.extRules?.length??0)))
  })
 })
@@ -97,6 +105,7 @@ const missingBreakdown=computed(()=>{
 })
 // —— 09 选股解释：命中/不命中/停牌/数据不足单独统计，命中行给出各条件实际值 ——
 const nonHitCount=computed(()=>data.value?Math.max(0,participated.value-filtered.value.length):0)
+const hasExtraFilter=computed(()=>extSelected.value.length>0||boardsSelected.value.length>0||excludeSt.value||model.value)
 const suspendedCount=computed(()=>Number(data.value?.missingReasons?.suspended||0))
 const insufficientCount=computed(()=>{
  const reasons=data.value?.missingReasons||{}
@@ -311,6 +320,10 @@ async function recordRun(result:Scan){
  if(!userId.value||result.state!=='DONE'||!result.tradeDate)return
  if(pendingRun.value)await flushRun()
  if(pendingRun.value)return
+ if(extSelected.value.length||boardsSelected.value.length||excludeSt.value){
+  runNotice.value='当前筛选含实战形态/板块/排 ST 条件；为保证历史记录与筛选条件口径一致，本次未写入基础 6 项执行历史。'
+  return
+ }
  const hits=filtered.value.map(row=>({id:row.instrumentId,name:row.name||row.instrumentId,rules:row.rules}))
  const plan=plans.value.find(p=>p.planId===activePlanId.value)
  pendingRun.value={
@@ -465,14 +478,14 @@ async function scan(id:number){
     </div>
 
   <div class="row">
-   <button type="button" :disabled="loading||!selected.length" @click="scan(++revision)">{{loading?'扫描中…':error?'重试':'查看全市场结果'}}</button>
+   <button type="button" :disabled="loading||(!selected.length&&!extSelected.length)" @click="scan(++revision)">{{loading?'扫描中…':error?'重试':'查看全市场结果'}}</button>
    <button v-if="loading" type="button" @click="stop">停止查询进度</button>
   </div>
   <p role="status" class="notice">{{note}} {{error}}</p>
-  <p v-if="!selected.length" role="alert">请至少选择一个行情条件。</p>
+  <p v-if="!selected.length&&!extSelected.length" role="alert">请至少选择一个行情条件或实战形态条件。</p>
   <p v-else-if="model&&!ready" class="notice">模型范围暂未确认，请稍后再看或取消模型筛选。</p>
   <template v-else-if="data">
-   <p role="status" data-test="screen-counts">行情日期 {{data.tradeDate||'—'}} · 扫描 {{data.scanned}} 只 · 命中 {{filtered.length}} 只 · 不命中 {{nonHitCount}} 只 · 停牌 {{suspendedCount}} 只 · 数据不足 {{insufficientCount}} 只 · 读取失败 {{data.failed}} 只</p>
+   <p role="status" data-test="screen-counts">行情日期 {{data.tradeDate||'—'}} · 扫描 {{data.scanned}} 只 · 命中 {{filtered.length}} 只 · {{hasExtraFilter?'未命中或被附加过滤':'不命中'}} {{nonHitCount}} 只 · 停牌 {{suspendedCount}} 只 · 数据不足 {{insufficientCount}} 只 · 读取失败 {{data.failed}} 只</p>
    <p class="notice" data-test="screen-participants">参与 {{participated}} 只（= 命中 + 不命中）；缺失 {{missing}} 只不参与命中判断：停牌 {{suspendedCount}} 只、数据不足 {{insufficientCount}} 只（无行情 / 行情日期落后 / 数据异常）。</p>
    <p v-if="missingBreakdown.length" class="notice">缺失原因：{{missingBreakdown.join('，')}}。缺失股票不参与命中判断。</p>
    <template v-if="data.state==='DONE'">
@@ -508,8 +521,9 @@ async function scan(id:number){
       <span class="score" v-if="row.score" :title="Object.entries(row.score.factors).filter(([,hit])=>hit).map(([key])=>factorLabels[key as keyof typeof factorLabels]||key).join('、')">{{row.score.score}} 分 <small>{{row.score.version}}</small></span>
       <span class="score missing-score" v-else>数据不足，不评分</span>
      </div>
-     <ul v-if="row.facts&&row.rules.some(code=>row.facts![code])" class="hit-facts" data-test="hit-facts">
-      <li v-for="code in row.rules.filter(c=>row.facts&&row.facts[c])" :key="code">{{ruleText(code)}}：{{factText(code,row.facts[code])}}</li>
+     <ul v-if="row.facts&&[...row.rules,...(row.extRules??[])].some(code=>row.facts![code])" class="hit-facts" data-test="hit-facts">
+      <li v-for="code in row.rules.filter(c=>row.facts&&row.facts[c])" :key="'core-'+code">{{ruleText(code)}}：{{factText(code,row.facts[code])}}</li>
+      <li v-for="code in (row.extRules??[]).filter(c=>row.facts&&row.facts[c]&&factText(c,row.facts[c]))" :key="'ext-'+code">{{extLabels[code]||code}}：{{factText(code,row.facts[code])}}</li>
      </ul>
      <div v-if="row.score" class="factors">
       <span v-for="[key,label] in factorEntries" :key="key" class="factor" :class="{on:row.score.factors[key]}">{{label}}</span>
@@ -517,8 +531,8 @@ async function scan(id:number){
      <div class="hit-actions">
       <button type="button" :disabled="busy||saved.includes(row.instrumentId)" @click="$emit('add',row.instrumentId)">{{saved.includes(row.instrumentId)?'已在自选':'加入自选'}}</button>
       <button type="button" @click="compareTray.toggle(row.instrumentId,row.name)">{{compareTray.has(row.instrumentId)?'移出对比篮':'+ 对比篮'}}</button>
-      <button v-if="userId" type="button" @click="openQuickAlert({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.ma?.close??null,ma20:row.facts?.ma?.ma20??null})">快捷预警</button>
-      <button v-if="userId" type="button" @click="openQuickOrder({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.ma?.close??null})">快捷下单</button>
+      <button v-if="userId" type="button" @click="openQuickAlert({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.rise?.close??row.facts?.pullback_ma20?.close??null,ma20:row.facts?.ma?.ma20??row.facts?.ma_bull?.ma20??row.facts?.pullback_ma20?.ma20??null})">快捷预警</button>
+      <button v-if="userId" type="button" @click="openQuickOrder({instrumentId:row.instrumentId,name:row.name,close:row.facts?.high?.close??row.facts?.rise?.close??row.facts?.pullback_ma20?.close??null})">快捷下单</button>
      </div>
     </div>
     <div v-if="filtered.length>20" class="pager">

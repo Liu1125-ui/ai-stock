@@ -60,15 +60,17 @@ public class TaskWorker {
    else if("PREDICTION_VERIFY".equals(claim.taskType()))result=predictions.execute(claim);
    else if("MARKET_REFRESH".equals(claim.taskType())){
     com.aistock.common.adminrefresh.AdminMarketRefreshRecords.Constraint constraint;
-    try{constraint=repository.adminContext(claim);}catch(com.aistock.common.BusinessException invalid){repository.finish(claim,new MarketRefreshClient.Result(claim.attemptId(),"FAILED",null,"ADMIN_REFRESH_CONTEXT_INVALID"),clock.instant());return;}
+    try{constraint=repository.adminContext(claim);}catch(com.aistock.common.BusinessException invalid){measured=true;repository.finish(claim,new MarketRefreshClient.Result(claim.attemptId(),"FAILED",null,"ADMIN_REFRESH_CONTEXT_INVALID"),clock.instant());return;}
     var dailyKey=(aksharePreparation||incrementalEnabled)&&constraint==null?repository.automaticPreparationKey(claim):null;
     var response=market.refresh(new MarketRefreshClient.Request(claim.attemptId(),claim.instrumentId(),claim.targetDate(),
       claim.leaseUntil(),constraint,aksharePreparation?dailyKey:null,incrementalEnabled&&dailyKey!=null),token);
     result=response!=null&&"OK".equals(response.code())?response.data():null;
     if(adaptive){
      boolean valid=result!=null && claim.attemptId().equals(result.operationId());
-     pace.record(valid && "AVAILABLE".equals(result.state()) && result.versionId()!=null,
-       valid ? result.errorCode() : null);
+     boolean healthy=valid && (("AVAILABLE".equals(result.state()) && result.versionId()!=null) || "LEGITIMATE_EMPTY".equals(result.state()));
+     if(!valid || !"RUNNING".equals(result.state())){
+      pace.record(healthy, valid ? result.errorCode() : null);
+     }
      measured=true;
     }
    }else result=unsupported(claim);

@@ -78,19 +78,43 @@ function successMessage(receipt:api.PositionImportReceipt){
     if(receipt.state==='UNCHANGED')return '导入内容与当前持仓一致，未修改持仓。'
     return `持仓导入已保存：新增 ${receipt.createdCount} 只、更新 ${receipt.updatedCount} 只、不变 ${receipt.unchangedCount} 只；未列出的 ${receipt.retainedCount} 只保持不动。历史估值可继续查看。`
 }
+function pendingKey(owner:string){return owner?`position-import-pending:${owner}`:''}
+function savePendingMeta(payload:PendingImport){
+    const key=pendingKey(props.owner)
+    if(!key)return
+    try{sessionStorage.setItem(key,JSON.stringify({requestId:payload.requestId,expectedBookRevision:payload.expectedBookRevision}))}catch{/* 浏览器禁止存储时仍保留内存态 */}
+}
+function clearPendingMeta(){
+    const key=pendingKey(props.owner)
+    if(!key)return
+    try{sessionStorage.removeItem(key)}catch{/* ignore */}
+}
+function restorePendingMeta(){
+    const key=pendingKey(props.owner)
+    if(!key)return
+    try{
+        const raw=sessionStorage.getItem(key)
+        if(!raw)return
+        const parsed=JSON.parse(raw) as {requestId?:string;expectedBookRevision?:string}
+        if(parsed?.requestId&&parsed?.expectedBookRevision){
+            pending.value={requestId:parsed.requestId,expectedBookRevision:parsed.expectedBookRevision,csv:''}
+            errorText.value='检测到上次未确认的导入操作（已保留操作编号，未保存 CSV 内容）。请先核对原操作是否已导入，再决定是否重新上传。'
+        }
+    }catch{/* ignore */}
+}
 function finish(receipt:api.PositionImportReceipt){
-    pending.value=null;preview.value=null;acknowledged.value=false;canRetry.value=false;errorText.value=''
+    pending.value=null;clearPendingMeta();preview.value=null;acknowledged.value=false;canRetry.value=false;errorText.value=''
     fileText.value='';fileName.value='';fileBytes.value=0;clearInput()
     notice.value=successMessage(receipt)
     emit('imported',receipt)
 }
 function keepPending(error:unknown,payload:PendingImport,message:string){
-    pending.value=payload;canRetry.value=false
-    errorText.value=`${message}。操作结果尚未确认，请先核对原操作。`
+    pending.value=payload;savePendingMeta(payload);canRetry.value=false
+    errorText.value=`${message}。操作结果尚未确认，已保留操作编号（不保存 CSV 内容），请先核对原操作。`
 }
 function handleFailure(error:unknown,payload:PendingImport){
     if(error instanceof ApiError&&[400,401,403,404,409,413,422].includes(error.status)){
-        pending.value=null;preview.value=null;acknowledged.value=false;canRetry.value=false;errorText.value=error.message
+        pending.value=null;clearPendingMeta();preview.value=null;acknowledged.value=false;canRetry.value=false;errorText.value=error.message
         if(error.status===409)emit('stale')
         return
     }
@@ -121,13 +145,16 @@ async function recover(){
         finish(receipt)
     }catch(error){
         if(account!==epoch)return
-        if(error instanceof ApiError&&error.status===404){canRetry.value=true;errorText.value='尚无已提交的导入回执。如需继续，只能使用原编号重试；原请求可能仍在执行。'}
+        if(error instanceof ApiError&&error.status===404){
+            if(current.csv){canRetry.value=true;errorText.value='尚无已提交的导入回执。如需继续，只能使用原编号重试；原请求可能仍在执行。'}
+            else{canRetry.value=false;errorText.value='尚无已提交的导入回执；刷新后未保留 CSV 内容。请确认原请求未生效后重新选择文件上传。'}
+        }
         else errorText.value=(error as Error).message||'核对未完成，请稍后重试'
     }finally{if(account===epoch)recovering.value=false}
 }
 async function retry(){
     const payload=pending.value
-    if(!payload||busy.value)return
+    if(!payload||!payload.csv||busy.value)return
     const account=epoch
     applying.value=true;errorText.value='';canRetry.value=false
     try{
@@ -139,7 +166,7 @@ async function retry(){
         handleFailure(error,payload)
     }finally{if(account===epoch)applying.value=false}
 }
-watch(()=>props.owner,()=>resetState())
+watch(()=>props.owner,()=>{resetState();restorePendingMeta()},{immediate:true})
 watch(locked,value=>emit('lock',value),{immediate:true})
 onBeforeUnmount(()=>{++epoch;++readSequence;emit('lock',false)})
 </script>
@@ -164,10 +191,11 @@ onBeforeUnmount(()=>{++epoch;++readSequence;emit('lock',false)})
   <p v-if="notice" role="status" data-test="import-notice">{{notice}}</p>
   <div v-if="pending" class="recovery" aria-label="核对未确认的导入" data-test="import-recovery">
     <h3>核对未确认的导入</h3>
-    <p>结果尚未确认，当前不会自动换编号再提交。请先核对原操作；刷新页面不会保存本次表单。</p>
+    <p>结果尚未确认，当前不会自动换编号再提交。已保留待确认操作编号 <code>{{pending.requestId}}</code>（不保存 CSV 内容），请先核对是否已导入。</p>
     <div class="actions">
       <button type="button" data-test="import-recover" :disabled="busy" @click="recover">核对原操作</button>
-      <button v-if="canRetry" type="button" data-test="import-retry" :disabled="busy" @click="retry">使用原编号重试</button>
+      <button v-if="canRetry&&pending.csv" type="button" data-test="import-retry" :disabled="busy" @click="retry">使用原编号重试</button>
+      <button v-if="!pending.csv" type="button" data-test="import-clear-pending" :disabled="busy" @click="pending=null;clearPendingMeta();errorText=''">我已核对，允许重新上传</button>
     </div>
   </div>
   <div v-if="preview" class="preview" data-test="import-preview-box">
