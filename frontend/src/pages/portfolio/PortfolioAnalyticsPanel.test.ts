@@ -361,3 +361,31 @@ it('withholds split numbers when the reconciliation difference is not zero',asyn
   expect(w.get('[data-test="attribution-table"]').text()).toContain('未对账')
  }finally{w.unmount()}
 })
+
+it('shows valid date bounds, clears raw RAW wording, and collapses empty sections before first valuation',async()=>{
+ vi.mocked(api.portfolioValuations).mockResolvedValue({points:[]})
+ const w=mount(Panel,{props:{owner:'owner',active:true,revision:0,startDate:'2026-12-01'}})
+ try{
+  await flushPromises()
+  const input=w.get('[data-test="valuation-date"]')
+  expect(input.attributes('min')).toBe('2026-12-01')
+  expect(input.attributes('max')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(w.text()).toContain('未复权收盘价估值')
+  expect(w.text()).not.toContain('RAW')
+  expect(w.text()).toContain('可填范围：2026-12-01 至')
+  expect(w.find('[data-test="curve-section"]').exists()).toBe(false)
+  expect(w.get('[data-test="analytics-empty-guide"]').text()).toContain('累计 2 个交易日')
+  await input.setValue('2026-12-23')
+  await w.get('[data-test="valuation-clear-date"]').trigger('click')
+  expect((input.element as HTMLInputElement).value).toBe('')
+ }finally{w.unmount()}
+})
+
+it('启用日期晚于可估值上限时不显示倒置区间或提交按钮',async()=>{
+ const w=mount(Panel,{props:{owner:'owner',active:true,revision:0,startDate:'2099-01-01'}})
+ await flushPromises()
+ expect(w.find('[data-test="valuation-save"]').exists()).toBe(false)
+ expect(w.text()).toContain('首个可估值日')
+ expect(w.text()).not.toContain('2099-01-01 至')
+ w.unmount()
+})

@@ -26,11 +26,12 @@ const id=computed(()=>String(route.params.id||''))
 const aShare=computed(()=>/^(SH|SZ)[0-9]{6}$/.test(id.value))
 import {usePredictionCatalog} from '../../components/market/predictionCatalog'
 const catalog=usePredictionCatalog()
-const eligible=computed(()=>aShare.value && stock.value && stock.value.forecastCapability!=='UNAVAILABLE')
+const eligible=computed(()=>(aShare.value||id.value.startsWith("HK")) && stock.value && stock.value.forecastCapability!=='UNAVAILABLE')
 const ready=computed(()=>eligible.value && !busy.value && history.value?.state==='AVAILABLE' && catalog.canSubmit(id.value,stock.value?.summary))
 const reason=computed(()=>{
  if(busy.value)return '正在读取行情…'
  if(error.value||!stock.value)return '行情未确认，暂无法判断能否预测'
+ if(id.value.startsWith("HK"))return catalog.reason(id.value,stock.value.summary)
  if(!eligible.value)return stock.value.forecastReason||'该标的暂不支持五日预测'
  if(history.value?.state!=='AVAILABLE')return '暂缺已发布日线，等待行情更新'
  if(catalog.loading.value)return '正在确认能否预测'
@@ -66,6 +67,7 @@ watch([history,period],()=>{chartHover.value=null})
 const marketStatus=computed(()=>{
  const data=history.value
  if(!data)return ''
+ if(data.state==='NO_DATA'&&id.value.startsWith('HK'))return watchlist.items.some(x=>x.instrumentId===id.value)?'等待富途补采日线，可稍后刷新':'加入自选后自动获取历史日线'
  if(data.state==='NO_DATA')return '暂无已发布日线'
  if(!data.bars.length)return '所选期间没有日线'
  if(!data.bars.some(bar=>bar.tradeStatus===1))return '所选期间无有效成交'
@@ -229,7 +231,7 @@ const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.mis
         <router-link v-if="aShare" class="stock-action" :to="stockRoute('/alerts',analysisContext,{instrumentId:id})">设置预警</router-link>
         <button v-if="aShare&&auth.profile" type="button" class="stock-action" @click="openQuickAlert({instrumentId:id,name:stock?.displayName||undefined,close:latestBar?.close??stock?.summary?.close??null,ma20:latestBar?.ma20??null})">快捷预警</button>
         <button v-if="aShare&&auth.profile" type="button" class="stock-action" @click="openQuickOrder({instrumentId:id,name:stock?.displayName||undefined,close:latestBar?.close??stock?.summary?.close??null})">快捷模拟下单</button>
-        <el-button v-if="aShare||id==='HK00700'" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
+        <el-button v-if="aShare||id.startsWith('HK')" :loading="actionBusy" @click="toggle">{{ watchlist.items.some(x=>x.instrumentId===id)?'移除自选':'加入自选' }}</el-button>
 
       </div>
     </section>
@@ -288,7 +290,7 @@ const review=computed(()=>history.value?.state==='AVAILABLE'&&!history.value.mis
     </section>
 
     <StockContext v-if="aShare&&stock&&!busy" :id="id"/>
-    <StockAiAnalysisPanel v-if="aShare&&history&&!busy" :instrument-id="id" :range-from="history.requestedRange.from" :range-to="history.requestedRange.to" :market-version-id="history.versionId" :has-bars="history.bars.some(x=>x.tradeStatus===1)"/>
+    <StockAiAnalysisPanel v-if="aShare&&history&&!busy" :instrument-id="id" :stock-name="stock?.displayName||''" :range-from="history.requestedRange.from" :range-to="history.requestedRange.to" :market-version-id="history.versionId" :has-bars="history.bars.some(x=>x.tradeStatus===1)"/>
 
     <section v-if="history&&!busy" class="analysis-panel" aria-labelledby="market-basis-heading">
       <h2 id="market-basis-heading">行情数据依据</h2>

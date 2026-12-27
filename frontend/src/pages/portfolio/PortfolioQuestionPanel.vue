@@ -8,6 +8,7 @@ import type {PortfolioAnalysis} from '../../api/portfolioAnalyses'
 import {ApiError} from '../../api/auth'
 import * as api from '../../api/portfolioQuestions'
 import {setAiContext} from '../../stores/aiContext'
+import {savedTime} from '../../components/savedTime'
 const props=defineProps<{analysis:PortfolioAnalysis;currentBookRevision:string|null}>()
 const auth=useAuthStore(),owner=computed(()=>auth.profile?.userId||'')
 const question=ref(''),disclosure=ref(false),configured=ref(false),initializing=ref(false),busy=ref(false),reading=ref(false),ruleBusy=ref(false),historyBusy=ref(false)
@@ -17,11 +18,12 @@ let epoch=0,answerSequence=0,ruleSequence=0,historySequence=0
 const count=computed(()=>[...question.value.normalize('NFC').trim()].length)
 const inputError=computed(()=>{if(/[\u0000-\u001f\u007f-\u009f]/u.test(question.value)||/[\uD800-\uDFFF]/u.test(question.value))return '问题不能包含换行或控制字符，请改成一段后再发送。';if(/\b(?:api[_ -]?key|authorization|smtp[_ -]?(?:password|token)|password)\s*[:=]|\bBearer\s+\S+|\bsk-[A-Za-z0-9_-]{16,}/i.test(question.value))return '请移除密码或密钥，不要将凭据发送给AI。';return ''})
 const pending=computed(()=>!!requestId.value&&(!operation.value||operation.value.state==='RUNNING'))
+const showRecoveryButton=computed(()=>!!requestId.value&&(pending.value||missingOperation.value||operation.value?.state==='FAILED'||!!error.value))
 const canSend=computed(()=>!!owner.value&&configured.value&&props.analysis.valuedCount>0&&disclosure.value&&count.value>0&&count.value<=300&&!inputError.value&&!busy.value&&!initializing.value&&!reading.value&&!pending.value&&!storageBlocked.value)
 const ruleChoices:[api.RuleTopic,string][]=[['PROFIT_FORMULA','盈亏怎么计算'],['RETURN_LIMIT','为什么收益率无法计算'],['COVERAGE_LIMIT','为什么只展示部分合计'],['CONCENTRATION_RULE','如何理解持仓占比']]
 const visibleRuleChoices=computed(()=>ruleChoices.filter(([topic])=>topic==='RETURN_LIMIT'?props.analysis.valuedCount===0||props.analysis.lines.some(l=>l.returnPercent===null):topic==='COVERAGE_LIMIT'?props.analysis.state!=='COMPLETE'||props.analysis.mixedDates:true))
 const canRestore=computed(()=>!!owner.value&&configured.value&&missingOperation.value&&!!requestId.value&&disclosure.value&&count.value>0&&count.value<=300&&!inputError.value&&!busy.value&&!initializing.value&&!storageBlocked.value)
-const quickQuestions=['哪些持仓比较集中？','这份估值需要注意什么？','这份持仓的盈亏应该怎么理解？']
+const quickQuestions=['哪些持仓比较集中？','这份估值需要注意什么？','这份持仓的盈亏应该怎么理解？','哪些股票的浮亏金额最大？请列出报价日期。','本次估值有哪些持仓集中或报价缺失风险？']
 const storageKey=(id:string,analysisId:string)=>'aistock:portfolio-question:'+id+':'+analysisId
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function message(e:unknown){return e instanceof Error?e.message:'问答操作未完成，请先查询原请求。'}
@@ -67,7 +69,7 @@ onUnmounted(()=>{epoch++;answerSequence++;ruleSequence++;historySequence++})
 <template>
 <section class="portfolio-question" aria-labelledby="portfolio-question-title"><ReadingPanel/>
  <h3 id="portfolio-question-title">读懂这份持仓估值</h3>
- <p class="hint">依据保存于 {{analysis.createdAt}} 的估值，截止日 {{analysis.asOfDate}}。实际价格日期以估值各行为准，回答不会自动变成最新行情。</p>
+ <p class="hint">依据保存于 {{savedTime(analysis.createdAt)}} 的估值，截止日 {{analysis.asOfDate}}。实际价格日期以估值各行为准，回答不会自动变成最新行情。</p>
  <p v-if="currentBookRevision===null" class="notice">暂无法核对当前持仓版本。</p><p v-else-if="currentBookRevision!==analysis.bookRevision" class="notice">持仓已修改，这里的说明仍基于所选旧估值。</p>
  <p v-if="analysis.state==='PARTIAL'||analysis.mixedDates" class="notice">{{analysis.mixedDates?'价格来自不同交易日。':''}}仅能解释可估值部分，不能据此计算完整同日组合的占比或集中度。</p>
  <p v-if="analysis.freshness!=='FRESH'" class="notice">{{analysis.freshness==='STALE'?'存在旧行情价格。':'无法确认行情是否覆盖最新预期交易日。'}}不能将此估值称为当前市值。</p>
@@ -75,8 +77,9 @@ onUnmounted(()=>{epoch++;answerSequence++;ruleSequence++;historySequence++})
  <div class="choices"><button v-for="[topic,label] in visibleRuleChoices" :key="topic" :data-test="'pq-rule-'+topic" :disabled="ruleBusy||!owner" @click="showRule(topic)">{{label}}</button></div>
  <article v-if="rule" class="answer-block"><strong>规则说明</strong><p>{{rule.text}}</p><ul><li v-for="limit in rule.limits" :key="limit">{{limit}}</li></ul></article>
  <h4>询问AI</h4>
+ <p class="hint small">每次仅分析上方这份估值。近期表现请查看「持仓分析」中的资产曲线，单份估值无法推算五日收益。</p>
  <p v-if="!configured&&!initializing" role="status">持仓AI问答尚未启用，仍可查看规则说明与已有回答。</p><p v-if="analysis.valuedCount===0" role="status">这份估值没有可分析金额，请先查看规则说明。</p>
- <div class="choices"><button v-for="text in quickQuestions" :key="text" data-test="pq-quick" :disabled="busy||pending" @click="question=text">{{text}}</button></div>
+ <div class="choices"><button v-for="text in quickQuestions" :key="text" data-test="pq-quick" :disabled="busy||pending" @click="question=text;disclosure=false">{{text}}</button></div>
  <label for="portfolio-question-input">你的问题</label><textarea id="portfolio-question-input" v-model="question" data-test="pq-input" rows="3" :disabled="busy||(pending&&(!missingOperation||!!frozenQuestion))" aria-describedby="portfolio-question-help portfolio-question-input-error" :aria-invalid="!!inputError" />
  <p v-if="inputError" id="portfolio-question-input-error" role="alert" class="notice">{{inputError}}</p>
  <p id="portfolio-question-help" class="hint">每次独立回答，仅使用所选估值。请勿填写邮箱、密码或密钥。{{count}} / 300字</p>
@@ -88,11 +91,11 @@ onUnmounted(()=>{epoch++;answerSequence++;ruleSequence++;historySequence++})
    <span v-else-if="!disclosure">请先阅读并勾选上方数据使用说明，才能发送问题。</span>
   </template>
  </div>
- <div class="actions"><button aria-describedby="question-send-help" class="primary" data-test="pq-ask"  :disabled="!canSend" @click="send">{{busy?'正在处理…':'发送问题'}}</button><button v-if="requestId" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
+ <div class="actions"><button aria-describedby="question-send-help" class="primary" data-test="pq-ask"  :disabled="!canSend" @click="send">{{busy?'正在处理…':'发送问题'}}</button><button v-if="showRecoveryButton" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
  <p v-if="missingOperation" class="notice">原请求暂未查到。可填写原问题并确认告知后恢复同一请求；恢复不会更换编号。</p><button v-if="missingOperation" data-test="pq-restore" :disabled="!canRestore" @click="restoreOriginal">恢复原请求</button>
  <p v-if="pending&&busy" role="status">正在处理本次请求，请稍候。</p><p v-else-if="polling" role="status">正在自动查询原请求，回答生成后会在这里显示。</p><p v-else-if="pending" role="status">原请求状态尚未确认，请先查询；刷新不会重新发送问题。</p><p v-if="initializing||reading" role="status">正在读取已保存问答…</p><p v-if="error" role="alert" class="notice">{{error}}</p><TechnicalDetails v-if="operation?.state==='FAILED'&&operation.errorCode" :value="'错误码：'+operation.errorCode"/>
- <article v-if="answer" class="answer-block"><strong>AI回答</strong><p class="asked">{{answer.question}}</p><p v-if="answer.status==='OUT_OF_SCOPE'">当前保存的估值不足以回答这个问题，可询问盈亏口径、持仓占比或数据限制。</p><p v-for="(part,i) in answer.paragraphs" :key="i">{{part.text}}</p><div class="hint"><p v-for="key in ['COVERAGE_LIMIT','DATE_LIMIT','FRESHNESS_LIMIT','BASIS_LIMIT']" :key="key">{{answer.context.facts[key]}}</p></div><details><summary>查看回答依据</summary><p>估值截止 {{answer.context.facts.AS_OF}} · 回答保存于 {{answer.createdAt}}</p><p>依据估值 {{answer.analysisId}} · {{answer.context.promptVersion}} · {{answer.context.providerModel}}</p><dl><template v-for="key in [...new Set(answer.paragraphs.flatMap(p=>p.refs))]" :key="key"><dt>{{key}}</dt><dd>{{answer.context.facts[key]}}</dd></template></dl></details></article>
- <div class="actions"><h4>这份估值的问答记录</h4><button :disabled="historyBusy||busy" @click="loadHistory(false)">刷新回答记录</button></div><p v-if="!history.length&&!historyBusy" class="hint">还没有这份估值的问答记录。</p><ul class="history"><li v-for="item in history" :key="item.answerId"><button data-test="pq-history" :disabled="reading||busy" @click="loadAnswer(item.answerId)">{{item.question}} · {{item.createdAt}}</button></li></ul><button v-if="nextBefore" :disabled="historyBusy||busy" @click="loadHistory(true)">加载更多</button>
+ <article v-if="answer" class="answer-block"><strong>AI回答</strong><p class="asked">{{answer.question}}</p><p v-if="answer.status==='OUT_OF_SCOPE'">当前保存的估值不足以回答这个问题，可询问盈亏口径、持仓占比或数据限制。</p><p v-for="(part,i) in answer.paragraphs" :key="i">{{part.text}}</p><div class="hint"><p v-for="key in ['COVERAGE_LIMIT','DATE_LIMIT','FRESHNESS_LIMIT','BASIS_LIMIT']" :key="key">{{answer.context.facts[key]}}</p></div><details><summary>查看回答依据</summary><p>估值截止 {{answer.context.facts.AS_OF}} · 回答保存于 {{savedTime(answer.createdAt)}}</p><p>依据估值 {{answer.analysisId}} · {{answer.context.promptVersion}} · {{answer.context.providerModel}}</p><dl><template v-for="key in [...new Set(answer.paragraphs.flatMap(p=>p.refs))]" :key="key"><dt>{{key}}</dt><dd>{{answer.context.facts[key]}}</dd></template></dl></details></article>
+ <div class="actions"><h4>这份估值的问答记录</h4><button :disabled="historyBusy||busy" @click="loadHistory(false)">刷新回答记录</button></div><p v-if="!history.length&&!historyBusy" class="hint">还没有这份估值的问答记录。</p><ul class="history"><li v-for="item in history" :key="item.answerId"><button data-test="pq-history" :disabled="reading||busy" @click="loadAnswer(item.answerId)">{{item.question}} · {{savedTime(item.createdAt)}}</button></li></ul><button v-if="nextBefore" :disabled="historyBusy||busy" @click="loadHistory(true)">加载更多</button>
 </section>
 </template>
 <style scoped>

@@ -49,3 +49,57 @@ it('restores the original analysis input after leaving and checks records withou
   expect(api.generateAnalysis).toHaveBeenCalledTimes(1)
  }finally{second.unmount()}
 })
+
+it('renders layered indicator cards, labeled readout clauses, and preserves raw precision in evidence',async()=>{
+ const rich={
+  ...empty(),
+  items:[{
+   analysisId:'rich-1',
+   createdAt:'2026-12-22T07:03:00Z',
+   context:{
+    marketVersionId:'v',
+    from:props.rangeFrom,
+    to:props.rangeTo,
+    providerModel:'test',
+    promptVersion:'v1',
+    provider:'baostock',
+    priceBasis:'RAW',
+    formulaVersion:'tech-v1',
+    facts:{
+     STOCK:'SH600006',
+     AS_OF:'2026-12-21',
+     CLOSE:'4.650000元（历史未复权收盘价）',
+     MA5:'4.721200元',
+     MA5_STATE:'收盘价低于MA5均线（仅为该日位置关系）',
+     DIF:'0.01234',
+     DEA:'0.00891',
+     MACD:'0.00686',
+     MACD_STATE:'DIF高于DEA，MACD为正（单日关系，不能据此确认交叉事件）',
+     RSI14:'47.038396965338',
+     RSI_STATE:'RSI14为47.038396965338，处于常用中间观察区（阈值仅辅助理解，不是交易信号）',
+    },
+   },
+   paragraphs:[
+    {kind:'overview',text:'SH600006的已保存历史行情截至2026-12-21，收盘价为4.650000元（历史未复权收盘价）。',refs:['STOCK','AS_OF','CLOSE']},
+    {kind:'readout',text:'均线位置方面，收盘价低于MA5均线（仅为该日位置关系）；动能指标方面，DIF高于DEA，MACD为正（单日关系，不能据此确认交叉事件）；强弱指标方面，RSI14为47.038396965338，处于常用中间观察区（阈值仅辅助理解，不是交易信号）。',refs:['MA5_STATE','MACD_STATE','RSI_STATE']},
+    {kind:'risk',text:'近期覆盖已核验，仍属于已保存日线而非实时行情；未复权历史价格可能受除权除息影响。',refs:['FRESHNESS_LIMIT','BASIS_LIMIT']},
+   ],
+  }],
+ }
+ vi.mocked(api.analyses).mockResolvedValue(rich as any)
+ const p=createPinia(),auth=useAuthStore(p);auth.profile={userId:'u'} as any
+ const w=mount(Panel,{props:{...props,instrumentId:'SH600006',stockName:'东风股份'},global:{plugins:[p]}})
+ try{
+  await flushPromises()
+  expect(w.get('.stock-pill').text()).toBe('东风股份 · SH600006')
+  expect(w.get('.summary-strip').text()).toContain('4.65')
+  expect(w.get('.summary-strip').text()).toContain('47.04')
+  expect(w.get('.summary-strip').text()).toContain('收盘价低于 MA5')
+  expect(w.findAll('.clause-badge').map(b=>b.text())).toEqual(['均线位置','动能指标','强弱指标'])
+  expect(w.get('.overview-lead').text()).toContain('4.65元')
+  expect(w.get('.kind-overview .ref-row').text()).toContain('股票代码')
+  expect(w.get('.kind-overview .ref-row').text()).toContain('行情截至')
+  expect(w.findAll('.risk-list li')).toHaveLength(2)
+  expect(w.get('.evidence-details').text()).toContain('47.038396965338')
+ }finally{w.unmount()}
+})

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EquityTrend from './EquityTrend.vue'
 import {computed,onUnmounted,ref,watch} from 'vue'
 import PageState from '../../components/PageState.vue'
 import InfoTip from '../../components/InfoTip.vue'
@@ -6,13 +7,18 @@ import {
   portfolioAnalytics,portfolioValuations,savePortfolioValuation,
   type IndustryRisk,type PortfolioAnalysis,type PortfolioValuation
 } from '../../api/portfolioLedger'
-import {formatFen,formatPercent,missingReasonLabel} from './portfolioLedgerView'
+import {formatFen,formatPercent,missingReasonLabel,valuationCutoffShanghai} from './portfolioLedgerView'
 
-const props=defineProps<{owner:string;active:boolean;revision:number}>()
+const props=defineProps<{owner:string;active:boolean;revision:number;startDate?:string|null}>()
 const emit=defineEmits<{analytics:[payload:{industryRisk:IndustryRisk|null;positions:Array<{instrumentId:string;marketValueFen:number}>;equityFen:number|null}]}>()
 const valuations=ref<PortfolioValuation[]>([]),analysis=ref<PortfolioAnalysis|null>(null)
 const loading=ref(false),saving=ref(false),error=ref(''),saveError=ref(''),saveNotice=ref('')
 const date=ref('')
+const maxValuationDate=ref(valuationCutoffShanghai())
+const waitingForClose=computed(()=>!!props.startDate&&props.startDate>maxValuationDate.value)
+const cutoffClock=window.setInterval(()=>{maxValuationDate.value=valuationCutoffShanghai()},60000)
+onUnmounted(()=>clearInterval(cutoffClock))
+const validRangeText=computed(()=>props.startDate?`${props.startDate} 至 ${maxValuationDate.value}`:`不晚于 ${maxValuationDate.value}`)
 let epoch=0,loadSequence=0
 
 const curve=computed(()=>analysis.value?.curve||null)
@@ -137,7 +143,7 @@ async function load(){
 }
 
 async function saveValuation(){
-  if(saving.value||!props.active||!props.owner)return
+  if(saving.value||!props.active||!props.owner||waitingForClose.value)return
   const owner=props.owner,account=epoch
   saving.value=true;saveError.value='';saveNotice.value=''
   try{
@@ -149,7 +155,9 @@ async function saveValuation(){
     await load()
   }catch(e){
     if(account===epoch&&owner===props.owner){
-      saveError.value=((e as Error).message||'估值计算失败')+'；已保留所选日期，可稍后重试。'
+      const rawMsg=(e as Error).message||'估值计算失败'
+      const hint=rawMsg.includes('不晚于最近可估值日')?`（可填范围：${validRangeText.value}）`:''
+      saveError.value=rawMsg+hint+'；已保留所选日期，可稍后重试。'
     }
   }finally{
     if(account===epoch)saving.value=false
@@ -184,10 +192,10 @@ onUnmounted(()=>{epoch++;loadSequence++})
         <div class="heading-title">
           <h2>资产估值与分析（每日估值 / 资产曲线 / 风险 / 归因 / 基准）</h2>
           <InfoTip label="资产估值口径与风险说明">
-            <p>估值使用行情服务已保存的 RAW 收盘价；缺价时不完整且不填零、不沿用前值、不计入曲线。所有分析仅作个人记录与复盘，不构成投资建议，不保证收益；样本较短时只作参考。</p>
+            <p>估值使用行情服务已保存的未复权收盘价；缺价时不完整且不填零、不沿用前值、不计入曲线。所有分析仅作个人记录与复盘，不构成投资建议，不保证收益；样本较短时只作参考。</p>
           </InfoTip>
         </div>
-        <p class="hint small">RAW 收盘价估值 · 缺价不填零 · 仅作复盘，不构成投资建议</p>
+        <p class="hint small">未复权收盘价估值 · 缺价不填零 · 仅作复盘，不构成投资建议</p>
       </div>
       <button v-if="active" type="button" data-test="analytics-reload" :disabled="loading||saving||!owner" @click="load">重新读取估值与分析</button>
     </div>
@@ -200,24 +208,28 @@ onUnmounted(()=>{epoch++;loadSequence++})
         <PageState kind="error" :message="error"/>
       </div>
 
+      <p v-if="waitingForClose" role="status" data-test="first-close">账本于 {{props.startDate}} 启用，尚未到首个可估值日。首个交易日 20:00 后开始自动计算，当前持仓仍可查看最近收盘价。</p>
+      <template v-else>
       <div class="valuation-actions">
         <div class="field">
           <label for="valuation-date">估值日期（可选；留空自动取最近交易日）</label>
-          <input id="valuation-date" v-model="date" data-test="valuation-date" type="date" :disabled="saving"/>
+          <input id="valuation-date" v-model="date" data-test="valuation-date" type="date" :min="props.startDate||undefined" :max="maxValuationDate" :disabled="saving"/>
         </div>
         <button type="button" data-test="valuation-save" :disabled="saving||!owner" @click="saveValuation">{{saving?'正在计算并保存估值…':'计算并保存估值'}}</button>
+        <button v-if="date" type="button" data-test="valuation-clear-date" :disabled="saving" @click="date=''">清空日期（自动取最近）</button>
       </div>
       <p class="hint small valuation-rule">
         <InfoTip label="估值日期规则">
           <p>估值日须为行情日历开市日、不早于账本启用日期且不晚于最近可估值交易日（上海时间 20:00 前仅可取前一日）；失败会保留所选日期，可直接重试。</p>
         </InfoTip>
-        估值日规则与失败重试说明（点开 ⓘ）
+        可填范围：{{validRangeText}}（上海时间 20:00 前仅可取前一日，须为开市日）
       </p>
+      </template>
       <p v-if="saveError" role="alert" class="error" data-test="valuation-error">{{saveError}}</p>
       <p v-if="saveNotice" role="status" class="notice" data-test="valuation-notice">{{saveNotice}}</p>
 
       <h3>估值记录</h3>
-      <p v-if="!valuations.length" class="hint small">尚无保存的估值记录。选择日期或不选日期后点击“计算并保存估值”。</p>
+      <p v-if="!valuations.length" class="hint small">尚无保存的估值记录。<span v-if="!waitingForClose">选择日期或不选日期后点击“计算并保存估值”。</span></p>
       <div v-else class="table-wrap">
         <table class="data-table" data-test="valuation-records">
           <thead><tr><th>日期</th><th>状态</th><th>现金（元）</th><th>持仓市值（元）</th><th>权益（元）</th><th>缺失原因（缺价不填零）</th></tr></thead>
@@ -234,11 +246,12 @@ onUnmounted(()=>{epoch++;loadSequence++})
         </table>
       </div>
 
-      <template v-if="analysis">
+      <template v-if="analysis&&valuations.length">
         <section class="analysis-block" data-test="curve-section" aria-label="资产曲线">
           <h3>资产曲线（资金调整后收益）</h3>
           <template v-if="curve">
             <template v-if="curveAvailable">
+              <EquityTrend :points="curve.points"/>
               <dl class="metrics">
                 <div><dt>估值区间</dt><dd>{{curve.startDate}} 至 {{curve.endDate}}</dd></div>
                 <div><dt>时间加权收益率（TWR）</dt><dd data-test="curve-twr">{{formatPercent(curve.twrPercent,4)}}</dd></div>
@@ -299,13 +312,17 @@ onUnmounted(()=>{epoch++;loadSequence++})
             </template>
             <p v-else class="hint" data-test="risk-concentration-unavailable">集中度：{{risk.concentration.reason||'暂无完整估值，无法计算集中度。'}}</p>
 
-            <h4>行业风险</h4>
-            <InfoTip label="行业风险口径">
-              <p>按最新完整估值持仓市值汇总；未匹配/缺失分类计入未分类且不推断归属；行业分类取行情服务当前快照，不重算历史成分。</p>
-            </InfoTip>
+            <div class="heading-title">
+              <h4>行业风险</h4>
+              <InfoTip label="行业风险口径">
+                <p>按最新完整估值持仓市值汇总；未匹配/缺失分类计入未分类且不推断归属；行业分类取行情服务当前快照，不重算历史成分。</p>
+              </InfoTip>
+            </div>
             <template v-if="risk.industryRisk.state==='AVAILABLE'">
               <p class="hint small" data-test="risk-industry-meta">分类标准：{{risk.industryRisk.standard||'未提供'}}；快照日期：{{risk.industryRisk.snapshotDate||'未提供'}}；已分类持仓 {{industryClassifiedCount(risk.industryRisk)}} 只，未分类 {{risk.industryRisk.unclassifiedCount||0}} 只（未分类市值 {{formatFen(risk.industryRisk.unclassifiedValueFen||0)}} 元），覆盖率 {{formatPercent(risk.industryRisk.coveragePercent,4)}}。</p>
               <p v-if="risk.industryRisk.reason" class="warning small" data-test="risk-industry-reason">{{risk.industryRisk.reason}}</p>
+              <div v-for="g in industryGroups(risk.industryRisk)" :key="'bar-'+g.industry" class="industry-band">
+              <span>{{g.industry}}</span><progress max="100" :value="g.weightPercent"></progress><b>{{formatPercent(g.weightPercent,2)}}</b></div>
               <div v-if="industryGroups(risk.industryRisk).length" class="table-wrap">
                 <table class="data-table" data-test="risk-industry-groups">
                   <thead><tr><th>行业</th><th>持仓数</th><th>持仓市值（元）</th><th>市值占比</th></tr></thead>
@@ -329,11 +346,13 @@ onUnmounted(()=>{epoch++;loadSequence++})
         </section>
 
         <section class="analysis-block" data-test="change-check-section" aria-label="两次估值核对与变化拆分">
-          <h3>两次估值核对与变化拆分</h3>
-          <template v-if="changeCheck">
+          <div class="heading-title">
+            <h3>两次估值核对与变化拆分</h3>
             <InfoTip label="两次估值核对与变化归因口径">
               <p>比较两次完整估值前先核对币种、日期、持仓与行业版本；缺少依据的项不强行归因。</p>
             </InfoTip>
+          </div>
+          <template v-if="changeCheck">
             <ul class="plain-list" data-test="change-prechecks">
               <li v-for="c in changeCheck.prechecks" :key="c.key" :data-check="c.key" :data-state="c.state">
                 <strong>{{c.label}}</strong>
@@ -428,6 +447,7 @@ onUnmounted(()=>{epoch++;loadSequence++})
           <p v-else class="hint">暂无基准数据。</p>
         </section>
       </template>
+      <p v-else-if="analysis&&!valuations.length" class="hint small" data-test="analytics-empty-guide">保存 1 个完整估值日后可查看持仓集中度与行业风险；累计 2 个交易日后自动生成资产曲线、回撤、收益归因与沪深 300 基准对照。</p>
     </template>
   </section>
 </template>
@@ -437,6 +457,7 @@ onUnmounted(()=>{epoch++;loadSequence++})
 .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 h2{font-size:20px;margin:0}
 .heading-title{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.heading-title h3,.heading-title h4{margin:0}
 .valuation-rule{display:flex;align-items:center;gap:2px;margin:2px 0}
 h3{font-size:16px;margin:22px 0 8px}
 h4{font-size:14px;margin:14px 0 6px}
@@ -469,4 +490,5 @@ li[data-state="unavailable"] .check-state{color:light-dark(#6b7280,#9ca3af)}
 .notice{color:light-dark(#166534,#86efac);margin:8px 0}
 .load-error{margin:10px 0}
 @media(max-width:760px){.analytics-panel{padding:18px}}
+.industry-band{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,2fr) auto;align-items:center;gap:12px;margin:12px 0}.industry-band progress{width:100%;accent-color:#4278dc}
 </style>

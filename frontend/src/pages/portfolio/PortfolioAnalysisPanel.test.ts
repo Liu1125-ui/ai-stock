@@ -54,3 +54,74 @@ it('links a saved holding to current quotes without replacing the valuation',asy
   expect(api.createPortfolioAnalysis).not.toHaveBeenCalled()
  }finally{w.unmount()}
 })
+
+it('hides resolved recovery bar, formats Beijing times, shows stock names, and marks active history',async()=>{
+ const second={...saved,analysisId:request,createdAt:'2026-12-22T06:20:00Z',capturedAt:'2026-12-22T06:20:00.123456Z',bookRevision:'3'}
+ vi.mocked(api.listPortfolioAnalyses).mockResolvedValue({items:[second,saved],upper:'2',nextBefore:null})
+ vi.mocked(api.portfolioAnalysis).mockResolvedValue(second)
+ vi.mocked(api.createPortfolioAnalysis).mockImplementation(async rid=>({...operation,requestId:rid,analysisId:second.analysisId}))
+ const w=mount(Panel,{props:{currentBookRevision:'3',stockNames:new Map([['SH600030','中信证券']])},global:{stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'}}}})
+ try{
+  await flushPromises()
+  expect(w.text()).toContain('中信证券')
+  expect(w.text()).toContain('2026年12月22日 14:20')
+  expect(w.text()).not.toContain('2026-12-22T06:20:00.123456Z')
+  expect(w.find('[data-test="portfolio-recover"]').exists()).toBe(false)
+  const historyButtons=w.findAll('.analysis-history ul button')
+  expect(historyButtons).toHaveLength(2)
+  expect(historyButtons[0]?.attributes('aria-current')).toBe('true')
+  expect(historyButtons[0]?.classes()).toContain('active')
+  expect(w.find('[data-pin-result]').exists()).toBe(true)
+  await w.get('[data-test="portfolio-generate"]').trigger('click')
+  await flushPromises()
+  expect(w.find('[data-test="portfolio-recover"]').exists()).toBe(false)
+  expect(w.text()).not.toContain('原请求已核对')
+ }finally{w.unmount()}
+})
+
+it('shows a clear single-snapshot hint instead of the compare control when only one snapshot exists',async()=>{
+ const w=panel('2')
+ try{
+  await flushPromises()
+  expect(w.find('[data-pin-result]').exists()).toBe(false)
+  expect(w.text()).toContain('当前仅 1 份估值快照')
+  expect(w.get('.line-values').text()).toContain('20.00')
+  expect(w.get('.line-values').text()).not.toContain('20.000000')
+  expect(w.get('.line-evidence').text()).toContain('20.000000')
+ }finally{w.unmount()}
+})
+
+it('updates once on a ledger revision and hides previous totals on failure',async()=>{
+ const w=panel('2');await flushPromises()
+ vi.mocked(api.createPortfolioAnalysis).mockImplementation(async requestId=>({...operation,requestId,state:'FAILED',analysisId:null,errorCode:'PORTFOLIO_SOURCE_INVALID'}))
+ await w.setProps({auto:true,view:'current',currentBookRevision:'L0'});await flushPromises()
+ expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1)
+ expect(w.find('.amount-grid').exists()).toBe(false)
+ expect(w.text()).toContain('未通过校验')
+ await w.setProps({currentBookRevision:null});await w.setProps({currentBookRevision:'L0'});await flushPromises()
+ expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1)
+ await w.setProps({view:'history'});await flushPromises()
+ expect(w.text()).toContain('2500.00');w.unmount()
+})
+it('never auto submits when receipt is unknown',async()=>{
+ sessionStorage.setItem(key,request)
+ vi.mocked(api.portfolioAnalysisOperation).mockResolvedValue({...operation,state:'RUNNING',analysisId:null})
+ const w=panel('L0');await w.setProps({auto:true});await flushPromises()
+ expect(api.createPortfolioAnalysis).not.toHaveBeenCalled();w.unmount()
+})
+
+it('plots complete same-day holdings only and excludes missing quotes from profit ranking',async()=>{
+ const w=panel();await flushPromises();await w.setProps({view:'insights'})
+ expect(w.get('.ring').text()).toContain('1 只')
+ expect(w.get('.rank').text()).toContain('500.00')
+ vi.mocked(api.portfolioAnalysis).mockResolvedValue({...saved,totals:null,state:'PARTIAL',lines:[{...saved.lines[0],marketValue:null,floatingProfit:null}]})
+ await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises()
+ expect(w.find('.ring').exists()).toBe(false);expect(w.find('.rank').exists()).toBe(false);w.unmount()
+})
+it('shows the adjusted trend only with enough observations',async()=>{
+ const {default:Trend}=await import('./EquityTrend.vue')
+ const points=Array.from({length:6},(_,i)=>({date:'2026-12-0'+(i+1),equityFen:500,twrIndex:100+i}))
+ const w=mount(Trend,{props:{points}})
+ expect(w.text()).toContain('5.00%');expect(w.html()).not.toContain('NaN')
+ await w.setProps({points:points.slice(0,3)});expect(w.text()).toContain('至少 6');w.unmount()
+})

@@ -19,6 +19,16 @@ export function todayShanghai(now=new Date()){
   return `${value('year')}-${value('month')}-${value('day')}`
 }
 
+/** 与后端 PortfolioSupport.cutoff 一致：上海时间 20:00 前取前一日，之后可取当日。 */
+export function valuationCutoffShanghai(now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hour12:false}).formatToParts(now)
+  const get=(type:string)=>Number(parts.find(part=>part.type===type)?.value||'0')
+  const y=get('year'),m=get('month'),d=get('day'),h=get('hour')%24
+  const utc=new Date(Date.UTC(y,m-1,d))
+  if(h<20)utc.setUTCDate(utc.getUTCDate()-1)
+  return utc.toISOString().slice(0,10)
+}
+
 export interface ReconciliationRow{
   instrumentId:string
   opening:number

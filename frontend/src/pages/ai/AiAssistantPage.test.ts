@@ -26,10 +26,13 @@ it('lists the saved contexts where evidence-bound AI questions can be used',()=>
 })
 
 it('shows the current record context, links back to its source and clears on request',async()=>{
- setAiContext('user-a',{kind:'PREDICTION',label:'预测记录 · SH600030',route:'/market/SH600030/predict',recordId:'pred-1',updatedAt:'2026-12-16T00:00:00.000Z'})
+ setAiContext('user-a',{kind:'PREDICTION',label:'预测记录 · SH600030',route:'/market/SH600030/predict',recordId:'9c81be78-9bda-400d-a85c-a888cb6dca63',updatedAt:'2026-12-16T00:00:00.000Z'})
  const wrapper=mount(AiAssistantPage,{global:{stubs:{RouterLink}}})
  try{
-  expect(wrapper.get('[data-test="ai-current-context"]').text()).toContain('预测记录 · SH600030')
+  const current=wrapper.get('[data-test="ai-current-context"]').text()
+  expect(current).toContain('预测记录 · SH600030')
+  expect(current).toContain('9c81be78…')
+  expect(current).not.toContain('9c81be78-9bda-400d-a85c-a888cb6dca63')
   expect(wrapper.get('[data-test="ai-return-record"]').attributes('data-to')).toBe('/market/SH600030/predict')
   await wrapper.get('[data-test="ai-clear-context"]').trigger('click')
   expect(currentAiContext('user-a')).toBeNull()
