@@ -7,6 +7,7 @@ import {
 } from '../../api/backtest'
 import {useAuthStore} from '../../stores/auth'
 import EquityChart from './EquityChart.vue'
+import {compareRuleLabel,executionRuleLabel,feePpmLabel,humanizeBacktestWarning,marketVersionLabel} from '../../components/versionLabel'
 import {
   EMPTY_FORM,KIND_LABEL,formatFenToYuan,toStrategyForm,toStrategyInput,validateStrategyForm,winRateLabel,
   type FormError,type StrategyForm,
@@ -277,7 +278,7 @@ onUnmounted(()=>{generation++})
           <div class="item-main">
             <strong>{{strategy.name}}</strong>
             <span>{{KIND_LABEL[strategy.kind]}} · {{strategy.instrumentId}} · {{strategy.startDate}} 至 {{strategy.endDate}}</span>
-            <span>初始资金 {{formatFenToYuan(strategy.initialCapitalFen)}} 元 · 佣金 {{strategy.fees.commissionPpm}} ppm · 印花税 {{strategy.fees.stampPpm}} ppm · 滑点 {{strategy.fees.slippagePpm}} ppm</span>
+            <span>初始资金 {{formatFenToYuan(strategy.initialCapitalFen)}} 元 · 佣金 {{feePpmLabel(strategy.fees.commissionPpm)}} · 印花税 {{feePpmLabel(strategy.fees.stampPpm)}} · 滑点 {{feePpmLabel(strategy.fees.slippagePpm)}}</span>
             <span v-if="strategy.kind==='DUAL_MA'">短期 {{strategy.parameters.shortWindow}} 日 · 长期 {{strategy.parameters.longWindow}} 日</span>
           </div>
           <div class="item-actions">
@@ -384,7 +385,7 @@ onUnmounted(()=>{generation++})
           </tbody>
         </table>
       </div>
-      <p class="hint">对比规则版本 {{comparison.ruleVersion}}。</p>
+      <p class="hint" :title="comparison.ruleVersion">对比口径：{{compareRuleLabel(comparison.ruleVersion)}}。</p>
     </section>
 
     <section class="card" aria-labelledby="result-heading" :aria-busy="detailBusy">
@@ -397,7 +398,7 @@ onUnmounted(()=>{generation++})
           {{result.strategy.startDate}} 至 {{result.strategy.endDate}} · 回测于 {{date(result.createdAt)}}
         </p>
         <ul v-if="result.warnings.length" class="warnings" role="status">
-          <li v-for="warning in result.warnings" :key="warning">{{warning}}</li>
+          <li v-for="warning in result.warnings" :key="warning">{{humanizeBacktestWarning(warning)}}</li>
         </ul>
         <dl v-if="metrics" class="metrics">
           <div><dt>初始资金</dt><dd>{{formatFenToYuan(metrics.initialCapitalFen)}} 元</dd></div>
@@ -419,8 +420,8 @@ onUnmounted(()=>{generation++})
           <div v-if="result.benchmarkReturnPercent"><dt>沪深300 同期</dt><dd>{{percent(result.benchmarkReturnPercent)}}</dd></div>
           <div v-if="result.excessReturnPercent"><dt>超额收益</dt><dd>{{percent(result.excessReturnPercent)}}</dd></div>
           <div><dt>逐笔复算</dt><dd>{{result.recalculation.passed?'通过':'未通过'}}（核对 {{result.recalculation.checkedTrades}} 笔）</dd></div>
-          <div><dt>成交规则</dt><dd>{{result.executionRuleVersion}}</dd></div>
-          <div><dt>行情版本</dt><dd>{{result.dataVersionId}}</dd></div>
+          <div><dt>成交规则</dt><dd :title="result.executionRuleVersion">{{executionRuleLabel(result.executionRuleVersion)}}</dd></div>
+          <div><dt>行情数据</dt><dd :title="result.dataVersionId">{{marketVersionLabel(result.dataVersionId,result.coverage?.versionCoverageEnd)}}</dd></div>
         </dl>
         <EquityChart :points="result.equityCurve" :benchmark="result.benchmarkCurve" :trades="result.trades" label="净值、基准与回撤曲线" />
         <div class="table-wrap" role="region" aria-label="逐日净值与回撤" tabindex="0">
@@ -494,7 +495,15 @@ onUnmounted(()=>{generation++})
             </tbody>
           </table>
         </div>
-        <p class="hint">数据指纹 {{result.dataHash}}；金额为整数分换算展示，费用与滑点按提交时的费率计算。</p>
+        <p class="hint">金额按整数分换算展示，费用与滑点按提交时的费率计算。</p>
+        <details class="tech-meta">
+          <summary>查看技术追溯信息（版本编号与数据指纹）</summary>
+          <dl>
+            <dt>行情版本编号</dt><dd>{{result.dataVersionId}}</dd>
+            <dt>成交规则编号</dt><dd>{{result.executionRuleVersion}}</dd>
+            <dt>数据指纹（SHA-256）</dt><dd>{{result.dataHash}}</dd>
+          </dl>
+        </details>
         <section class="coverage" aria-labelledby="coverage-heading">
           <h3 id="coverage-heading">覆盖范围与偏差披露</h3>
           <template v-if="result.coverage">
@@ -545,6 +554,11 @@ td,th{padding:6px;border-bottom:1px solid var(--border);white-space:nowrap}
 .result-title{margin:0 0 8px}
 .warnings{margin:0 0 12px;padding-left:20px;color:var(--muted)}
 .coverage{margin-top:20px;padding-top:12px;border-top:1px solid var(--border)}
+.tech-meta{margin-top:10px;color:var(--muted);font-size:13px}
+.tech-meta summary{cursor:pointer;min-height:36px;display:list-item;align-content:center}
+.tech-meta dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:6px 0 0;overflow-wrap:anywhere}
+.tech-meta dt{font-weight:600}
+.tech-meta dd{margin:0;font-variant-numeric:tabular-nums}
 .coverage h3{margin:0 0 8px;font-size:16px}
 .disclosures{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:13px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0 0 12px}

@@ -56,6 +56,12 @@ class SimulationTradingCalendarTest {
     new MarketCalendarClient.Candidate("baostock","2025-05-07","2025-05-07","2025-05-07T00:00:00Z","h",unparseable)),"t"));
   assertEquals(Optional.empty(),calendar.resolveNextTradingDay(day("2025-05-06"),day("2025-05-07")));
  }
+ @Test void resolvesFromBroaderCoveringCalendarSnapshot(){
+  when(client.calendar("2026-12-19","2026-12-22",TOKEN)).thenReturn(snapshot("2026-12-17",true,true,false,false,true,true));
+  assertEquals(Optional.of(day("2026-12-21")),calendar.resolveNextTradingDay(day("2026-12-18"),day("2026-12-22")));
+  when(client.calendar("2026-12-19","2026-12-20",TOKEN)).thenReturn(snapshot("2026-12-17",true,true,false,false));
+  assertEquals(Optional.empty(),calendar.resolveNextTradingDay(day("2026-12-18"),day("2026-12-20")));
+ }
  @Test void failsClosedWhenUnavailableOrTokenMissing(){
   doThrow(new RuntimeException("network")).when(client).calendar(anyString(),anyString(),anyString());
   assertEquals(Optional.empty(),calendar.resolveNextTradingDay(day("2025-05-06"),day("2025-05-07")));

@@ -464,7 +464,7 @@ function downloadArchive(){if(archiveDetail.value)downloadTrades(archiveDetail.v
 <thead><tr><th>代码</th><th>股数</th><th>剩余成本(元)</th><th>最新收盘价</th><th>市值(元)</th><th>浮动盈亏(元)</th><th>已实现(元)</th><th>持仓占比</th></tr></thead>
 <tbody><tr v-for="h in summary.holdings" :key="h.id">
 <td>{{h.id}}</td><td>{{h.qty}}</td><td>{{money(h.cost)}}</td>
-<td><template v-if="h.closeFen!=null">{{money(h.closeFen)}}<span v-if="h.quoteDate" class="quote-date">（{{h.quoteDate}}{{h.quoteFreshness&&h.quoteFreshness!=='FRESH'?'，'+h.quoteFreshness:''}}）</span></template><span v-else>待获取报价</span></td>
+<td><template v-if="h.closeFen!=null">{{money(h.closeFen)}}<span v-if="h.quoteDate" class="quote-date">（{{h.quoteDate}}{{h.quoteFreshness==='STALE'?'，近期日线有缺失':h.quoteFreshness==='FRESH'?'':'，更新状态待确认'}}）</span></template><span v-else>待获取报价</span></td>
 <td>{{h.marketValueFen==null?'—':money(h.marketValueFen)}}</td>
 <td>{{h.floatingFen==null?'—':money(h.floatingFen)}}</td>
 <td>{{money(h.realized)}}</td>

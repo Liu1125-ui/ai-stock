@@ -166,7 +166,7 @@ it('saves initial cash while the ledger is empty and shows cash/assets/return fr
 it('locks initial cash after a trade and renders holdings, cash, fees, return and quote status',async()=>{
  vi.mocked(getSimulationAccount).mockResolvedValue(account({initialCashFen:100_500,revision:1,tradeCount:1,initialCashEditable:false}))
  vi.mocked(getSimulationTrades).mockResolvedValue([trade])
- vi.mocked(summaries).mockResolvedValue([quote()])
+ vi.mocked(summaries).mockResolvedValue([quote({freshness:'UNKNOWN'})])
  const w=mount(SimBook,{props:{owner:'owner'}})
  try{
   await settle()
@@ -185,6 +185,8 @@ it('locks initial cash after a trade and renders holdings, cash, fees, return an
   expect(w.get('[data-test="metric-net-invested"]').text()).toBe('1005.00 元')
   const holdings=w.get('[data-test="simulation-holdings"]').text()
   expect(holdings).toContain('SH600030')
+  expect(holdings).not.toContain('UNKNOWN')
+  expect(holdings).toContain('更新状态待确认')
   expect(holdings).toContain('11.00')
   expect(holdings).toContain('2026-12-02')
   expect(holdings).toContain('1100.00')

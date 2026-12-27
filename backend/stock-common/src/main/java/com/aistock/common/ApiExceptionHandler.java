@@ -43,7 +43,13 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception error,
             HttpServletRequest request) {
         String traceId = TraceIds.normalize(request.getHeader("X-Trace-Id"));
-        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).warn("Unexpected API failure: type={}, origin={}, traceId={}", error.getClass().getName(), error.getStackTrace().length == 0 ? "unknown" : error.getStackTrace()[0], traceId);
+        Throwable cause = error;
+        for (int depth = 0; depth < 12 && cause.getCause() != null; depth++) {
+            cause = cause.getCause();
+        }
+        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).warn(
+                "Unexpected API failure: type={}, origin={}, traceId={}", cause.getClass().getName(),
+                cause.getStackTrace().length == 0 ? "unknown" : cause.getStackTrace()[0], traceId);
         return ResponseEntity.internalServerError()
                 .body(ApiResponse.failure("INTERNAL_ERROR", "服务暂时不可用", traceId));
     }

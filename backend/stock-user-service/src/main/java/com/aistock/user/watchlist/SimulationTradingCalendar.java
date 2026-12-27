@@ -25,16 +25,23 @@ public class SimulationTradingCalendar {
    if(reply==null||!"OK".equals(reply.code())||reply.data()==null)return Optional.empty();
    var candidate=reply.data().candidate();
    if(candidate==null||candidate.days()==null||candidate.days().isEmpty())return Optional.empty();
-   long expectedCount=ChronoUnit.DAYS.between(start,today)+1;
-   if(candidate.days().size()!=expectedCount)return Optional.empty();
-   var expected=start;
+   LocalDate previous=null;
+   LocalDate firstMatch=null;
+   boolean coveredStart=false;
+   boolean coveredEnd=false;
    for(var day:candidate.days()){
     if(day==null||day.date()==null||day.open()==null)return Optional.empty();
-    if(!expected.equals(LocalDate.parse(day.date())))return Optional.empty();
-    if(Boolean.TRUE.equals(day.open()))return Optional.of(expected);
-    expected=expected.plusDays(1);
+    LocalDate date=LocalDate.parse(day.date());
+    if(previous!=null&&!previous.plusDays(1).equals(date))return Optional.empty();
+    previous=date;
+    if(date.equals(start))coveredStart=true;
+    if(date.equals(today))coveredEnd=true;
+    if(!date.isBefore(start)&&!date.isAfter(today)&&firstMatch==null&&Boolean.TRUE.equals(day.open())){
+     firstMatch=date;
+    }
    }
-   return Optional.empty();
+   if(!coveredStart||!coveredEnd)return Optional.empty();
+   return Optional.ofNullable(firstMatch);
   }catch(FeignException error){return Optional.empty();}
   catch(RuntimeException error){return Optional.empty();}
  }

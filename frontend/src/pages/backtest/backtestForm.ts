@@ -25,7 +25,7 @@ export interface StrategyForm{
 
 export const EMPTY_FORM:StrategyForm={
   name:'',kind:'BUY_HOLD',instrumentId:'',startDate:'',endDate:'',
-  initialCapitalYuan:'',commissionWan:'2.5',minCommissionYuan:'5',stampQian:'5',transferWan:'0.1',slippageWan:'2',
+  initialCapitalYuan:'',commissionWan:'2.5',minCommissionYuan:'5',stampQian:'0.5',transferWan:'0.1',slippageWan:'2',
   shortWindow:'',longWindow:'',
 }
 
