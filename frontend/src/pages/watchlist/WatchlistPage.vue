@@ -9,9 +9,33 @@ import {summaries,type Summary} from '../../api/market'
 import {useWatchlistStore} from '../../stores/watchlist'
 import WatchlistCards from '../../components/market/WatchlistCards.vue'
 import WatchlistNotes from './WatchlistNotes.vue'
+import MomentumSignalsTab from './MomentumSignalsTab.vue'
+import HoldingsSellSignalsTab from './HoldingsSellSignalsTab.vue'
+import type { PositionSignalSource } from '../../api/signals'
 import {deleteWatchlistGroup,updateWatchlistGroup,updateWatchlistPins,watchlistGroups,type WatchlistGroupState} from '../../api/watchlist'
 import {arrangeStocks,groupNameError,importPlan,tagMap,type LegacyTag} from './watchlistOrganizer'
 const route=useRoute(),router=useRouter(),restoreListScroll=useListScroll()
+type WatchTab='list'|'momentum'|'sell-signals'
+const activeTab=ref<WatchTab>(route.query.tab==='momentum'?'momentum':route.query.tab==='sell-signals'?'sell-signals':'list')
+const momentumVisited=ref(activeTab.value==='momentum')
+const sellVisited=ref(activeTab.value==='sell-signals')
+const sellSource=computed<PositionSignalSource>(()=>route.query.source==='SIM'?'SIM':route.query.source==='WATCH'?'WATCH':'REAL')
+function selectTab(next:WatchTab){
+ activeTab.value=next
+ if(next==='momentum')momentumVisited.value=true
+ if(next==='sell-signals')sellVisited.value=true
+ const query:Record<string,string>={}
+ if(next!=='list')query.tab=next
+ if(next==='list'&&store.page>1)query.page=String(store.page)
+ if(next==='sell-signals'&&route.query.source)query.source=String(route.query.source)
+ void router.replace({path:'/watchlist',query})
+}
+watch(()=>route.query.tab,value=>{
+ const next:WatchTab=value==='momentum'?'momentum':value==='sell-signals'?'sell-signals':'list'
+ activeTab.value=next
+ if(next==='momentum')momentumVisited.value=true
+ if(next==='sell-signals')sellVisited.value=true
+})
 const store=useWatchlistStore(),quotes=ref<Record<string,Summary>>({}),marketError=ref(''),error=ref(''),busyId=ref('');let sequence=0
 const account=useAuthStore()
 const key=computed(()=>account.profile?.userId?'stock:tags:'+account.profile.userId:'')
@@ -25,6 +49,7 @@ const tags=computed(()=>tagMap(labelState.value.labels))
 const groupNames=computed(()=>labelState.value.groups.map(g=>g.name))
 const groupInputError=computed(()=>group.value?groupNameError(group.value):'')
 const ordered=computed(()=>arrangeStocks(store.items,tags.value,quotes.value,filter.value,order.value))
+const noteNames=computed(()=>Object.fromEntries(Object.entries(quotes.value).filter(([,q])=>q.displayName).map(([id,q])=>[id,q.displayName!.trim()])))
 const plan=computed(()=>importPlan(store.items,legacy.value,tags.value))
 const importable=computed(()=>plan.value.total)
 const compareLink=computed(()=>batch.value.length>=2&&batch.value.length<=3?{path:'/comparisons',query:{source:'watchlist',ids:batch.value.join(',')}}:null)
@@ -143,7 +168,7 @@ onMounted(()=>{
 })
 onUnmounted(()=>{sequence++})
 </script>
-<template><main class="market-page"><p class="eyebrow">我的关注</p><h1>自选股</h1><p class="hint">这份列表仅属于你。行情加载失败时，仍可查看或移除已保存的股票。</p><section class="market-panel"><div class="heading"><h2>已保存 {{store.total}} 只</h2><div class="heading"><router-link :to="{path:'/comparisons',query:{source:'watchlist'}}">选择股票对比</router-link><router-link to="/">搜索更多股票</router-link><el-button :loading="store.loading" @click="load(store.page)">刷新行情状态</el-button></div></div><PageState v-if="error" kind="error" :message="'自选股操作未完成。'+error" action-label="重新读取自选股" @action="load(store.page)"/><details v-if="store.items.length" class="organize">
+<template><main class="market-page"><p class="eyebrow">我的关注</p><h1>自选股</h1><p class="hint">这份列表仅属于你。行情加载失败时，仍可查看或移除已保存的股票。</p><nav class="watch-tabs" role="tablist" aria-label="自选股视图"><button type="button" role="tab" :aria-selected="activeTab==='list'" :class="{active:activeTab==='list'}" data-test="tab-watchlist-list" @click="selectTab('list')">我的自选（{{store.total}}）</button><button type="button" role="tab" :aria-selected="activeTab==='momentum'" :class="{active:activeTab==='momentum'}" data-test="tab-watchlist-momentum" @click="selectTab('momentum')">走势偏强观察</button><button type="button" role="tab" :aria-selected="activeTab==='sell-signals'" :class="{active:activeTab==='sell-signals'}" data-test="tab-watchlist-sell" @click="selectTab('sell-signals')">持仓卖出观察</button></nav><section v-if="activeTab==='momentum'||momentumVisited" v-show="activeTab==='momentum'" class="market-panel"><MomentumSignalsTab :owner="account.profile?.userId||''" @watchlist-changed="load(store.page)"/></section><section v-if="activeTab==='sell-signals'||sellVisited" v-show="activeTab==='sell-signals'" class="market-panel"><HoldingsSellSignalsTab :owner="account.profile?.userId||''" :initial-source="sellSource"/></section><section v-show="activeTab==='list'" class="market-panel"><div class="heading"><h2>已保存 {{store.total}} 只</h2><div class="heading"><router-link :to="{path:'/comparisons',query:{source:'watchlist'}}">选择股票对比</router-link><router-link to="/">搜索更多股票</router-link><el-button :loading="store.loading" @click="load(store.page)">刷新行情状态</el-button></div></div><PageState v-if="error" kind="error" :message="'自选股操作未完成。'+error" action-label="重新读取自选股" @action="load(store.page)"/><details v-if="store.items.length" class="organize">
 <summary>整理本页自选 · 分组、置顶、对比与排序</summary>
 <div><select v-model="order" aria-label="本页排序"><option value="">默认排序</option><option value="gain">涨幅优先</option><option value="loss">跌幅优先</option><option value="close">收盘价从高到低</option></select>
 <select v-model="filter" aria-label="筛选分组"><option value="">全部分组</option><option v-for="g in groupNames" :key="g" :value="g">{{g}}（{{groupCount(g)}}）</option></select>
@@ -167,6 +192,7 @@ onUnmounted(()=>{sequence++})
 <p class="hint">本机旧分组仅保存在当前浏览器；导入后会转为账号分组，换设备登录仍可查看。</p>
 </details>
 <WatchlistCards :items="ordered" :return-to="route.fullPath" :list-loading="store.loading" :list-loaded="!error" :summaries="quotes" :market-error="marketError" :busy-id="busyId" @remove="remove"/><el-pagination v-if="store.total>20" :current-page="store.page" :page-size="20" :total="store.total" layout="prev,pager,next" @current-change="changePage"/></section>
-<WatchlistNotes :key="account.profile?.userId||'guest'" :owner="account.profile?.userId||''" :stocks="store.items.map(x=>x.instrumentId)"/></main></template>
-<style scoped>.market-page{max-width:1100px;margin:auto;padding:36px 24px 80px}.market-page h1{font-size:32px;margin:0}.market-panel{background:light-dark(white,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px}.heading{display:flex;justify-content:space-between;align-items:center}.heading h2{font-size:20px}@media(max-width:620px){.market-page{padding:24px 16px}.market-panel{padding:18px}}</style>
+<WatchlistNotes v-show="activeTab==='list'" :key="account.profile?.userId||'guest'" :owner="account.profile?.userId||''" :stocks="store.items.map(x=>x.instrumentId)" :names="noteNames"/></main></template>
+<style scoped>.watch-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px;border-bottom:1px solid var(--border);padding-bottom:8px}.watch-tabs button{font:inherit;min-height:40px;padding:7px 14px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-weight:600}.watch-tabs button.active{background:var(--accent);color:white}.watch-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style>
+<style scoped>.market-page{max-width:1100px;margin:auto;padding:36px 24px 80px}.market-page h1{font-size:32px;margin:0}.market-panel{background:light-dark(white,#172231);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:24px}.heading{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.heading h2{font-size:20px}@media(max-width:620px){.market-page{padding:24px 16px}.market-panel{padding:18px}}</style>
 <style scoped>.organize{margin:16px 0}.organize summary{cursor:pointer;color:var(--accent)}.organize div{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0;align-items:center}.organize :is(select,button,input[type=text],input:not([type])){padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:inherit}.organize button{background:transparent;border:1px solid currentColor;color:var(--accent);cursor:pointer}.organize button:disabled{opacity:.5;cursor:not-allowed}.organize input{max-width:240px}.organize .compare-link{color:var(--accent);font-weight:600}.organize .confirm{border:1px solid var(--accent);border-radius:10px;padding:12px;display:block}.organize .confirm p{margin:0 0 8px}.error{color:light-dark(#b42318,#ffb4ab)}.hint{color:var(--muted);font-size:14px}</style>

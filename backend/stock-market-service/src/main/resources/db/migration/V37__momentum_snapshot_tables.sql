@@ -1,0 +1,50 @@
+-- 涨幅动量观察池每日快照与事后 5/10 交易日复盘对照表（二期：仅保存客观行情与同口径全市场中位数，不存用户隐私）。
+CREATE TABLE momentum_snapshot (
+    trade_date DATE PRIMARY KEY,
+    source_kind VARCHAR(16) NOT NULL,
+    scanned_count INT NOT NULL,
+    participated_count INT NOT NULL,
+    excluded_count INT NOT NULL,
+    steady_count INT NOT NULL,
+    overheated_count INT NOT NULL,
+    eval_5d_date DATE NULL,
+    eval_5d_market_median DECIMAL(12, 4) NULL,
+    eval_5d_market_count INT NULL,
+    eval_5d_steady_mean DECIMAL(12, 4) NULL,
+    eval_5d_steady_win_rate DECIMAL(8, 4) NULL,
+    eval_5d_steady_valid INT NULL,
+    eval_5d_overheated_mean DECIMAL(12, 4) NULL,
+    eval_5d_overheated_valid INT NULL,
+    eval_10d_date DATE NULL,
+    eval_10d_market_median DECIMAL(12, 4) NULL,
+    eval_10d_market_count INT NULL,
+    eval_10d_steady_mean DECIMAL(12, 4) NULL,
+    eval_10d_steady_win_rate DECIMAL(8, 4) NULL,
+    eval_10d_steady_valid INT NULL,
+    eval_10d_overheated_mean DECIMAL(12, 4) NULL,
+    eval_10d_overheated_valid INT NULL,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE momentum_snapshot_item (
+    trade_date DATE NOT NULL,
+    tier VARCHAR(16) NOT NULL,
+    rank_no INT NOT NULL,
+    instrument_id VARCHAR(32) NOT NULL,
+    display_name VARCHAR(64) NOT NULL,
+    board VARCHAR(16) NOT NULL,
+    base_close DECIMAL(16, 4) NOT NULL,
+    momentum_score INT NOT NULL,
+    ret_1d DECIMAL(12, 4) NULL,
+    ret_5d DECIMAL(12, 4) NULL,
+    ret_20d DECIMAL(12, 4) NULL,
+    fwd_5d_return DECIMAL(12, 4) NULL,
+    fwd_5d_status VARCHAR(16) NULL,
+    fwd_10d_return DECIMAL(12, 4) NULL,
+    fwd_10d_status VARCHAR(16) NULL,
+    PRIMARY KEY (trade_date, tier, rank_no),
+    KEY ix_momentum_item_stock (instrument_id, trade_date),
+    CONSTRAINT fk_momentum_item_snapshot FOREIGN KEY (trade_date)
+        REFERENCES momentum_snapshot (trade_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

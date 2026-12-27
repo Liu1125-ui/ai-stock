@@ -181,12 +181,12 @@ onUnmounted(()=>{
           <label>限价（元）
             <input ref="limitInput" v-model="limit" type="text" inputmode="decimal" placeholder="例如 25.00"/>
           </label>
-          <label>数量（股{{side===1?'，100 的整数倍':'，允许零股'}}）
-            <input v-model="qty" type="text" inputmode="numeric" :placeholder="side===1?'例如 100':'例如 100'"/>
+          <label>数量（股{{side===1?(isStarBoard(normalizedId)?`，${buyMin} 股起步，按 ${buyLotStep} 股递增`:`，${buyMin} 的整数倍`):'，允许零股'}}）
+            <input v-model="qty" type="text" inputmode="numeric" :placeholder="side===1?`例如 ${buyMin}`:'例如 100'"/>
           </label>
           <div class="ratio-row" role="group" aria-label="快捷仓位比例">
             <button v-for="r in RATIOS" :key="r.label" type="button"
-              :disabled="side===1?(!buyCap||buyRatioQuantity(buyCap.qty,r.num,r.den)<=0):(availableSellQty<=0||sellRatioQuantity(availableSellQty,r.num,r.den)<=0)"
+              :disabled="side===1?(!buyCap||buyRatioQuantity(buyCap.qty,r.num,r.den,buyLotStep)<buyMin):(availableSellQty<=0||sellRatioQuantity(availableSellQty,r.num,r.den)<=0)"
               @click="applyRatio(r.num,r.den)">{{r.label}}</button>
             <small v-if="side===1&&buyCap">最多 {{buyCap.qty}} 股</small>
             <small v-else-if="side===-1">可卖 {{availableSellQty}} 股</small>

@@ -20,6 +20,9 @@ spring:
           simulationIndexDailyClient:
             connectTimeout: 2000
             readTimeout: 3000
+          momentumSignalsClient:
+            connectTimeout: 2000
+            readTimeout: 8000
           portfolioIndustryClient:
             connectTimeout: 2000
             readTimeout: 3000

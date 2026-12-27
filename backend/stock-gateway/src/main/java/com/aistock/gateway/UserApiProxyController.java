@@ -24,6 +24,7 @@ public class UserApiProxyController {
         if((path.startsWith("/api/v1/users/me/backtest-strategies")||path.startsWith("/api/v1/users/me/backtests"))&&!request.getParameterMap().isEmpty())throw new BusinessException("VALIDATION_FAILED","回测接口不接受查询参数",HttpStatus.BAD_REQUEST);
         var safeQuery=new LinkedHashMap<String,String>();
         for(String name:new String[]{"q","status","page","size"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
+        if(path.equals("/api/v1/users/me/position-signals")&&query.containsKey("source"))safeQuery.put("source",query.get("source"));
         if(path.equals("/api/v1/admin/audits"))for(String name:new String[]{"traceId","targetId","limit"})if(query.containsKey(name))safeQuery.put(name,query.get(name));
         var headers=ProxyHeaderPolicy.request(request);String relative=path.substring("/api/v1/".length());
         if(!serviceToken.isBlank()){headers.put("X-Auth-Source",ClientSources.gateway(request,trustedProxyHost));headers.put("X-Service-Token",serviceToken);}

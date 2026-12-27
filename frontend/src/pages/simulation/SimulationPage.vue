@@ -36,6 +36,7 @@ watch(()=>route.query.tab,value=>{
   <div class="links">
    <router-link to="/portfolio">前往我的持仓（真实持仓记录）</router-link>
    <router-link to="/predictions">查看预测记录与历史回放</router-link>
+   <router-link to="/watchlist?tab=sell-signals&source=SIM">查看模拟持仓卖出信号 →</router-link>
   </div>
   <div class="tabs" role="tablist" aria-label="模拟账户视图">
    <button type="button" role="tab" :aria-selected="tab==='book'" :class="{active:tab==='book'}" data-test="tab-simulation-book" @click="select('book')">模拟账本</button>

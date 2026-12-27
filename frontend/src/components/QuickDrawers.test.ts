@@ -66,4 +66,19 @@ describe('QuickAlertDrawer & QuickOrderDrawer',()=>{
       expect(w.text()).toContain('已提交模拟委托')
     }finally{w.unmount()}
   })
+
+  it('uses STAR board minimum lot and ratio step when buying SH688 stocks',async()=>{
+    const w=mount(QuickOrderDrawer,{global:{stubs:{Teleport:true}}})
+    try{
+      openQuickOrder({instrumentId:'SH688651',name:'盛邦安全',close:'33.18',side:1})
+      await flushPromises()
+      expect(w.text()).toContain('200 股起步，按 1 股递增')
+      expect((w.get('input[inputmode="numeric"]').element as HTMLInputElement).placeholder).toBe('例如 200')
+      const buttons=w.findAll('.ratio-row button')
+      expect((buttons[0].element as HTMLButtonElement).disabled).toBe(false)
+      await buttons[0].trigger('click')
+      await flushPromises()
+      expect(Number((w.get('input[inputmode="numeric"]').element as HTMLInputElement).value)).toBeGreaterThanOrEqual(200)
+    }finally{w.unmount()}
+  })
 })
