@@ -4,18 +4,24 @@ import {nextTick} from 'vue'
 import {createRouter,createMemoryHistory} from 'vue-router'
 import WatchlistNotes from './WatchlistNotes.vue'
 import {watchlistNotes,addWatchlistNote,type WatchlistNote} from '../../api/watchlist'
+import {searchInstruments} from '../../api/market'
 import {ApiError} from '../../api/auth'
 vi.mock('../../api/watchlist',async importOriginal=>{
  const actual=await importOriginal<typeof import('../../api/watchlist')>()
  return {...actual,watchlistNotes:vi.fn(),addWatchlistNote:vi.fn()}
 })
+vi.mock('../../api/market',async importOriginal=>{
+ const actual=await importOriginal<typeof import('../../api/market')>()
+ return {...actual,searchInstruments:vi.fn()}
+})
 beforeEach(()=>{
  vi.clearAllMocks()
  vi.mocked(watchlistNotes).mockReset().mockResolvedValue([])
  vi.mocked(addWatchlistNote).mockReset()
+ vi.mocked(searchInstruments).mockReset().mockResolvedValue({items:[],page:1,size:8,total:0})
 })
 const note=(noteId:string,body:string,extra:Partial<WatchlistNote>={}):WatchlistNote=>({noteId,instrumentId:'SH600030',body,predictionId:null,createdAt:'2026-12-16T02:00:00Z',...extra})
-async function mountNotes(props:{stocks?:string[];owner?:string}={}){
+async function mountNotes(props:{stocks?:string[];names?:Record<string,string>;owner?:string}={}){
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<div/>'}},{path:'/predictions',component:{template:'<div/>'}}]})
  await router.push('/');await router.isReady()
  const wrapper=mount(WatchlistNotes,{props,global:{plugins:[router]}})
@@ -123,4 +129,36 @@ it('clears the timeline, form and ignores late responses when the account change
   expect(wrapper.text()).not.toContain('A 的草稿')
   expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
  }finally{wrapper.unmount()}
+})
+
+it('shows Chinese name and stock code in the dropdown and searches remote A-share stocks by name',async()=>{
+ vi.useFakeTimers()
+ vi.mocked(searchInstruments).mockResolvedValueOnce({
+  items:[{instrumentId:'SH600519',ticker:'600519',displayName:'贵州茅台',displayNameVerified:true,listingStatus:'ACTIVE',forecastCapability:'NOT_EVALUATED',forecastReason:'',summary:{} as never}],
+  page:1,size:8,total:1
+ })
+ const {wrapper}=await mountNotes({owner:'owner-a',stocks:['SZ000001','SH600030'],names:{SZ000001:'平安银行',SH600030:'中信证券'}})
+ try{
+  const input=wrapper.get('input[aria-label="笔记股票代码"]')
+  await input.trigger('focus')
+  expect(wrapper.findAll('.picker-option').map(el=>el.text())).toEqual([
+   expect.stringContaining('平安银行SZ000001'),
+   expect.stringContaining('中信证券SH600030')
+  ])
+  await input.setValue('茅台')
+  await vi.advanceTimersByTimeAsync(250)
+  await flushPromises()
+  expect(searchInstruments).toHaveBeenCalledWith('茅台',1,8)
+  const opt=wrapper.get('.picker-option')
+  expect(opt.text()).toContain('贵州茅台')
+  expect(opt.text()).toContain('SH600519')
+  await opt.trigger('mousedown')
+  await flushPromises()
+  expect(watchlistNotes).toHaveBeenCalledWith('SH600519')
+  expect(wrapper.get('.picked-stock').text()).toContain('贵州茅台')
+  expect(wrapper.get('.picked-stock').text()).toContain('SH600519')
+ }finally{
+  wrapper.unmount()
+  vi.useRealTimers()
+ }
 })

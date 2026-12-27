@@ -7,8 +7,10 @@ import PredictionNotices from './PredictionNotices.vue'
 import * as api from '../../api/messages'
 import {useAuthStore} from '../../stores/auth'
 import {useInboxStore} from '../../stores/inbox'
+import {summaries} from '../../api/market'
 
 vi.mock('../../api/messages',()=>({listNotices:vi.fn(),markNoticeRead:vi.fn()}))
+vi.mock('../../api/market',()=>({summaries:vi.fn(async()=>[])}))
 vi.mock('../../stores/auth',()=>({useAuthStore:vi.fn()}))
 vi.mock('../../stores/inbox',()=>({useInboxStore:vi.fn()}))
 const auth=reactive({profile:{userId:'owner-a'}})
@@ -86,5 +88,24 @@ it('shows an empty state when there are no notices',async()=>{
  try{
   await flushPromises()
   expect(wrapper.text()).toContain('暂无预测通知')
+ }finally{wrapper.unmount()}
+})
+
+it('shows Chinese stock names and marks all visible unread notices read at once',async()=>{
+ vi.mocked(summaries).mockResolvedValue([
+  {instrumentId:'SH600030',displayName:'中信证券',displayNameVerified:true},
+  {instrumentId:'SZ000002',displayName:'万科A',displayNameVerified:true},
+ ] as never)
+ vi.mocked(api.markNoticeRead).mockImplementation(async id=>({...completed,id,readAt:'2026-12-16T03:00:00Z'}))
+ const wrapper=await setup()
+ try{
+  await flushPromises()
+  expect(wrapper.text()).toContain('中信证券（SH600030）')
+  expect(wrapper.text()).toContain('万科A（SZ000002）')
+  await wrapper.get('[data-testid="notice-page-read"]').trigger('click')
+  await flushPromises()
+  expect(api.markNoticeRead).toHaveBeenCalledTimes(2)
+  expect(wrapper.find('[data-testid="notice-page-read"]').exists()).toBe(false)
+  expect(wrapper.get('[data-testid="notice-unread"]').text()).toContain('0')
  }finally{wrapper.unmount()}
 })

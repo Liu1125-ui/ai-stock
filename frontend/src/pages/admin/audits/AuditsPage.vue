@@ -3,6 +3,8 @@ import {computed,onUnmounted,reactive,ref,watch} from 'vue'
 import {useAuthStore} from '../../../stores/auth'
 import {listUserAudits,listModelAudits} from '../../../api/audits'
 import type {UserAuditItem,ModelAuditItem} from '../../../api/audits'
+import {listModels} from '../../../api/models'
+import {listUsers} from '../../../api/userAdmin'
 import {mergeAudits,formatAuditTime} from './auditPresentation'
 import AuditTable from './AuditTable.vue'
 const auth=useAuthStore()
@@ -12,7 +14,31 @@ const target=ref(initialTarget)
 const state=reactive({busy:false,denied:false,permission:'',error:'',queriedAt:''})
 const user=reactive({items:[] as UserAuditItem[],failed:false,message:''})
 const model=reactive({items:[] as ModelAuditItem[],failed:false,message:''})
-let epoch=0
+const userLabels=ref(new Map<string,string>())
+const modelLabels=ref(new Map<string,string>())
+let epoch=0,lookupSeq=0
+async function hydrateLabels(n:number,owner:string){
+  const seq=++lookupSeq
+  const [modelsRes,usersRes]=await Promise.allSettled([listModels(),listUsers('','',1,100)])
+  if(n!==epoch||seq!==lookupSeq||!canRead.value||identity()!==owner)return
+  if(modelsRes.status==='fulfilled'&&Array.isArray(modelsRes.value?.items)){
+    const next=new Map<string,string>()
+    for(const v of modelsRes.value.items){
+      const cutoff=v.manifest?.trainingCutoff?`（截止 ${v.manifest.trainingCutoff}）`:''
+      next.set(v.modelId,`${v.artifactId}${cutoff}`)
+    }
+    modelLabels.value=next
+  }
+  if(usersRes.status==='fulfilled'&&Array.isArray(usersRes.value?.items)){
+    const next=new Map<string,string>()
+    for(const u of usersRes.value.items){
+      const name=u.nickname?.trim()
+      if(!name)continue
+      next.set(u.userId,`${name}（${u.role==='ADMIN'?'管理员':'普通用户'}）`)
+    }
+    userLabels.value=next
+  }
+}
 const canRead=computed(()=>!!auth.profile?.userId&&auth.profile?.role==='ADMIN'&&!state.denied)
 const rows=computed(()=>mergeAudits(user.items,model.items))
 const targetOnly=computed(()=>target.value.trim().length>0)
@@ -59,6 +85,7 @@ async function load(traceId:string,targetId=''){
       else{model.failed=true;model.message=errorOf(modelResult.reason)}
     }
     state.queriedAt=new Date().toISOString()
+    if(user.items.length||model.items.length)void hydrateLabels(n,owner)
   }finally{
     if(n===epoch)state.busy=false
   }
@@ -113,7 +140,7 @@ onUnmounted(()=>{epoch++})
 <li v-if="user.failed">用户审计：{{user.message}}</li>
 <li v-if="model.failed">模型审计：{{model.message}}</li>
 </ul>
-<AuditTable v-if="rows.length" :rows="rows"/>
+<AuditTable v-if="rows.length" :rows="rows" :user-labels="userLabels" :model-labels="modelLabels"/>
 <p v-else-if="noResult" role="status" data-test="audit-empty">当前条件下没有匹配的操作记录。</p>
 <p v-if="state.queriedAt&&!state.busy" class="small" data-test="audit-queried-at">查询时间：{{formatAuditTime(state.queriedAt)}}（上海时间）</p>
 </template>
@@ -121,5 +148,5 @@ onUnmounted(()=>{epoch++})
 </main>
 </template>
 <style>
-.audit-workspace .audit-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0}.audit-workspace .audit-form label{display:flex;flex-direction:column;gap:6px;flex:1 1 280px;font-size:14px}.audit-workspace input{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:6px;padding:8px;width:100%;background:var(--surface);color:var(--ink)}.audit-workspace .audit-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.audit-workspace button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--accent);cursor:pointer}.audit-workspace button:disabled{cursor:default;color:var(--muted);opacity:.65}.audit-workspace :focus-visible{outline:3px solid var(--accent);outline-offset:2px}.audit-workspace a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent)}.audit-workspace .audit-table-wrap{max-width:100%;overflow-x:auto;margin:16px 0}.audit-workspace .audit-table{border-collapse:collapse;min-width:960px;width:100%;font-size:14px;text-align:left}.audit-workspace .audit-table th{background:var(--canvas);font-weight:600}.audit-workspace .audit-table th,.audit-workspace .audit-table td{padding:12px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.audit-workspace .mono{font-family:ui-monospace,monospace;font-size:13px}.audit-workspace .audit-error{color:light-dark(#a21c23,#ffabab);background:light-dark(#fff0f0,#372f20);padding:12px;border-radius:6px}.audit-workspace .audit-warning{background:light-dark(#fff6e7,#372f20);color:light-dark(#754500,#ffda95);padding:12px;border-radius:6px}.audit-workspace .audit-source-errors{margin:8px 0 0;padding-left:20px;color:light-dark(#754500,#ffda95)}.audit-workspace .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:700px){.audit-workspace .audit-form{flex-direction:column;align-items:stretch}.audit-workspace .audit-actions{justify-content:flex-start}}
+.audit-workspace .audit-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0}.audit-workspace .audit-form label{display:flex;flex-direction:column;gap:6px;flex:1 1 280px;font-size:14px}.audit-workspace input{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:6px;padding:8px;width:100%;background:var(--surface);color:var(--ink)}.audit-workspace .audit-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.audit-workspace button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--accent);cursor:pointer}.audit-workspace button:disabled{cursor:default;color:var(--muted);opacity:.65}.audit-workspace :focus-visible{outline:3px solid var(--accent);outline-offset:2px}.audit-workspace a{min-height:44px;display:inline-flex;align-items:center;color:var(--accent)}.audit-workspace .audit-table-wrap{max-width:100%;overflow-x:auto;margin:16px 0}.audit-workspace .audit-table{border-collapse:collapse;min-width:960px;width:100%;font-size:14px;text-align:left}.audit-workspace .audit-table th{background:var(--canvas);font-weight:600}.audit-workspace .audit-table th,.audit-workspace .audit-table td{padding:12px;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}.audit-workspace .nowrap{white-space:nowrap}.audit-workspace .cell-main{display:block;font-weight:500;color:var(--ink)}.audit-workspace .cell-sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}.audit-workspace .source-pill,.audit-workspace .result-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--canvas);color:var(--ink)}.audit-workspace .result-pill{background:light-dark(#e8f4ee,#1b3529);color:light-dark(#176546,#7cd9aa)}.audit-workspace .mono{font-family:ui-monospace,monospace;font-size:12px}.audit-workspace .audit-error{color:light-dark(#a21c23,#ffabab);background:light-dark(#fff0f0,#372f20);padding:12px;border-radius:6px}.audit-workspace .audit-warning{background:light-dark(#fff6e7,#372f20);color:light-dark(#754500,#ffda95);padding:12px;border-radius:6px}.audit-workspace .audit-source-errors{margin:8px 0 0;padding-left:20px;color:light-dark(#754500,#ffda95)}.audit-workspace .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:700px){.audit-workspace .audit-form{flex-direction:column;align-items:stretch}.audit-workspace .audit-actions{justify-content:flex-start}}
 </style>

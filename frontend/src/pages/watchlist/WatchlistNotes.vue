@@ -1,8 +1,25 @@
 <script setup lang="ts">
-import {computed,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,ref,watch} from 'vue'
+import {searchInstruments} from '../../api/market'
 import {addWatchlistNote,watchlistNotes,type WatchlistNote} from '../../api/watchlist'
-const props=defineProps<{stocks?:string[];owner?:string}>()
-const stockList=computed(()=>[...new Set((props.stocks||[]).filter(id=>/^(SH|SZ)[0-9]{6}$/.test(id)))])
+type StockOption={instrumentId:string;name:string;inWatchlist:boolean}
+const props=defineProps<{stocks?:string[];names?:Record<string,string>;owner?:string}>()
+const exactCode=/^(SH|SZ)[0-9]{6}$/
+const stockList=computed(()=>[...new Set((props.stocks||[]).filter(id=>exactCode.test(id)))])
+const remoteNames=ref<Record<string,string>>({})
+const remoteResults=ref<StockOption[]>([])
+const searchLoading=ref(false),searchError=ref('')
+const pickerOpen=ref(false),activeOption=ref(-1)
+let searchTimer:number|undefined,searchSeq=0
+const mergedNames=computed<Record<string,string>>(()=>{
+ const map:Record<string,string>={...remoteNames.value}
+ for(const [id,name] of Object.entries(props.names||{})){
+  const clean=name?.trim()
+  if(clean&&clean.toUpperCase()!==id.toUpperCase())map[id]=clean
+ }
+ return map
+})
+function displayName(id:string){return mergedNames.value[id]||''}
 const instrument=ref(''),activeCode=ref('')
 const notes=ref<WatchlistNote[]>([]),loading=ref(false),loadError=ref(''),notice=ref('')
 const body=ref(''),predictionId=ref('')
@@ -18,8 +35,65 @@ function uuid(){
 }
 const errText=(e:unknown)=>{const message=e instanceof Error?e.message:'';return message&&!/failed to fetch|networkerror|load failed/i.test(message)?message:'网络连接失败，请稍后重试'}
 function resetDraft(){body.value='';predictionId.value='';pending.value=null;submitError.value=''}
-function resetAll(){noteSequence++;activeCode.value='';instrument.value='';notes.value=[];loading.value=false;loadError.value='';notice.value='';submitting.value=false;resetDraft()}
+function clearSearchTimer(){if(searchTimer!==undefined){window.clearTimeout(searchTimer);searchTimer=undefined}}
+function resetAll(){noteSequence++;searchSeq++;clearSearchTimer();activeCode.value='';instrument.value='';notes.value=[];loading.value=false;loadError.value='';notice.value='';submitting.value=false;remoteNames.value={};remoteResults.value=[];searchLoading.value=false;searchError.value='';pickerOpen.value=false;activeOption.value=-1;resetDraft()}
 watch(()=>props.owner,resetAll)
+const options=computed<StockOption[]>(()=>{
+ const raw=instrument.value.trim(),kw=raw.toUpperCase()
+ const showAll=!raw||exactCode.test(kw)
+ const watchOptions:StockOption[]=stockList.value.map(id=>({instrumentId:id,name:displayName(id),inWatchlist:true}))
+ const matchedWatch=showAll?watchOptions:watchOptions.filter(o=>o.instrumentId.includes(kw)||o.name.toUpperCase().includes(kw))
+ if(showAll)return matchedWatch
+ const seen=new Set(matchedWatch.map(o=>o.instrumentId))
+ const extras=remoteResults.value.filter(o=>!seen.has(o.instrumentId))
+ return [...matchedWatch,...extras]
+})
+function selectOption(option:StockOption){
+ clearSearchTimer();searchSeq++;searchLoading.value=false;searchError.value=''
+ if(option.name)remoteNames.value={...remoteNames.value,[option.instrumentId]:option.name}
+ pickerOpen.value=false;activeOption.value=-1
+ instrument.value=option.instrumentId
+}
+function onPickerFocus(){pickerOpen.value=true;activeOption.value=-1}
+function onPickerBlur(){pickerOpen.value=false;activeOption.value=-1}
+function onPickerKeydown(event:KeyboardEvent){
+ if(event.key==='Escape'){pickerOpen.value=false;activeOption.value=-1;return}
+ if(!pickerOpen.value&&(event.key==='ArrowDown'||event.key==='ArrowUp')){pickerOpen.value=true}
+ if(!options.value.length)return
+ if(event.key==='ArrowDown'){event.preventDefault();activeOption.value=(activeOption.value+1)%options.value.length}
+ else if(event.key==='ArrowUp'){event.preventDefault();activeOption.value=activeOption.value<=0?options.value.length-1:activeOption.value-1}
+ else if(event.key==='Enter'&&pickerOpen.value&&activeOption.value>=0&&options.value[activeOption.value]){
+  event.preventDefault()
+  selectOption(options.value[activeOption.value]!)
+ }
+}
+watch(instrument,value=>{
+ clearSearchTimer();searchError.value='';activeOption.value=-1
+ const kw=value.trim()
+ if(!kw||exactCode.test(kw.toUpperCase())){searchSeq++;searchLoading.value=false;remoteResults.value=[];return}
+ const turn=++searchSeq,owner=props.owner
+ searchLoading.value=true
+ searchTimer=window.setTimeout(async()=>{
+  try{
+   const page=await searchInstruments(kw,1,8)
+   if(turn!==searchSeq||props.owner!==owner)return
+   const found:StockOption[]=[]
+   const nextNames={...remoteNames.value}
+   for(const item of page.items){
+    if(!exactCode.test(item.instrumentId))continue
+    const cleanName=item.displayName?.trim()||''
+    const label=cleanName&&cleanName.toUpperCase()!==item.instrumentId.toUpperCase()?cleanName:''
+    if(label)nextNames[item.instrumentId]=label
+    found.push({instrumentId:item.instrumentId,name:label,inWatchlist:stockList.value.includes(item.instrumentId)})
+   }
+   remoteNames.value=nextNames
+   remoteResults.value=found
+  }catch{
+   if(turn===searchSeq&&props.owner===owner){remoteResults.value=[];searchError.value='搜索暂不可用，仍可直接输入沪深代码（如 SH600030）'}
+  }finally{if(turn===searchSeq&&props.owner===owner)searchLoading.value=false}
+ },220)
+})
+onBeforeUnmount(()=>{noteSequence++;searchSeq++;clearSearchTimer()})
 async function loadNotes(target:string){
  const turn=++noteSequence
  loading.value=true;loadError.value=''
@@ -92,13 +166,46 @@ function fmtTime(value:string){const d=new Date(value);return Number.isNaN(d.get
 <template>
 <section class="notes" aria-labelledby="watchlist-notes-title">
  <header><h2 id="watchlist-notes-title">个人笔记</h2><span class="hint">仅本人可见 · 按追加顺序展示</span></header>
- <p class="hint">选择自选股或输入沪深代码，查看该股票的笔记时间线；笔记只追加，不提供修改或删除，也不自动调用预测或 AI。</p>
+ <p class="hint">选择自选股，或输入中文名称、沪深代码搜索；笔记只追加，不提供修改或删除，也不自动调用预测或 AI。</p>
  <div class="row">
-  <input v-model.trim="instrument" list="watchlist-note-stocks" maxlength="8" placeholder="选择自选股或输入 SH600030" aria-label="笔记股票代码"/>
-  <datalist id="watchlist-note-stocks"><option v-for="id in stockList" :key="id" :value="id"/></datalist>
+  <div class="picker">
+   <input
+    v-model.trim="instrument"
+    maxlength="32"
+    autocomplete="off"
+    role="combobox"
+    :aria-expanded="pickerOpen"
+    aria-controls="watchlist-note-options"
+    aria-autocomplete="list"
+    placeholder="选择自选股，或搜索名称/代码（如 中信 或 SH600030）"
+    aria-label="笔记股票代码"
+    @focus="onPickerFocus"
+    @blur="onPickerBlur"
+    @keydown="onPickerKeydown"
+   />
+   <span class="picker-caret" aria-hidden="true">▾</span>
+   <ul v-if="pickerOpen" id="watchlist-note-options" class="picker-menu" role="listbox" aria-label="可选股票">
+    <li
+     v-for="(opt,idx) in options"
+     :key="opt.instrumentId"
+     role="option"
+     :aria-selected="activeCode===opt.instrumentId"
+     :class="['picker-option',{active:idx===activeOption,selected:activeCode===opt.instrumentId}]"
+     @mousedown.prevent="selectOption(opt)"
+    >
+     <span class="opt-name">{{opt.name||opt.instrumentId}}</span>
+     <span class="opt-code">{{opt.instrumentId}}</span>
+     <span v-if="opt.inWatchlist" class="opt-tag">自选</span>
+    </li>
+    <li v-if="searchLoading" class="picker-hint" role="presentation">正在搜索股票…</li>
+    <li v-else-if="searchError" class="picker-hint picker-err" role="presentation">{{searchError}}</li>
+    <li v-else-if="!options.length" class="picker-hint" role="presentation">未找到匹配的沪深股票</li>
+   </ul>
+  </div>
   <button type="button" :disabled="!activeCode||loading" @click="refresh">{{loading?'读取中…':'刷新笔记'}}</button>
  </div>
- <p v-if="instrument&&!/^(SH|SZ)[0-9]{6}$/.test(current)" class="error" role="alert">请输入沪深代码（如 SH600030）</p>
+ <p v-if="activeCode" class="picked-stock">当前股票：<strong>{{displayName(activeCode)||activeCode}}</strong><span v-if="displayName(activeCode)" class="picked-code">（{{activeCode}}）</span></p>
+ <p v-else-if="!pickerOpen&&instrument&&!exactCode.test(current)" class="error" role="alert">请输入沪深代码（如 SH600030）或从下拉列表选择</p>
  <template v-if="activeCode">
   <p v-if="loadError" class="error" role="alert">{{loadError}} <button type="button" @click="refresh">重试读取</button></p>
   <p v-else-if="loading">笔记读取中…</p>
@@ -137,6 +244,21 @@ function fmtTime(value:string){const d=new Date(value);return Number.isNaN(d.get
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .notes input,.notes textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit}
 .row input{flex:1;min-width:200px;width:auto}
+.picker{position:relative;flex:1;min-width:220px}
+.picker input{width:100%;padding-right:28px}
+.picker-caret{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;font-size:12px}
+.picker-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;margin:0;padding:4px;list-style:none;max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 10px 24px rgba(20,40,80,.14)}
+.picker-option{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:14px}
+.picker-option:hover,.picker-option.active{background:var(--canvas)}
+.picker-option.selected{color:var(--accent);font-weight:600}
+.opt-name{font-weight:600}
+.opt-code{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.opt-tag{margin-left:auto;padding:1px 6px;border-radius:5px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font-size:11px;font-weight:500}
+.picker-hint{padding:8px 10px;font-size:13px;color:var(--muted)}
+.picker-err{color:light-dark(#b42318,#ffb4ab)}
+.picked-stock{margin:4px 0 8px;font-size:13px;color:var(--muted)}
+.picked-stock strong{color:var(--ink)}
+.picked-code{font-variant-numeric:tabular-nums}
 .notes button{background:transparent;border:1px solid currentColor;color:var(--accent);padding:7px 12px;border-radius:8px;cursor:pointer}
 .notes button:disabled{opacity:.5;cursor:not-allowed}
 .form{display:flex;flex-direction:column;gap:6px;margin-top:14px;border-top:1px solid var(--border);padding-top:14px}

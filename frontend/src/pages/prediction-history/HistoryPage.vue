@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {HK_RIDGE_ID} from "../../api/hkForecast"
 import {savedTime} from '../../components/savedTime'
 import PredictionScorecard from './PredictionScorecard.vue'
 import PredictionReplay from './PredictionReplay.vue'
@@ -19,6 +20,7 @@ const auth=useAuthStore()
 const history=ref<PredictionHistory|null>(null)
 const stockNames=ref(new Map<string,string>())
 const stockFilter=ref('')
+const compareOpen=ref(false)
 const progressMap=ref(new Map<string,string>())
 const detail=ref<PredictionRecord|null>(null)
 const page=ref(1)
@@ -64,6 +66,7 @@ async function loadProgress(items:PredictionRecord[],owner:number,request:number
   while(owner===generation&&request===listRequest){
    const item=queue.shift()
    if(!item)return
+   if(item.modelId===HK_RIDGE_ID){progressMap.value=new Map(progressMap.value).set(item.predictionId,"港股实验预测");continue}
    try{
     const res=await verificationHistory(item.predictionId,1)
     if(owner!==generation||request!==listRequest)return
@@ -175,6 +178,7 @@ watch(()=>auth.profile?.userId,owner=>{
  stockNames.value=new Map()
  progressMap.value=new Map()
  stockFilter.value=''
+ compareOpen.value=false
  notice.value=''
  detailError.value=''
  error.value=''
@@ -211,8 +215,13 @@ onUnmounted(()=>{generation++})
     <PageState kind="error" :message="detailError"/>
     <el-button @click="view(selectedId)">重试</el-button>
    </div>
-   <SavedResultChanges :owner="auth.profile?.userId" :snapshot="predictionChanges(detail)"/>
    <PredictionResult v-if="detail" :key="detail.predictionId" :record="detail" historical/>
+   <div v-show="detail?.state==='SUCCEEDED'&&detail.snapshot" class="compare-fold" data-test="history-compare-fold">
+    <button type="button" class="compare-toggle" :aria-expanded="compareOpen" @click="compareOpen=!compareOpen">
+     {{compareOpen?'收起预测对比':'对比两条预测记录（可选）'}}
+    </button>
+    <SavedResultChanges v-show="compareOpen" :owner="auth.profile?.userId" :snapshot="predictionChanges(detail)"/>
+   </div>
   </template>
  </li>
 </ul>
@@ -221,7 +230,10 @@ onUnmounted(()=>{generation++})
 .history-list{padding:0;list-style:none}
 .history-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .stock-filter{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
-.stock-filter input{min-height:38px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.stock-filter input{min-height:38px;min-width:240px;max-width:100%;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.compare-fold{margin-top:16px}
+.compare-toggle{min-height:38px;padding:6px 12px;border:1px dashed var(--border);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
+.compare-toggle:hover{color:var(--accent);border-color:var(--accent)}
 .clear-filter{min-height:38px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--accent);cursor:pointer}
 .record-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--border)}
 .record-row>div{min-width:0;overflow-wrap:anywhere}

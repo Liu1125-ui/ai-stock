@@ -118,3 +118,36 @@ it('shows holdout sample count and whether the model beats the shown baseline',a
     expect(wrapper.text()).toContain('价格不变基线')
   } finally {wrapper.unmount()}
 })
+
+it('compares multiple loaded task reports and highlights the lowest MAE',async()=>{
+  const taskB={...baseTask,taskId:'00000000-0000-0000-0000-000000000003',configurationId:'five-day-heldout-seed-43',state:'SUCCEEDED' as const,modelId:'candidate-b'}
+  vi.mocked(api.trainingStatus).mockResolvedValue([
+    {...baseTask,state:'SUCCEEDED',modelId:'candidate-a'},
+    taskB,
+  ])
+  vi.mocked(api.trainingMetrics)
+    .mockResolvedValueOnce({
+      seed:42,selectedEpoch:1,trainingSamples:15,elapsedSeconds:2.5,
+      epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation}],
+      holdout:{...evaluation,mae:0.025,baselineMae:0.024,from:'2026-07-01',through:'2026-11-13',samples:173},
+    })
+    .mockResolvedValueOnce({
+      seed:43,selectedEpoch:2,trainingSamples:15,elapsedSeconds:3.1,
+      epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation},{epoch:2,trainingMse:0.0025,validation:evaluation}],
+      holdout:{...evaluation,mae:0.0245,baselineMae:0.024,from:'2026-07-01',through:'2026-11-13',samples:173},
+    })
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    const btns=wrapper.findAll('.training-task .task-actions button')
+    await btns[0]!.trigger('click');await flushPromises()
+    await wrapper.findAll('.training-task')[1]!.get('.task-actions button').trigger('click');await flushPromises()
+    expect(wrapper.text()).toContain('实验对比与导出')
+    expect(wrapper.text()).toContain('本组最低 MAE')
+    expect(wrapper.text()).toContain('导出 CSV')
+    expect(wrapper.text()).toContain('导出 JSON')
+    expect(wrapper.text()).toContain('2.4500%')
+  } finally {wrapper.unmount()}
+})

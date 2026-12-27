@@ -30,3 +30,27 @@ it('shows a dash for unrecorded actors and traces and never renders extra row pr
   for(const forbidden of ['审核理由原文-不可显示','raw-result','admin@example.com','resultJson','reason'])expect(text).not.toContain(forbidden)
   w.unmount()
 })
+
+it('shows resolved user/model names and shortens long UUIDs while preserving titles',()=>{
+  const actorUuid='79b59f5e-ab7f-4108-9a9b-da55e03f46f8'
+  const modelUuid='316cbdde-69e6-49aa-bf17-ec147627b3cd'
+  const traceUuid='74e87a9f-ea7b-444d-8cbf-a52aa9c9cea1'
+  const rows=mergeAudits([],[
+    modelAudit(1,{actionCode:'PUBLISH',actorId:actorUuid,modelId:modelUuid,traceId:traceUuid,operationId:traceUuid}),
+    modelAudit(2,{actionCode:'REGISTER',actorId:null,modelId:modelUuid,traceId:null,operationId:null}),
+  ])
+  const w=mount(AuditTable,{props:{
+    rows,
+    userLabels:new Map([[actorUuid,'aYao（管理员）']]),
+    modelLabels:new Map([[modelUuid,'transformer-5d（截止 2023-12-31）']]),
+  }})
+  const text=w.text()
+  expect(text).toContain('aYao（管理员）')
+  expect(text).toContain('模型 transformer-5d（截止 2023-12-31）')
+  expect(text).toContain('系统登记')
+  expect(text).not.toContain(actorUuid)
+  expect(text).not.toContain(modelUuid)
+  expect(text).not.toContain(traceUuid)
+  expect(w.get(`[title="${actorUuid}"]`).text()).toBe('79b59f5e…')
+  w.unmount()
+})

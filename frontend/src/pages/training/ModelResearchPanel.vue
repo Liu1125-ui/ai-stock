@@ -64,6 +64,11 @@ watch(()=>auth.profile?.userId,user=>{
 
 onUnmounted(()=>{generation++})
 
+const ruleLabels:Record<string,string>={
+  'model-comparison-v1':'模型留出对照规则（第 1 版）',
+  'model-applicability-v1':'市场状态适用规则（第 1 版）',
+}
+const ruleLabel=(code:string)=>ruleLabels[code]??code
 const date=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})
 </script>
 
@@ -114,7 +119,7 @@ const date=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asi
           </tbody>
         </table>
       </div>
-      <p class="research-hint">规则版本 {{comparison.ruleVersion}}。</p>
+      <p class="research-hint" :title="comparison.ruleVersion">对比口径：{{ruleLabel(comparison.ruleVersion)}}。</p>
     </template>
   </section>
 
@@ -164,18 +169,23 @@ const date=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asi
           </tbody>
         </table>
       </div>
-      <p class="research-hint">规则版本 {{applicability.ruleVersion}}；至少 {{applicability.minSamples}} 条样本才具备统计参考。</p>
+      <p class="research-hint" :title="applicability.ruleVersion">适用口径：{{ruleLabel(applicability.ruleVersion)}}；至少 {{applicability.minSamples}} 条样本才具备统计参考。</p>
     </template>
   </section>
 </template>
 
 <style scoped>
-.research-card{min-width:0;margin-block:12px;padding:16px;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
-.research-hint{color:var(--muted);line-height:1.6;margin:0 0 8px}
+.research-card{min-width:0;margin-block:14px;padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 4px 16px rgb(24 45 80 / 4%);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.research-card h2{margin:0 0 8px;font-size:18px;line-height:1.4}
+.research-card h2::before{content:"";display:inline-block;width:4px;height:15px;margin-right:8px;border-radius:4px;background:var(--accent);vertical-align:-2px}
+.research-hint{color:var(--muted);line-height:1.6;margin:0 0 8px;font-size:13.5px}
 .research-table{max-width:100%;overflow-x:auto;margin-top:12px}
-table{width:100%;border-collapse:collapse;text-align:left}
-caption{text-align:left;font-weight:700;padding-bottom:6px}
-td,th{padding:6px;border-bottom:1px solid var(--border);white-space:nowrap}
-button{min-height:44px;padding:6px 12px;font:inherit}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13.5px}
+caption{text-align:left;font-weight:700;padding-bottom:6px;font-size:14px}
+td,th{padding:8px;border-bottom:1px solid var(--border);white-space:nowrap}
+thead th{color:var(--muted);font-size:12.5px;font-weight:600;background:color-mix(in srgb,var(--canvas) 75%,transparent)}
+button{min-height:40px;padding:6px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:8px}
+button:hover:not(:disabled){background:var(--canvas)}
+button:disabled{opacity:.55;cursor:not-allowed}
 button:focus-visible,.research-table:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>

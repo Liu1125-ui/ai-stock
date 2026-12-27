@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import type {ChangeField,ChangeSnapshot} from './savedResultChanges'
+import {savedTime} from './savedTime'
+import {shortVersionId} from './versionLabel'
 
 const props=defineProps<{owner?:string;snapshot:ChangeSnapshot|null}>()
 const pinned=ref<ChangeSnapshot|null>(null)
@@ -37,12 +39,12 @@ const groups=computed(()=>{
    <button v-if="snapshot&&snapshot.id!==pinned?.id" data-pin-result type="button" @click="pinned=snapshot">设为对照记录</button>
    <button v-if="pinned" type="button" @click="pinned=null">清除对照</button>
   </div>
-  <p v-if="!pinned">先设定一份对照记录，再打开另一份已保存结果。</p>
-  <p v-else-if="!pair" role="status">已设定对照记录，打开另一份已保存结果即可查看变化。</p>
+  <p v-if="!pinned">先设定一份对照记录，再切换另一份已保存记录即可比较。</p>
+  <p v-else-if="!pair" role="status">已设定对照（{{savedTime(pinned.createdAt)}} · <span :title="pinned.id">{{shortVersionId(pinned.id)}}</span>），再点开另一份已保存快照即可查看变化。</p>
   <template v-else>
    <dl class="record-times">
     <div v-for="(entry,index) in pair" :key="entry.id">
-     <dt>{{index===0?'较早记录':'较晚记录'}}</dt><dd><time :datetime="entry.createdAt">{{entry.createdAt}}</time> · {{entry.id}}</dd>
+     <dt>{{index===0?'较早记录':'较晚记录'}}</dt><dd><time :datetime="entry.createdAt">{{savedTime(entry.createdAt)}}</time> · <span :title="entry.id">{{shortVersionId(entry.id)}}</span></dd>
     </div>
    </dl>
    <p v-if="!comparable" role="status">两份记录的计算口径或覆盖范围不同，仅展示记录与依据变化。</p>

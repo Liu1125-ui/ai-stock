@@ -88,3 +88,29 @@ it('renders saved timestamps in Shanghai time across midnight',async()=>{
   expect(w.get('time[datetime="2026-12-18T23:52:00Z"]').text()).toContain('2026年12月19日 07:52')
   w.unmount()
 })
+
+it('places prediction detail before the optional collapsed comparison fold and preserves pinned baseline across switches',async()=>{
+ const mk=(id:string,price:string):api.PredictionRecord=>({
+  ...record,predictionId:id,horizon:1,state:'SUCCEEDED',errorCode:null,
+  snapshot:{
+   input:{originDate:'2026-12-11',originRawClose:'25.00',rawVersionId:'v1',inputVersionId:'i1'},
+   prediction:{referenceBasis:'ORIGIN_SHARE_BASIS',publicationRevision:'1',points:[{step:1,targetDate:'2026-12-12',referencePrice:price,low:'24.00',high:'26.00'}]},
+  } as never,
+ })
+ const a=mk('one','25.10'),b=mk('two','25.80')
+ vi.mocked(api.predictionHistory).mockResolvedValue({items:[a,b],total:2,page:1,size:20})
+ vi.mocked(api.prediction).mockImplementation(async id=>id==='one'?a:b)
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,VerificationPanel:true,ExplanationPanel:true,PredictionChart:true}}})
+ await flushPromises()
+ await w.findAll('button').filter(btn=>btn.text()==='查看详情')[0]!.trigger('click')
+ await flushPromises()
+ const fold=w.get('[data-test="history-compare-fold"]')
+ expect(fold.get('.compare-toggle').attributes('aria-expanded')).toBe('false')
+ expect(fold.text()).toContain('对比两条预测记录（可选）')
+ await fold.get('.compare-toggle').trigger('click')
+ await fold.get('[data-pin-result]').trigger('click')
+ await w.findAll('button').filter(btn=>btn.text()==='查看详情')[0]!.trigger('click')
+ await flushPromises()
+ expect(w.get('[data-test="history-compare-fold"]').text()).toContain('25.80')
+ w.unmount()
+})

@@ -1,13 +1,27 @@
 <script setup lang="ts">
-import {computed,nextTick,onMounted,ref} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref} from 'vue'
 import {request} from '../../api/auth'
 import ComparisonChart from './ComparisonChart.vue'
+import {fetchStockNames,formatStockName} from '../../components/stockNames'
+import {savedTime} from '../../components/savedTime'
 type RecordItem={
  created:string;state:string;model:string;answer?:{kind:string;text:string}[]
  snapshot:{ticket:string;period:string;days:string[];stocks:{id:string;provider:string;version:string;prices:number[]}[]}
 }
 const list=ref<RecordItem[]>([]),id=ref(''),enabled=ref(false),busy=ref(false),error=ref('')
+const stockNames=ref(new Map<string,string>())
 const panel=ref<HTMLElement>()
+let alive=true,nameSeq=0
+async function hydrateNames(items:RecordItem[]){
+ const ids=[...new Set(items.flatMap(r=>r.snapshot.stocks.map(s=>s.id)))].filter(code=>!stockNames.value.has(code))
+ if(!ids.length)return
+ const turn=++nameSeq
+ const loaded=await fetchStockNames(ids)
+ if(!alive||turn!==nameSeq||!loaded.size)return
+ const next=new Map(stockNames.value)
+ for(const [code,name] of loaded)next.set(code,name)
+ stockNames.value=next
+}
 const item=computed(()=>list.value.find(x=>x.snapshot.ticket===id.value))
 const stocks=computed(()=>item.value?.snapshot.stocks.map(s=>({
  instrumentId:s.id,change:((s.prices[s.prices.length-1]/s.prices[0]-1)*100).toFixed(2),
@@ -22,6 +36,7 @@ async function load(ticket?:string){
   if(current!==seq)return
   list.value=result.items
   enabled.value=result.enabled
+  void hydrateNames(result.items)
   if(ticket){
    id.value=ticket
    await nextTick()
@@ -42,6 +57,7 @@ async function explain(){
  }finally{busy.value=false}
 }
 onMounted(()=>void load())
+onUnmounted(()=>{alive=false;nameSeq++})
 defineExpose({load})
 </script>
 <template>
@@ -53,13 +69,13 @@ defineExpose({load})
  <p v-else-if="!list.length">暂无已保存的快速对比。</p>
  <div class="records">
   <button v-for="r in list" :key="r.snapshot.ticket" :aria-pressed="id===r.snapshot.ticket" :disabled="busy" @click="id=r.snapshot.ticket">
-   {{r.snapshot.stocks.map(s=>s.id).join(' / ')}} · {{new Date(r.created).toLocaleString('zh-CN')}} {{r.answer?'· 已有解释':''}}
+   {{r.snapshot.stocks.map(s=>formatStockName(s.id,stockNames)).join(' / ')}} · {{savedTime(r.created)}} {{r.answer?'· 已有解释':''}}
   </button>
  </div>
  <article v-if="item">
   <h3>{{item.snapshot.days[0]}} 至 {{item.snapshot.days.at(-1)}} · {{item.snapshot.days.length}} 个共同交易日</h3>
   <p>历史快照 · 本币未复权收盘价，不调整分红、拆股及汇率。记录编号 {{id}}</p>
-  <p v-for="(s,i) in stocks" :key="s.instrumentId">{{s.instrumentId}} · {{item.snapshot.stocks[i].provider}} · 区间涨跌幅 {{s.change}}%</p>
+  <p v-for="(s,i) in stocks" :key="s.instrumentId">{{formatStockName(s.instrumentId,stockNames)}} · {{item.snapshot.stocks[i].provider}} · 区间涨跌幅 {{s.change}}%</p>
   <ComparisonChart :stocks="stocks"/>
   <h3>AI 解释</h3>
   <template v-if="item.answer">
