@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import {HK_RIDGE_ID} from "../../api/hkForecast"
 import ExportSavedResult from '../../components/ExportSavedResult.vue'
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import SavedResultNotice from '../../components/SavedResultNotice.vue'
+import {shortVersionId} from '../../components/versionLabel'
 import RecordPredictionTrade from '../../components/RecordPredictionTrade.vue'
 import VerificationPanel from './VerificationPanel.vue'
 import ExplanationPanel from './ExplanationPanel.vue'
@@ -65,7 +67,21 @@ const points=computed(()=>props.record.state==='SUCCEEDED'?props.record.snapshot
 const line=computed(()=>{const values=points.value.map(p=>Number(p.referencePrice));if(!values.length)return '';const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||1;return values.map((v,i)=>`${40+i*110},${170-(v-lo)/span*120}`).join(' ')})
 </script>
 <template>
-<section class="result">
+<section v-if="record.modelId===HK_RIDGE_ID" class="result">
+  <h2>{{record.instrumentId}} · 港股五日预测（实验）</h2>
+  <template v-if="record.snapshot">
+   <p>预测原点 {{record.snapshot.input.originDate}} · 未复权收盘价 {{record.snapshot.input.originRawClose}} 港元</p>
+   <table><thead><tr><th>交易日</th><th>目标日期</th><th>参考价（港元）</th></tr></thead>
+    <tbody><tr v-for="point in points" :key="point.step"><td>T+{{point.step}}</td><td>{{point.targetDate}}</td><td>{{point.referencePrice}}</td></tr></tbody>
+   </table>
+   <p>富途日线 · 60 日岭回归。除权派息可能影响未复权价格。尚未接入港股自动核验，未验证优于不变价。</p>
+   <details><summary>查看记录依据</summary><p style="overflow-wrap:anywhere">{{record.modelSnapshot.artifactId}} · 行情版本 {{record.snapshot.input.rawVersionId}}</p></details>
+
+  </template>
+  <p v-else>{{record.state==='RUNNING'?'正在生成预测…':'预测未完成，请重新检查日线和交易日历。'}}</p>
+
+ </section>
+ <section v-else class="result">
  <p v-if="record.snapshot?.prediction?.experimentalGeneral" role="note">通用 Transformer · 实验性跨股票预测，尚未证明稳定优于收盘价不变基线。</p>
  <h2>{{record.state==='SUCCEEDED'?'五个交易日参考结果':record.state==='RUNNING'?'预测正在处理':'本次预测未完成'}}</h2>
  <p v-if="record.state==='RUNNING'" role="status">正在准备固定输入或计算模型结果，可以稍后在本人记录中查询。截止时间：{{record.expiresAt}}</p>
@@ -80,7 +96,7 @@ const line=computed(()=>{const values=points.value.map(p=>Number(p.referencePric
   <SavedResultNotice :label="historical ? '历史预测' : '已保存预测'" :saved-at="record.createdAt" time-label="提交时间">
    <span>预测原点（输入最后一个交易日） {{record.snapshot.input.originDate}}</span>
    <span :title="`精确值 ${record.snapshot.input.originRawClose}`">原点收盘价 {{formatDecimal(record.snapshot.input.originRawClose,2)}} 元</span>
-   <span>行情版本 {{record.snapshot.input.rawVersionId}}</span>
+   <span :title="record.snapshot.input.rawVersionId">行情编号 {{shortVersionId(record.snapshot.input.rawVersionId)}}</span>
    <template #actions>
     <button v-if="!record.hidden" type="button" class="record-trade" data-test="open-record-trade" @click="showRecord=true">记录模拟交易</button>
     <span v-else class="hidden-note">已隐藏的预测不能关联新的模拟交易</span>

@@ -120,28 +120,17 @@ it('submits only once while the same request is in flight',async()=>{
  }finally{w.unmount()}
 })
 
-it('offers the Tencent quote page without requesting forecast preparation or recovery',async()=>{
+it.each([true,false])('checks HK window readiness independently of mainland models %s',async ready=>{
  routeState.params.id='HK00700'
- vi.mocked(api.prediction).mockResolvedValue({state:'SUCCEEDED'} as api.PredictionRecord)
- const operationId='11111111-1111-1111-1111-111111111111'
- sessionStorage.setItem('aistock:prediction-request:user-one:HK00700',JSON.stringify({
-  operationId,modelId:operationId,predictionId:operationId,instrumentId:'HK00700',horizon:5
- }))
- const view=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:{
-  props:['to'],template:'<a :href="typeof to===\'string\'?to:to.path"><slot/></a>',
- }}}})
- try{
-  await flushPromises()
-  expect(view.text()).toContain('腾讯控股暂不支持五日预测')
-  expect(view.get('a[href="/market/HK00700"]').text()).toContain('查看腾讯控股行情')
-  expect(view.find('[data-test="predict"]').exists()).toBe(false)
-  expect(api.publishedModels).not.toHaveBeenCalled()
-  expect(instrument).not.toHaveBeenCalled()
-  expect(api.prediction).not.toHaveBeenCalled()
-  expect(api.createPrediction).not.toHaveBeenCalled()
- }finally{view.unmount()}
+ vi.mocked(instrument).mockResolvedValue({...availableStock,summary:{...availableStock.summary,forecastReadiness:ready?'READY':null}})
+ const view=mount(PredictionPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true}}})
+ await flushPromises()
+ expect(view.text()).toContain('港股五日预测（实验）')
+ expect(view.get('[data-test="predict"]').attributes('disabled')===undefined).toBe(ready)
+ expect(api.publishedModels).not.toHaveBeenCalled()
+ expect(api.createPrediction).not.toHaveBeenCalled()
+ view.unmount()
 })
-
 const legacyModel:api.PublishedModel={
  modelId:'legacy-1',artifactId:'legacy-fixture',window:60,horizon:5,instruments:['SH600030'],recommended:true,featureDefinition:'six',trainingCutoff:'2023-12-31',
  createdAt:'2026-10-05T06:05:09.290921Z',

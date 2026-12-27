@@ -211,7 +211,7 @@ class TushareBatchPublicationMysqlTest {
                     "stock", sample, "date", detail.lastTradeDate(),
                     "search", controller.search("600021", 1, 20, null, null, "isolated-probe"),
                     "instrument", controller.instrument(sample, "isolated-probe"),
-                    "daily", controller.daily(sample, null, "2026-12-03", "RAW", null, "isolated-probe")));
+                    "daily", controller.daily(sample, null, "2026-12-03", "RAW", null, null, "isolated-probe")));
             System.out.printf("Tushare multi-day isolation: %d histories, %d bars in %.3f s; old version and replay verified%n",
                     histories.size(), histories.size() * dates.size(), seconds);
         }
@@ -283,7 +283,7 @@ class TushareBatchPublicationMysqlTest {
                 "stock", sample, "date", detail.lastTradeDate(),
                 "search", controller.search("600021", 1, 20, null, null, "isolated-close-probe"),
                 "instrument", controller.instrument(sample, "isolated-close-probe"),
-                "daily", controller.daily(sample, null, null, "RAW", null, "isolated-close-probe")));
+                "daily", controller.daily(sample, null, null, "RAW", null, null, "isolated-close-probe")));
         System.out.printf("Tushare close isolation: %d refreshed in %.3f s; 1 retained and no duplicate publication%n",
                 incoming.size(), seconds);
     }

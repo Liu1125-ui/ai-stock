@@ -38,6 +38,11 @@ public class ExpandedDailyStore {
         transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
     }
 
+    LocalDate hkListed(String id){
+        return jdbc.query("SELECT coalesce(ipo_date,'1970-01-01') FROM instrument WHERE instrument_id=? AND market='HK' AND security_type='HK_STOCK' AND demo_only=0 AND listing_status='ACTIVE'",
+            (rs,n)->rs.getDate(1).toLocalDate(),id).stream().findFirst().orElse(null);
+    }
+
     Head head(String id) {
         return jdbc.query("""
                 SELECT h.version_id, v.last_trade_date, v.close_price, h.last_error_code,v.provider
@@ -47,6 +52,16 @@ public class ExpandedDailyStore {
                 rs.getBigDecimal(3), rs.getString(4),rs.getString(5)), id).stream().findFirst().orElse(null);
     }
 
+    List<TradingDay> mainlandCalendar(LocalDate end) {
+        return jdbc.query("""
+            SELECT d.dt,d.op FROM independent_calendar_head h
+            JOIN independent_calendar_version v USING(version_id,provider)
+            JOIN JSON_TABLE(v.candidate_json,'$.days[*]' COLUMNS(
+              dt DATE PATH '$.date',op INT PATH '$.open')) d
+            WHERE h.provider='baostock' AND d.dt BETWEEN ? AND ? AND d.op IN (0,1)
+            ORDER BY d.dt
+            """,(rs,n)->new TradingDay(rs.getObject(1,LocalDate.class),rs.getBoolean(2)),end.minusDays(29),end);
+    }
     Snapshot snapshot(String id, String version) {
         String select = """
                 SELECT v.version_id,v.fetched_at,v.last_trade_date,h.last_error_code,v.bars,v.provider

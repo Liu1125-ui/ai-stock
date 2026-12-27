@@ -8,7 +8,21 @@ public final class ForecastService {
  private final ForecastRepository records;private final ModelRepository models;private final ForecastDependencies dependencies;private final ObjectMapper mapper;private final Clock clock;private final com.aistock.prediction.marketuse.PredictionMarketUseOwner uses;
  public ForecastService(ForecastRepository records,ModelRepository models,ForecastDependencies dependencies,ObjectMapper mapper,Clock clock){this(records,models,dependencies,mapper,clock,null);}
  public ForecastService(ForecastRepository records,ModelRepository models,ForecastDependencies dependencies,ObjectMapper mapper,Clock clock,com.aistock.prediction.marketuse.PredictionMarketUseOwner uses){this.uses=uses;this.records=records;this.models=models;this.dependencies=dependencies;this.mapper=mapper;this.clock=clock;}
- public ForecastRecords.Record create(UUID user,Input in){validate(in);var claim=records.claim(user,in,hash(in),()->models.locked(head->{var v=models.find(UUID.fromString(in.modelId()),false);if(!"PUBLISHED".equals(v.state()))throw ForecastRepository.error("MODEL_NOT_PUBLISHED",HttpStatus.CONFLICT);if(v.manifest().path("config").path("seq_len").asInt()!=60||v.manifest().path("config").path("pred_len").asInt()!=in.horizon()||(!contains(v.manifest().path("instruments"),in.instrumentId())&&!com.aistock.prediction.modelcatalog.GeneralScope.includes(v,in.instrumentId())))throw ForecastRepository.error("MODEL_INPUT_INCOMPATIBLE",HttpStatus.CONFLICT);return v;}));if(!claim.execute())return claim.record();var id=claim.record().predictionId();try {
+ public ForecastRecords.Record create(UUID user,Input in){
+ if(in!=null&&HkRidge.ID.equals(in.modelId())){
+  if(!uuid(in.operationId())||in.instrumentId()==null||!in.instrumentId().matches("HK[0-9]{5}")||!Integer.valueOf(5).equals(in.horizon()))
+   throw ForecastRepository.error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
+  var claim=records.claim(user,in,hash(in),()->HkRidge.version(mapper));
+  if(!claim.execute())return claim.record();
+  var id=claim.record().predictionId();
+  try{
+   var input=dependencies.prepare(in.instrumentId(),id);
+   records.succeed(user,id,1,HkRidge.predict(mapper,in.instrumentId(),input));
+  }catch(BusinessException e){records.fail(user,id,1,safeCode(e.code()));}
+  catch(RuntimeException e){records.fail(user,id,1,"PREDICTION_EXECUTION_FAILED");}
+  return records.get(user,id);
+ }
+ validate(in);var claim=records.claim(user,in,hash(in),()->models.locked(head->{var v=models.find(UUID.fromString(in.modelId()),false);if(!"PUBLISHED".equals(v.state()))throw ForecastRepository.error("MODEL_NOT_PUBLISHED",HttpStatus.CONFLICT);if(v.manifest().path("config").path("seq_len").asInt()!=60||v.manifest().path("config").path("pred_len").asInt()!=in.horizon()||(!contains(v.manifest().path("instruments"),in.instrumentId())&&!com.aistock.prediction.modelcatalog.GeneralScope.includes(v,in.instrumentId())))throw ForecastRepository.error("MODEL_INPUT_INCOMPATIBLE",HttpStatus.CONFLICT);return v;}));if(!claim.execute())return claim.record();var id=claim.record().predictionId();try {
  var model=mapper.treeToValue(claim.record().modelSnapshot(),ModelRecords.Version.class);
  if ("akshare-sina-backward-close-over-raw-v1".equals(model.manifest().path("sourceDefinition").asText())) {
   var candidate=dependencies.prepare(model,in.instrumentId(),id);

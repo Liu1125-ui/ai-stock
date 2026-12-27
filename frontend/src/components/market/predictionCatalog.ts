@@ -51,10 +51,12 @@ function createCatalog() {
     return !loading.value && !failed.value && models.value.some(model => supportsFiveDayPrediction(model, id))
   }
   function canSubmit(id: string, quote?: Summary) {
+    if(/^HK[0-9]{5}$/.test(id))return quote?.state==="AVAILABLE"&&quote.forecastReadiness==="READY"
     if (!supports(id) || quote?.state !== 'AVAILABLE') return false
     return !quote.forecastReadiness || quote.forecastReadiness === 'READY' || quote.forecastReadiness === 'CHECK_ON_SUBMIT'
   }
   function reason(id: string, quote?: Summary, preparation?: MarketPreparation) {
+    if(id.startsWith("HK"))return canSubmit(id,quote)?"港股实验预测":"加入自选后等待补齐最近60个港股交易日的日线和交易日历"
     const pilotStatus=preparation==='MODEL_UNAVAILABLE'||preparation==='INSUFFICIENT_HISTORY'||preparation==='CALENDAR_UNAVAILABLE'
     if(pilotStatus&&quote?.state!=='AVAILABLE')return preparationLabels[preparation]
     if (loading.value) return '正在检查预测能力'

@@ -5,16 +5,16 @@ class MarketPaceTest {
  @Test void backsOffAndRecovers(){
   var p=new MarketPace();
   assertEquals(200,p.delay());
-  for(int i=0;i<32;i++)p.record(true,null);
-  assertEquals(50,p.delay());
+  for(int i=0;i<40;i++)p.record(true,null);
+  assertEquals(10,p.delay());
   p.record(false,"SOURCE_TIMEOUT");
   assertEquals(1000,p.delay());
   p.record(false,"SOURCE_BUSY");
   assertEquals(5000,p.delay());
   for(int i=0;i<10;i++)p.record(false,"SOURCE_UNAVAILABLE");
   assertEquals(60000,p.delay());
-  for(int i=0;i<96;i++)p.record(true,null);
-  assertEquals(50,p.delay());
+  for(int i=0;i<104;i++)p.record(true,null);
+  assertEquals(10,p.delay());
  }
  @Test void invalidDataBreaksSuccessStreak(){
   var p=new MarketPace();

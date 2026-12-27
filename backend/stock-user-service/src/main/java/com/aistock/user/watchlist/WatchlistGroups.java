@@ -24,7 +24,7 @@ public class WatchlistGroups {
     public static final int MAX_IDS = 20;
     public static final int MAX_GROUPS = 20;
     public static final int MAX_GROUP_POINTS = 16;
-    private static final String INSTRUMENT = "(SH|SZ)[0-9]{6}|HK00700";
+    private static final String INSTRUMENT = "(SH|SZ)[0-9]{6}|HK[0-9]{5}";
 
     public record MemberInput(List<String> ids, String group, Boolean add) {}
     public record Group(String name, int count) {}

@@ -43,7 +43,7 @@ let generation=0
 
 async function loadRecent() {
  const turn=++generation
- const ids=[...new Set(props.items.map(item=>item.instrumentId).filter(id=>id!=='HK00700'))]
+ const ids=[...new Set(props.items.map(item=>item.instrumentId).filter(id=>!id.startsWith('HK')))]
  const owner=auth.profile?.userId
  recent.value={}
  recentState.value='ready'
@@ -115,7 +115,7 @@ onBeforeUnmount(()=>{
    <button type="button" data-test="view-card" :aria-pressed="viewMode==='card'" @click="setView('card')">卡片</button>
   </div>
  </div>
- <div class="watch-cards" :data-view="viewMode">
+ <div class="watch-cards" :data-view="viewMode" :data-auth="auth.profile?'true':'false'">
   <article v-for="item in items" :key="item.instrumentId" class="watch-card" :class="{clickable:viewMode==='compact'}" @click="openDetail($event,item)">
    <div class="watch-identity">
     <h3 class="stock-title" :title="stockName(item.instrumentId) || item.instrumentId">{{stockName(item.instrumentId) || item.instrumentId}}</h3>
@@ -129,25 +129,29 @@ onBeforeUnmount(()=>{
     </div>
     <p class="stock-date sr-only">{{quoteAvailability(summaries[item.instrumentId])}}</p>
    </div>
-   <div v-if="item.instrumentId==='HK00700'" class="watch-price"><PilotLiveQuote :daily="summaries[item.instrumentId]"/></div>
+   <div v-if="item.instrumentId==='HK00700'" class="watch-price"><PilotLiveQuote :daily="summaries[item.instrumentId]" :compact="viewMode==='compact'"/></div>
    <div v-else class="watch-price">
-    <strong v-if="summaries[item.instrumentId]?.close" :title="`精确收盘 ${summaries[item.instrumentId]?.close} 元`">{{priceText(item.instrumentId)}}</strong>
+    <strong v-if="summaries[item.instrumentId]?.close" :title="`精确收盘 ${summaries[item.instrumentId]?.close} ${item.instrumentId.startsWith('HK')?'港元':'元'}`">{{priceText(item.instrumentId)}}{{item.instrumentId.startsWith('HK')?' 港元':''}}</strong>
     <span v-else>—</span>
-    <small>未复权收盘价</small>
+    <small v-if="item.instrumentId.startsWith('HK')&&!summaries[item.instrumentId]?.close">等待富途日线</small>
+    <small v-else>未复权收盘价</small>
    </div>
    <div class="watch-change quote-change" :class="directionClass(summaries[item.instrumentId]?.dailyChangePercent)" :data-direction="quoteDirection(summaries[item.instrumentId]?.dailyChangePercent)" :title="summaries[item.instrumentId]?.dailyChangePercent!=null?`精确涨跌幅 ${summaries[item.instrumentId]?.dailyChangePercent}%`:undefined">
     <span class="change-pill">{{changeLabel(summaries[item.instrumentId]?.dailyChangePercent)}}</span>
     <small v-if="summaries[item.instrumentId]?.dailyChangePercent==null" class="sr-only">暂无涨跌幅</small>
    </div>
-   <div v-if="auth.profile && item.instrumentId!=='HK00700'" class="latest-prediction">
-    <router-link v-if="recent[item.instrumentId]" class="pred-badge" :data-state="recent[item.instrumentId]!.state" :to="{path:'/predictions',query:{predictionId:recent[item.instrumentId]?.predictionId}}" :title="`最近预测 · ${stateLabel[recent[item.instrumentId]!.state]} · ${shanghaiDate.format(new Date(recent[item.instrumentId]!.createdAt))}`">
-      {{stateLabel[recent[item.instrumentId]!.state]}}<span class="sr-only"> · {{shanghaiDate.format(new Date(recent[item.instrumentId]!.createdAt))}}</span>
-    </router-link>
-    <span v-else class="pred-badge" data-state="none" title="暂无本人预测">—</span>
-    <span class="sr-only">{{predictionText(item.instrumentId)}}</span>
+   <div v-if="auth.profile" class="latest-prediction">
+    <template v-if="!item.instrumentId.startsWith('HK')">
+     <router-link v-if="recent[item.instrumentId]" class="pred-badge" :data-state="recent[item.instrumentId]!.state" :to="{path:'/predictions',query:{predictionId:recent[item.instrumentId]?.predictionId}}" :title="`最近预测 · ${stateLabel[recent[item.instrumentId]!.state]} · ${shanghaiDate.format(new Date(recent[item.instrumentId]!.createdAt))}`">
+       {{stateLabel[recent[item.instrumentId]!.state]}}<span class="sr-only"> · {{shanghaiDate.format(new Date(recent[item.instrumentId]!.createdAt))}}</span>
+     </router-link>
+     <span v-else class="pred-badge" data-state="none" title="暂无本人预测">—</span>
+     <span class="sr-only">{{predictionText(item.instrumentId)}}</span>
+    </template>
+    <span v-else class="pred-badge" data-state="none" title="港股暂无最近预测状态">—</span>
    </div>
    <div class="watch-actions">
-    <span v-if="item.instrumentId!=='HK00700'" class="prediction-entry">
+    <span class="prediction-entry">
       <router-link v-if="catalog.canSubmit(item.instrumentId,summaries[item.instrumentId])" class="action-link" :to="stockRoute('/market/'+item.instrumentId+'/predict',returnTo)">发起预测</router-link>
       <el-button v-else text disabled :title="catalog.reason(item.instrumentId,summaries[item.instrumentId],item.marketPreparation)">预测</el-button>
       <small class="sr-only" role="status">{{catalog.reason(item.instrumentId,summaries[item.instrumentId],item.marketPreparation)}}</small>
@@ -157,13 +161,13 @@ onBeforeUnmount(()=>{
       <summary aria-label="更多操作" title="更多操作">···</summary>
       <div class="row-more-list" role="menu">
         <router-link :to="stockRoute('/market/'+item.instrumentId,returnTo)">查看分析</router-link>
-        <router-link v-if="item.instrumentId!=='HK00700'&&catalog.canSubmit(item.instrumentId,summaries[item.instrumentId])" :to="stockRoute('/market/'+item.instrumentId+'/predict',returnTo)">发起预测</router-link>
-        <router-link v-if="item.instrumentId!=='HK00700'" :to="stockRoute('/alerts',returnTo,{instrumentId:item.instrumentId})">设预警</router-link>
+        <router-link v-if="catalog.canSubmit(item.instrumentId,summaries[item.instrumentId])" :to="stockRoute('/market/'+item.instrumentId+'/predict',returnTo)">发起预测</router-link>
+        <router-link v-if="!item.instrumentId.startsWith('HK')" :to="stockRoute('/alerts',returnTo,{instrumentId:item.instrumentId})">设预警</router-link>
         <router-link :to="{path:'/comparisons',query:{ids:item.instrumentId}}">加入对比</router-link>
         <button type="button" @click="compareTray.toggle(item.instrumentId,stockName(item.instrumentId)||undefined);closeRowMenus()">{{compareTray.has(item.instrumentId)?'移出对比篮':'+ 对比篮'}}</button>
-        <button v-if="item.instrumentId!=='HK00700'" type="button" @click="openQuickAlert({instrumentId:item.instrumentId,name:stockName(item.instrumentId)||undefined,close:summaries[item.instrumentId]?.close});closeRowMenus()">快捷设预警</button>
-        <button v-if="item.instrumentId!=='HK00700'" type="button" @click="openQuickOrder({instrumentId:item.instrumentId,name:stockName(item.instrumentId)||undefined,close:summaries[item.instrumentId]?.close});closeRowMenus()">快捷模拟下单</button>
-        <router-link v-if="item.instrumentId!=='HK00700'" :to="{path:'/simulation',query:{instrumentId:item.instrumentId}}">模拟下单</router-link>
+        <button v-if="!item.instrumentId.startsWith('HK')" type="button" @click="openQuickAlert({instrumentId:item.instrumentId,name:stockName(item.instrumentId)||undefined,close:summaries[item.instrumentId]?.close});closeRowMenus()">快捷设预警</button>
+        <button v-if="!item.instrumentId.startsWith('HK')" type="button" @click="openQuickOrder({instrumentId:item.instrumentId,name:stockName(item.instrumentId)||undefined,close:summaries[item.instrumentId]?.close});closeRowMenus()">快捷模拟下单</button>
+        <router-link v-if="!item.instrumentId.startsWith('HK')" :to="{path:'/simulation',query:{instrumentId:item.instrumentId}}">模拟下单</router-link>
         <el-button text type="danger" :loading="busyId===item.instrumentId" :disabled="!!busyId" @click="$emit('remove',item.instrumentId)">移除自选</el-button>
       </div>
     </details>
@@ -186,7 +190,8 @@ onBeforeUnmount(()=>{
 .view-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .watch-cards{display:grid;gap:8px}
 .watch-card{min-width:0;background:light-dark(#fff,#172231);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
-.watch-cards[data-view="compact"] .watch-card{display:grid;grid-template-columns:minmax(118px,1.5fr) auto auto auto auto;align-items:center;gap:3px 4px;padding:6px 8px}
+.watch-cards[data-view="compact"] .watch-card{display:grid;grid-template-columns:minmax(100px,1fr) minmax(82px,auto) minmax(60px,auto) auto;align-items:center;gap:3px 6px;padding:7px 8px}
+.watch-cards[data-view="compact"][data-auth="true"] .watch-card{grid-template-columns:minmax(100px,1fr) minmax(82px,auto) minmax(60px,auto) minmax(46px,auto) auto}
 .watch-cards[data-view="card"]{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .watch-cards[data-view="card"] .watch-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:16px}
 .watch-identity{min-width:0}
@@ -201,10 +206,11 @@ onBeforeUnmount(()=>{
 .stock-code{font-variant-numeric:tabular-nums}
 .watch-cards[data-view="compact"] .stock-title{font-size:14px;line-height:1.35}
 .watch-cards[data-view="compact"] .stock-code,.watch-cards[data-view="compact"] .stock-date{font-size:11px}
-.watch-cards[data-view="compact"] .watch-price small{display:none}
+.watch-cards[data-view="compact"] .watch-price>small{display:none}
 .watch-cards[data-view="compact"] .watch-price strong{font-size:15px;line-height:1.3}
 .watch-cards[data-view="compact"] .pred-badge{min-height:26px;padding:0 3px}
 .watch-cards[data-view="compact"] .action-link{font-size:12px;padding:4px 3px;min-height:44px}
+.watch-cards[data-view="compact"] .prediction-entry :deep(.el-button){font-size:12px;padding:4px 4px;min-height:36px;height:auto}
 .watch-cards[data-view="compact"] .row-more summary{min-width:32px;min-height:44px}
 .fresh-badge{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:light-dark(#fff2dd,#42331d);color:light-dark(#8a5300,#ffcf89);font-size:11px;line-height:17px;font-weight:600}
 .watch-price{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -236,6 +242,11 @@ onBeforeUnmount(()=>{
 .watch-cards[data-view="card"] .watch-actions{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}
 .inline-warning{color:light-dark(#a0481b,#ffabab);font-size:14px}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@container (max-width:480px){
+ .watch-cards[data-view="compact"][data-auth="true"] .watch-card{grid-template-columns:minmax(0,1fr) minmax(74px,auto) minmax(56px,auto) auto;gap:3px 5px}
+ .watch-cards[data-view="compact"] .latest-prediction{display:none}
+ .watch-cards[data-view="compact"] .action-link{padding:4px 2px}
+}
 @media(max-width:600px){
  .watch-cards[data-view="compact"] .watch-card{grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 6px;padding:6px 8px}
  .watch-cards[data-view="compact"] .watch-identity{grid-column:1;grid-row:1}

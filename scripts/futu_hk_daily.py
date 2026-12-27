@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 import json
 import os
 import socket
+import re
 import sys
 
 HK = timezone(timedelta(hours=8))
@@ -19,7 +20,7 @@ def cutoff(now):
 
 
 def collect(ctx, sdk, instrument, day):
-    if instrument not in PILOTS:
+    if not re.fullmatch(r"HK[0-9]{5}", instrument):
         raise ValueError("unsupported instrument")
     code = "HK." + instrument[2:]
     status, frame, remaining = ctx.request_history_kline(
@@ -36,13 +37,13 @@ def collect(ctx, sdk, instrument, day):
             raise ValueError("unexpected session")
         prices = {key: str(row[key]) for key in ("open", "high", "low", "close")}
         bars.append(dict(prices, date=date.isoformat(), tradeStatus=1))
-    if not 200 <= len(bars) <= 300:
+    if not 1 <= len(bars) <= 300:
         raise ValueError("incomplete history")
     return dict(id=instrument, through=day.isoformat(), basis="RAW", bars=bars)
 
 
 def publish(batch, token):
-    http = HTTPConnection("127.0.0.1", 18082, timeout=10)
+    http = HTTPConnection(os.getenv("HK_MARKET_HOST","127.0.0.1"), int(os.getenv("HK_MARKET_PORT","18082")), timeout=10)
     try:
         http.request("POST", "/internal/v1/realtime/hk-daily", json.dumps(batch),
                      {"Content-Type": "application/json", "X-Quote-Token": token})

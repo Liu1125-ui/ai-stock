@@ -35,7 +35,7 @@ class ExpandedDailyMysqlTest {
         store.publish(id, bars, clock.instant(), clock.instant());
         var original = query.daily(id, null, null, "RAW", null);
         assertEquals("akshare-sina", original.provider());
-        assertEquals("UNKNOWN", original.freshness());
+        assertEquals("STALE", original.freshness());
         assertEquals("22", original.bars().get(1).close());
         assertNull(original.bars().get(1).amountYuan());
         assertEquals("22", query.instrument(id).summary().close());

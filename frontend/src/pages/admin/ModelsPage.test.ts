@@ -45,3 +45,31 @@ it('shows the rolling validation dates and holdout baseline under the pending ca
   expect(wrapper.text()).toContain('待审核')
  } finally {wrapper.unmount()}
 })
+
+it('renders HK models without manifest.config and displays offline evaluation metrics instead of crashing',async()=>{
+ const hk:api.ModelVersion={
+  ...version,
+  modelId:'316cbdde-69e6-49aa-bf17-ec147627b3cd',
+  artifactId:'transformer-hk-raw-ensemble-v1',
+  state:'PUBLISHED',
+  manifest:{
+   market:'XHKG',basis:'RAW',currency:'HKD',lookback:60,horizon:5,
+   instruments:['HK00700'],trainingCutoff:'2024-12-31',
+   featureDefinition:'hk-raw-relative-ohlc-vwap-median-volume-v1',
+   offlineEvaluation:{stocks:12,windows:516,mapePercent:'2.501742',baselineMapePercent:'2.469251',lstmMapePercent:'2.494153'},
+  },
+  evaluation:{sourceHash:'b'.repeat(64),scope:'OFFLINE_HK',seed:42},
+ }
+ vi.mocked(api.listModels).mockResolvedValue({items:[hk],head})
+ const wrapper=mount(ModelsPage,{global:{plugins:[ElementPlus]}})
+ try{
+  await flushPromises()
+  expect(wrapper.text()).toContain('transformer-hk-raw-ensemble-v1')
+  expect(wrapper.text()).toContain('港股未复权收盘价（HKD）')
+  expect(wrapper.text()).toContain('60日窗口')
+  expect(wrapper.text()).toContain('未来5交易日')
+  expect(wrapper.text()).toContain('2.5017%')
+  expect(wrapper.text()).toContain('2.4693%')
+  expect(wrapper.text()).toContain('已发布')
+ }finally{wrapper.unmount()}
+})

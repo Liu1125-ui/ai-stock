@@ -115,7 +115,11 @@ public class ExpandedDailyRefresh {
     }
 
     static boolean valid(List<RawBar> rows, LocalDate from, LocalDate through) {
-        if (rows == null || rows.size() < 200 || rows.size() > 300) return false;
+        return valid(rows,from,through,200);
+    }
+
+    static boolean valid(List<RawBar> rows, LocalDate from, LocalDate through,int minimum) {
+        if (rows == null || rows.isEmpty() || rows.size() < minimum || rows.size() > 300) return false;
         LocalDate previous = from.minusDays(1);
         for (var bar : rows) {
             if (bar == null || bar.date() == null || !bar.date().isAfter(previous) || bar.date().isAfter(through)

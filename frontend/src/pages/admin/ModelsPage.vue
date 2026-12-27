@@ -3,6 +3,27 @@ import {computed,onMounted,ref} from 'vue'
 import {useAuthStore} from '../../stores/auth'
 import {listModels,modelAction,modelEvents,compareModelHoldout,type ModelHoldoutComparison,type ModelAction,type ModelVersion,type ModelHead,type ModelReview,type ModelEvent} from '../../api/models'
 import {actionLabels,modelActions,requiresAcknowledgement,canSubmitReview} from './modelPolicy'
+import {savedTime} from '../../components/savedTime'
+import {shortVersionId} from '../../components/versionLabel'
+import {priceBasisLabel} from '../../components/priceBasisLabel'
+const eventActionLabels:Record<string,string>={REGISTER:'模型登记',PUBLISH:'发布',REJECT:'未采用',OFFLINE:'下线',RECOMMEND:'设为推荐',ROLLBACK:'回滚到此版本'}
+function modelMetaText(version:ModelVersion){
+ const m=version.manifest??{}
+ const parts:string[]=[]
+ if(m.trainingCutoff)parts.push(`训练截止 ${m.trainingCutoff}`)
+ if(m.config){
+  parts.push(`${m.config.seq_len}日窗口`,`${m.config.enc_in}列量价`,`未来${m.config.pred_len}交易日`)
+ }else{
+  if(m.market==='XHKG')parts.push(`港股${m.basis?priceBasisLabel(m.basis):''}${m.currency?'（'+m.currency+'）':''}`)
+  if(m.lookback!=null)parts.push(`${m.lookback}日窗口`)
+  if(m.horizon!=null)parts.push(`未来${m.horizon}交易日`)
+ }
+ return parts.length?parts.join(' · '):'未提供窗口参数'
+}
+function formatPctString(value:string|undefined,digits=4){
+ const n=value==null?NaN:Number(value)
+ return Number.isFinite(n)?n.toFixed(digits)+'%':'暂无'
+}
 const auth=useAuthStore(),items=ref<ModelVersion[]>([]),head=ref<ModelHead>({scope:'TRANSFORMER_60_5_V1',currentModelId:null,revision:0}),busy=ref(false),error=ref(''),success=ref('')
 const dialog=ref(false),selected=ref<ModelVersion>(),action=ref<ModelAction>('publish'),reason=ref(''),acknowledged=ref(false),submitted=ref<ModelReview>(),operationId=ref('')
 const historyOpen=ref(false),events=ref<ModelEvent[]>([]),historyTitle=ref('')
@@ -57,8 +78,8 @@ onMounted(()=>void load())
   <div class="model-cards" v-loading="busy">
    <article v-for="version in items" :key="version.modelId" class="model-card">
     <div class="card-title"><h2>{{version.artifactId}}</h2><el-tag>{{stateLabels[version.state]}}</el-tag></div>
-    <p class="model-meta">训练截止 {{version.manifest.trainingCutoff}} · {{version.manifest.config.seq_len}}日窗口 · {{version.manifest.config.enc_in}}列量价 · 未来{{version.manifest.config.pred_len}}交易日</p>
-    <p class="model-meta">支持股票：{{version.manifest.instruments.join('、')}}</p>
+    <p class="model-meta">{{modelMetaText(version)}}</p>
+    <p class="model-meta">支持股票：{{version.manifest?.instruments?.length?version.manifest.instruments.join('、'):'未提供'}}</p>
     <template v-if="version.evaluation.pool">
       <p class="model-meta">股票池逐股回测 · {{version.evaluation.pool.length}} 只</p>
       <dl v-for="stock in version.evaluation.pool" :key="stock.instrumentId" class="metric-grid">
@@ -91,8 +112,17 @@ onMounted(()=>void load())
         <div><dt>留出窗口数</dt><dd>{{version.evaluation.rolling.holdoutWindows}}</dd></div>
       </dl>
     </template>
-    <dl v-else class="metric-grid"><div><dt>{{version.evaluation.validationYear}}验证MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div><div><dt>同验证期基线MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div><div><dt>2026回顾MAE</dt><dd>{{percent(version.evaluation.mae2026)}}</dd></div><div><dt>2026方向命中率</dt><dd>{{percent(version.evaluation.direction2026,2)}}</dd></div></dl>
-    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest.featureDefinition}}<span v-if="!version.evaluation.rolling && !version.evaluation.expansion && !version.evaluation.pool">；2025回顾MAE：{{percent(version.evaluation.mae2025)}}</span>；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
+    <template v-else-if="version.manifest?.offlineEvaluation">
+      <p class="model-meta">港股离线回顾评价（{{version.manifest.offlineEvaluation.stocks??'—'}} 只股票 · {{version.manifest.offlineEvaluation.windows??'—'}} 个五日窗口）</p>
+      <dl class="metric-grid">
+        <div><dt>模型平均误差（MAPE）</dt><dd>{{formatPctString(version.manifest.offlineEvaluation.mapePercent)}}</dd></div>
+        <div><dt>不变价基线（MAPE）</dt><dd>{{formatPctString(version.manifest.offlineEvaluation.baselineMapePercent)}}</dd></div>
+        <div v-if="version.manifest.offlineEvaluation.lstmMapePercent"><dt>LSTM 对照（MAPE）</dt><dd>{{formatPctString(version.manifest.offlineEvaluation.lstmMapePercent)}}</dd></div>
+        <div v-if="version.manifest.offlineEvaluation.chronosMapePercent"><dt>Chronos 对照（MAPE）</dt><dd>{{formatPctString(version.manifest.offlineEvaluation.chronosMapePercent)}}</dd></div>
+      </dl>
+    </template>
+    <dl v-else class="metric-grid"><div><dt>{{version.evaluation.validationYear??'—'}}验证MAE</dt><dd>{{percent(version.evaluation.validationMae)}}</dd></div><div><dt>同验证期基线MAE</dt><dd>{{percent(version.evaluation.validationBaselineMae)}}</dd></div><div><dt>2026回顾MAE</dt><dd>{{percent(version.evaluation.mae2026)}}</dd></div><div><dt>2026方向命中率</dt><dd>{{percent(version.evaluation.direction2026,2)}}</dd></div></dl>
+    <details><summary>查看版本依据</summary><p class="model-meta">特征：{{version.manifest?.featureDefinition||'未提供'}}<span v-if="!version.evaluation.rolling && !version.evaluation.expansion && !version.evaluation.pool && !version.manifest?.offlineEvaluation">；2025回顾MAE：{{percent(version.evaluation.mae2025)}}</span>；随机种子：{{version.evaluation.seed}}</p><dl class="provenance"><dt>模型版本</dt><dd>{{version.modelId}}</dd><dt>制品清单SHA256</dt><dd>{{version.manifestHash}}</dd><dt>权重SHA256</dt><dd>{{version.checkpointHash}}</dd><dt>研究报告SHA256</dt><dd>{{version.evaluation.sourceHash}}</dd></dl></details>
     <section v-if="version.evaluation.rolling && head.currentModelId && head.currentModelId!==version.modelId" class="holdout-comparison" :aria-busy="comparisonId===version.modelId && comparisonLoading">
       <el-button :disabled="busy||comparisonLoading" :loading="comparisonId===version.modelId && comparisonLoading" @click="compareHoldout(version)">同样本对照</el-button>
       <template v-if="comparisonId===version.modelId">
@@ -125,7 +155,7 @@ onMounted(()=>void load())
    </template>
    <template #footer><el-button :disabled="busy" @click="dialog=false">取消</el-button><el-button data-test="confirm-model-action" type="primary" :disabled="!allowed" :loading="busy" @click="confirm">{{submitted?'重试同一操作':'确认'+actionLabels[action]}}</el-button></template>
   </el-dialog>
-  <el-dialog v-model="historyOpen" title="审核记录" width="min(700px,calc(100vw - 32px))"><p class="model-meta">{{historyTitle}}</p><ol class="audit-events"><li v-for="event in events" :key="event.eventId"><strong>{{event.action}}</strong><time>{{event.createdAt}}</time><p>{{event.reason}}</p><small>{{event.actorId?'管理员：'+event.actorId:'可信服务登记'}}</small></li></ol></el-dialog>
+  <el-dialog v-model="historyOpen" title="审核记录" width="min(700px,calc(100vw - 32px))"><p class="model-meta">{{historyTitle}}</p><ol class="audit-events"><li v-for="event in events" :key="event.eventId"><strong>{{eventActionLabels[event.action]||event.action}}</strong><time :datetime="event.createdAt">{{savedTime(event.createdAt)}}</time><p>{{event.reason}}</p><small :title="event.actorId||undefined">{{event.actorId?'管理员：'+shortVersionId(event.actorId):'可信服务登记'}}</small></li></ol></el-dialog>
  </section></main>
 </template>
 <style scoped>

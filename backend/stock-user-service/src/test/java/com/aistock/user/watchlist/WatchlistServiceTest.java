@@ -32,6 +32,12 @@ class WatchlistServiceTest {
   verify(repo).add(eq(owner.userId()),eq("HK00700"),any());
   verify(repo).delete(owner.userId(),"HK00700");
   verify(repo,never()).addAndQueue(any(),eq("HK00700"),any());
-  assertEquals("VALIDATION_FAILED",assertThrows(BusinessException.class,()->service.add(owner,"HK00941")).code());
+  assertEquals("RESOURCE_NOT_FOUND",assertThrows(BusinessException.class,()->service.add(owner,"HK00941")).code());
+  when(market.get("HK00941","service")).thenReturn(ApiResponse.success(
+      new MarketIdentityClient.InstrumentView("HK00941","00941","China Mobile",false,"stock-market-service"),"t"));
+  service.add(owner,"HK00941");
+  verify(repo).add(eq(owner.userId()),eq("HK00941"),any());
+  verify(repo,never()).addAndQueue(any(),eq("HK00941"),any());
+  assertEquals("VALIDATION_FAILED",assertThrows(BusinessException.class,()->service.add(owner,"HK941")).code());
  }
 }

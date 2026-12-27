@@ -6,6 +6,9 @@ from .collector import run
 from .providers import BaostockProvider
 
 
+MAX_REQUESTS = 256
+
+
 def eligible(body):
     try:
         return body.provider == "baostock" and 0 <= (
@@ -77,7 +80,7 @@ def serve(conn):
     session = Session(baostock)
     provider = BaostockProvider(session)
     try:
-        for _ in range(64):
+        for _ in range(MAX_REQUESTS):
             if not conn.poll(45):
                 break
             req = conn.recv()
@@ -128,7 +131,7 @@ class WarmWorker:
                 result = self.conn.recv()
                 if result.get("operationId") == req["operationId"]:
                     self.count += 1
-                    if result["state"] != "AVAILABLE" or self.count >= 64:
+                    if result["state"] != "AVAILABLE" or self.count >= MAX_REQUESTS:
                         self.stop(graceful=True)
                     return result
             else:

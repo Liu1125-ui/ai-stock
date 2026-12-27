@@ -53,10 +53,11 @@ class WarmTests(unittest.TestCase):
             conn.close.assert_called_once()
 
     def test_recycle_preserves_last_valid_response(self):
+        from app.market.warm_daily import MAX_REQUESTS
         w = WarmWorker()
         w.process = Mock()
         conn = w.conn = Mock()
-        w.count = 63
+        w.count = MAX_REQUESTS - 1
         result = dict(operationId="last", state="AVAILABLE")
         conn.recv.return_value = result
         self.assertEqual(w.collect(dict(operationId="last")), result)

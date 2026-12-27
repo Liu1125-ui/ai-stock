@@ -9,7 +9,7 @@ final class MarketPace {
     void record(boolean success, String error) {
         if (success) {
             if (++successes == 8) {
-                delay = Math.max(50, delay / 2);
+                delay = Math.max(10, delay / 2);
                 successes = 0;
             }
             return;

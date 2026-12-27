@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {HK_RIDGE_ID} from "../../api/hkForecast"
 import PredictionExample from "./PredictionExample.vue"
 import PageState from '../../components/PageState.vue'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
@@ -26,7 +27,8 @@ const pending=ref<PredictionInput|null>(null)
 const pendingId=ref<string|null>(null)
 
 const stock=computed(()=>String(route.params.id||''))
-const quoteOnly=computed(()=>Boolean(stock.value)&&!/^(SH|SZ)[0-9]{6}$/.test(stock.value))
+const hk=computed(()=>/^HK[0-9]{5}$/.test(stock.value))
+const quoteOnly=computed(()=>!hk.value&&Boolean(stock.value)&&!/^(SH|SZ)[0-9]{6}$/.test(stock.value))
 const owner=computed(()=>auth.profile?.userId||'')
 const supported=computed(()=>{
   const choices=models.value.filter(model=>supportsFiveDayPrediction(model,stock.value))
@@ -36,11 +38,12 @@ const supported=computed(()=>{
 const selectedModel=computed(()=>supported.value.find(model=>model.modelId===selected.value))
 const experimental=computed(()=>selectedModel.value?.experimentalInstruments?.includes(stock.value)===true)
 const evaluationSummary=computed(()=>selectedModel.value&&!experimental.value?summarizeModelEvaluation(selectedModel.value,stock.value):null)
-const marketBlocked=computed(()=>market.value?.state==='NO_DATA'||market.value?.state==='UNAVAILABLE')
+const marketBlocked=computed(()=>hk.value?market.value?.forecastReadiness!=="READY":market.value?.state==='NO_DATA'||market.value?.state==='UNAVAILABLE')
 const canSubmit=computed(()=>!quoteOnly.value&&!!owner.value&&!busy.value&&(!!pending.value||!loading.value&&!marketBlocked.value&&!!selectedModel.value))
 const returnTarget=computed(()=>listReturn(route.query.from)||analysisReturn(route.query.from,stock.value)||{path:'/market/'+stock.value})
 const marketNote=computed(()=>{
  if(marketError.value)return '行情摘要读取失败，发起后服务端会核对实际输入。'
+ if(hk.value)return marketBlocked.value?"请加入自选，等待最近60个港股交易日的日线及交易日历补齐。":"最近60个港股交易日的收盘价已就绪。"
  const summary=market.value
  if(!summary)return '已发布行情待核对。'
  if(summary.state==='NO_DATA')return '暂无已发布行情，请等待行情更新后重新检查。'
@@ -70,6 +73,7 @@ function restore(){
   if(!raw)return null
   const saved=JSON.parse(raw) as PredictionInput & {predictionId?:string}
   if(saved.instrumentId!==stock.value||saved.horizon!==5||typeof saved.operationId!=='string'||!/^[a-f0-9-]{36}$/.test(saved.operationId)||typeof saved.modelId!=='string')return null
+  if(hk.value&&saved.modelId!==HK_RIDGE_ID)return null
   pendingId.value=typeof saved.predictionId==='string'&&/^[a-f0-9-]{36}$/i.test(saved.predictionId)?saved.predictionId:null
   return {operationId:saved.operationId,modelId:saved.modelId,instrumentId:saved.instrumentId,horizon:5}
  }catch{return null}
@@ -79,7 +83,7 @@ async function loadChecks(){
  loading.value=true
  catalogError.value=''
  marketError.value=''
- const [catalog,quote]=await Promise.allSettled([publishedModels(),instrument(stock.value)])
+ const [catalog,quote]=await Promise.allSettled([hk.value?Promise.resolve({items:[{modelId:HK_RIDGE_ID,artifactId:"hk-raw-ridge-v1",instruments:[stock.value],window:60,horizon:5,featureDefinition:"RAW",trainingCutoff:"",recommended:false}]}):publishedModels(),instrument(stock.value)])
  if(token!==turn)return
  if(catalog.status==='fulfilled'){
   models.value=catalog.value.items
@@ -174,14 +178,15 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
   <main class="account-wrap">
     <section class="account-card wide">
       <router-link :to="returnTarget">{{ returnTarget.path==='/watchlist'?'← 返回自选股':returnTarget.path==='/'?'← 返回行情':'← 返回行情分析' }}</router-link>
-      <h1>{{ quoteOnly ? '腾讯控股' : stock }} · 五交易日预测</h1><PredictionExample/>
+      <h1>{{ stock }} · 五交易日预测</h1><PredictionExample/>
       <template v-if="quoteOnly">
-        <PageState kind="empty" message="腾讯控股暂不支持五日预测。当前可查看盘中报价，五日预测需另外验证港股日线和模型。"/>
-        <router-link class="quote-return" to="/market/HK00700">查看腾讯控股行情</router-link>
+        <PageState kind="empty" message="该标的暂不支持五日预测。"/>
+        <router-link class="quote-return" :to="'/market/'+stock">查看行情</router-link>
       </template>
       <template v-else>
-      <p class="hint">使用已发布的 Transformer 模型。预测原点和之后五个交易日的日期由服务端核验后随结果保存。</p>
-      <p class="model-boundary" role="note">预测基于历史日线和已发布模型。历史评价中模型并非在每个样本都优于价格不变基线，系统不承诺准确率或收益；结果仅供辅助分析，不构成投资建议。</p>
+      <p v-if="hk" class="model-boundary">港股五日预测（实验） · 用该股最近 60 个交易日的未复权收盘价分别拟合五个期限的岭回归。除权、派息会影响结果，尚未验证优于收盘价不变，仅供研究。</p>
+      <p v-else class="hint">使用已发布的 Transformer 模型。预测原点和之后五个交易日的日期由服务端核验后随结果保存。</p>
+      <p v-if="!hk" class="model-boundary" role="note">预测基于历史日线和已发布模型。历史评价中模型并非在每个样本都优于价格不变基线，系统不承诺准确率或收益；结果仅供辅助分析，不构成投资建议。</p>
 
       <section aria-labelledby="prediction-ready-heading" class="readiness">
         <h2 id="prediction-ready-heading">预测准备</h2>
@@ -197,13 +202,13 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
           </p>
         </template>
         <el-form label-position="top" @submit.prevent="submit">
-          <el-form-item label="预测模型">
+          <el-form-item v-if="!hk" label="预测模型">
             <el-select v-model="selected" :disabled="loading||busy||!!pending" placeholder="请选择已发布模型" aria-label="预测模型">
               <el-option v-for="(model,index) in supported" :key="model.modelId" :value="model.modelId" :label="(experimental?'通用 Transformer（实验）':model.recommended?'推荐模型':'备选模型 '+(index+1))+' · 预测未来 5 个交易日'"/>
             </el-select>
             <p v-if="experimental" role="note">实验性跨股票预测，使用已发布的三股共享模型。提交时检查最近 60 个交易日及复权数据，尚未证明稳定优于收盘价不变基线。</p>
           </el-form-item>
-          <section v-if="selectedModel" class="evaluation-summary" data-test="model-evaluation-summary" aria-labelledby="model-evaluation-heading">
+          <section v-if="!hk&&selectedModel" class="evaluation-summary" data-test="model-evaluation-summary" aria-labelledby="model-evaluation-heading">
             <h3 id="model-evaluation-heading">模型评价摘要</h3>
             <template v-if="evaluationSummary">
               <p class="evaluation-scope">{{ evaluationSummary.scopeLabel }}<template v-if="evaluationSummary.periodFrom && evaluationSummary.periodThrough"> · 评价期 {{ evaluationSummary.periodFrom }} 至 {{ evaluationSummary.periodThrough }}</template></p>
@@ -218,12 +223,12 @@ onUnmounted(()=>{turn++;clearTimeout(timer)})
             </template>
             <p v-else class="hint">该模型或当前股票暂无可展示的历史评价摘要；请结合模型依据和预测验证记录判断。</p>
           </section>
-          <details v-if="selectedModel" style="overflow-wrap:anywhere">
+          <details v-if="!hk&&selectedModel" style="overflow-wrap:anywhere">
             <summary>查看版本依据</summary>
             <p>模型制品：{{selectedModel.artifactId}} · 版本编号：{{selectedModel.modelId}}</p>
             <p>训练截止：{{selectedModel.trainingCutoff}} · 输入窗口：{{selectedModel.window}} 个交易日</p>
           </details>
-          <p v-if="selectedModel" class="hint">所选模型需要最近 {{ selectedModel.window }} 个交易日的输入。发起后还会核对复权数据和目标交易日历。</p>
+          <p v-if="!hk&&selectedModel" class="hint">所选模型需要最近 {{ selectedModel.window }} 个交易日的输入。发起后还会核对复权数据和目标交易日历。</p>
           <div class="prediction-actions">
             <el-button data-test="predict" native-type="submit" type="primary" :disabled="!canSubmit" :loading="busy" @click.prevent="submit">
               {{ pendingId?'查询原预测状态':busy?'正在提交':pending?'用原编号重试':'发起五日预测' }}
