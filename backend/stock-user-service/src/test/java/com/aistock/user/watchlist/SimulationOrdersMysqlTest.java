@@ -1,6 +1,11 @@
 package com.aistock.user.watchlist;
 
 import com.aistock.common.BusinessException;
+import com.aistock.common.ApiResponse;
+import com.aistock.user.strategy.StrategyReviewSnapshotService;
+import com.aistock.user.strategy.StrategyService;
+import com.aistock.user.strategy.StrategySnapshotClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.aistock.user.session.Identity;
 import com.aistock.user.support.AuthDatabaseFixture;
 import com.aistock.user.watchlist.PersonalStorage.AccountUpdate;
@@ -78,6 +83,129 @@ class SimulationOrdersMysqlTest {
  }
  String code(org.junit.jupiter.api.function.Executable action){
   return assertThrows(BusinessException.class,action).code();
+ }
+
+ @Test void historicalReviewUsesDatedInputsAndRejectsAnotherAccount() {
+  UUID owner=id(1), other=id(2);
+  user(owner);
+  user(other);
+  setCash(owner,200_000L);
+  String strategy=id(99).toString();
+  LocalDate reviewDate=LocalDate.of(2025,5,6);
+  var manager=new DataSourceTransactionManager(db.getDataSource());
+  var mapper=new ObjectMapper().findAndRegisterModules();
+  var quoteClient=mock(StrategySnapshotClient.class);
+  var strategies=new StrategyService(db,manager,clock,mapper,store,null,null,null,TOKEN);
+  org.springframework.test.util.ReflectionTestUtils.setField(strategies,"snapshotClient",quoteClient);
+  var snapshots=new StrategyReviewSnapshotService(db,manager,mapper,clock,null,TOKEN);
+  when(quoteClient.effectiveQuote("SH600030","2025-05-06",TOKEN)).thenReturn(ApiResponse.success(
+    new StrategySnapshotClient.EffectiveQuote("SH600030","AVAILABLE","2025-05-06","11.00",
+      null,null,null,null,"fixture","historical",false,false,null,null),"test"));
+
+  plainTx.executeWithoutResult(status->{
+   db.update("""
+     INSERT INTO investment_strategy(user_id,strategy_id,name,target_ids_json,current_version,created_at,updated_at)
+     VALUES(?,?, 'review fixture', '["SH600030"]', 2, '2025-05-01', '2025-05-07')
+     """,owner.toString(),strategy);
+   for(int version=1;version<=2;version++){
+    String effective=version==1?"2025-05-01 00:00:00":"2025-05-06 16:00:00";
+    db.update("""
+      INSERT INTO investment_strategy_version(user_id,strategy_id,version_no,entry_plan_json,exit_plan_json,
+        risk_limits_json,condition_tree_json,effective_at,created_at)
+      VALUES(?,?,?,'{}','{}','{}','{}',?,?)
+      """,owner.toString(),strategy,version,effective,effective);
+   }
+   db.update("""
+     INSERT INTO strategy_execution(execution_id,user_id,strategy_id,strategy_version,side,qty,price_fen,
+        trade_date,created_at,instrument_id)
+     VALUES(?,?,?,1,1,100,1000,'2025-05-06','2025-05-06 08:00:00','SH600030')
+     """,id(91).toString(),owner.toString(),strategy);
+   db.update("""
+     INSERT INTO strategy_execution(execution_id,user_id,strategy_id,strategy_version,side,qty,price_fen,
+        trade_date,created_at,instrument_id,corrected_from_id)
+     VALUES(?,?,?,1,1,100,2000,'2025-05-06','2025-05-07 01:00:00','SH600030',?)
+     """,id(92).toString(),owner.toString(),strategy,id(91).toString());
+
+   db.update("""
+     INSERT INTO simulation_order(order_id,user_id,instrument_id,side,qty,limit_price_fen,
+       status,submitted_date,target_date,created_at,updated_at,strategy_id)
+     VALUES(?,?, 'SH600030',-1,100,1100,'CANCELLED','2025-05-05','2025-05-06',
+       '2025-05-05 10:00:00','2025-05-07 01:00:00',?)
+     """,id(93).toString(),owner.toString(),strategy);
+   var inputs=strategies.prepareSnapshotInputs(owner,strategy,reviewDate);
+   assertTrue(inputs.settlementPending());
+   assertEquals(1100L,inputs.closePriceFenByStock().get("SH600030"));
+   var snapshot=snapshots.generateSnapshot(owner,strategy,reviewDate,inputs.marketVersionId(),
+       inputs.closePriceFenByStock(),inputs.settlementPending(),null);
+   assertEquals("WAITING_SETTLEMENT",snapshot.state());
+   assertEquals(1,snapshot.strategyVersion());
+   assertEquals(10_000L,snapshot.summary().floatingPnlFen());
+   assertEquals(List.of(id(91).toString()),snapshot.summary().executionIds());
+   assertThrows(BusinessException.class,()->strategies.prepareSnapshotInputs(other,strategy,reviewDate));
+   assertTrue(snapshots.listSnapshots(other,strategy,reviewDate).isEmpty());
+   status.setRollbackOnly();
+  });
+ }
+
+ @Test void intradaySellChecksFreshBidAndLimitsWithoutUsingDailyOpen() {
+  UUID owner=id(1);
+  user(owner);
+  setCash(owner,500_000L);
+  LocalDate today=LocalDate.of(2025,5,7);
+  manual(owner,new Trade(0,"SH600030",today.minusDays(1),200,1000,0,"隔离昨仓",false));
+  manual(owner,new Trade(0,"SH600030",today,100,1000,0,"隔离今仓",false));
+  when(calendar.fetchConfirmedOpenDates(today,today)).thenReturn(Optional.of(List.of(today)));
+  var quotes=mock(SimulationIntradayQuote.class);
+  when(quotes.enabled()).thenReturn(true);
+  orders.setIntradayQuote(quotes);
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",1200,500,clock.instant().minusSeconds(1))));
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",
+    code(()->submit(owner,id(151),"SH600030",-1,300,1100)));
+  var queued=submit(owner,id(152),"SH600030",-1,100,1100);
+  assertEquals(today,queued.targetDate());
+  assertEquals("INTRADAY_WAITING_QUOTE",queued.reasonCode());
+  clock.set("2025-05-07T02:00:03Z");
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",1099,500,clock.instant())));
+  assertEquals("INTRADAY_LIMIT_NOT_MET",orders.settleMine(auth(owner)).get(0).reasonCode());
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",1100,99,clock.instant())));
+  assertEquals("INTRADAY_INSUFFICIENT_BID",orders.settleMine(auth(owner)).get(0).reasonCode());
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",1100,100,clock.instant())));
+  var filled=orders.settleMine(auth(owner)).get(0);
+  assertEquals("FILLED",filled.status());
+  assertEquals(1100,filled.filledPriceFen());
+  var immediate=submit(owner,id(153),"SH600030",-1,100,1100);
+  assertEquals("FILLED",immediate.status());
+  assertEquals("FILLED",submit(owner,id(153),"SH600030",-1,100,1100).status());
+  assertEquals(4,store.trades(auth(owner)).size());
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",
+    code(()->submit(owner,id(154),"SH600030",-1,100,1100)));
+  verifyNoInteractions(market);
+ }
+
+ @Test void unmatchedIntradaySellReleasesSharesOnCancelOrClose() {
+  UUID owner=id(1);
+  user(owner);
+  LocalDate today=LocalDate.of(2025,5,7);
+  manual(owner,new Trade(0,"SH600030",today.minusDays(1),100,1000,0,"隔离昨仓",false));
+  when(calendar.fetchConfirmedOpenDates(today,today)).thenReturn(Optional.of(List.of(today)));
+  var quotes=mock(SimulationIntradayQuote.class);
+  when(quotes.enabled()).thenReturn(true);
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.empty());
+  orders.setIntradayQuote(quotes);
+  assertEquals("PENDING",submit(owner,id(161),"SH600030",-1,100,1100).status());
+  assertEquals("CANCELLED",orders.cancel(auth(owner),id(161)).status());
+  assertEquals("PENDING",submit(owner,id(162),"SH600030",-1,100,1100).status());
+  clock.set("2025-05-07T07:00:00Z");
+  var expired=orders.settleMine(auth(owner)).stream()
+    .filter(order->order.orderId().equals(id(162).toString())).findFirst().orElseThrow();
+  assertEquals("EXPIRED",expired.status());
+  assertEquals("INTRADAY_CLOSED",expired.reasonCode());
+  assertEquals(0,store.account(auth(owner)).openOrderCount());
+  verifyNoInteractions(market);
  }
 
  @Test void buyOrderFreezesCashIsIdempotentAndRejectsInvalidOrForeignRequests(){

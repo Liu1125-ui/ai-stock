@@ -20,6 +20,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class SimulationPredictionGate {
  public static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
+ public static final String LINK_BASIS="BASIS";
+ public static final String LINK_UNCERTAIN="UNCERTAIN";
+ public static final String LINK_POST_HOC="POST_HOC";
  private static final String UUID_PATTERN="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}";
  private final PredictionReferenceClient predictions;
  private final String token;
@@ -30,7 +33,11 @@ public class SimulationPredictionGate {
  SimulationPredictionGate(PredictionReferenceClient predictions,String token,Clock clock){
   this.predictions=predictions;this.token=token;this.clock=clock;
  }
- public record Resolved(String predictionId,LocalDate originDate,String modelVersionId,String modelArtifactId,List<PredictionReferenceClient.Point> points,Instant recordedAt){}
+ public record Resolved(String predictionId,LocalDate originDate,String modelVersionId,String modelArtifactId,List<PredictionReferenceClient.Point> points,Instant recordedAt,Instant predictionCreatedAt,String linkKind){
+  public Resolved(String predictionId,LocalDate originDate,String modelVersionId,String modelArtifactId,List<PredictionReferenceClient.Point> points,Instant recordedAt){
+   this(predictionId,originDate,modelVersionId,modelArtifactId,points,recordedAt,null,null);
+  }
+ }
  /** 校验并返回可写入账本的规范行；不修改预测服务数据。 */
  public List<Trade> attach(String userId,List<Trade> input){
   if(input==null||input.isEmpty())return input==null?List.of():input;
@@ -51,9 +58,58 @@ public class SimulationPredictionGate {
    }
    var verified=rules(trade,id,reference,recordedAt);
    out.add(new Trade(trade.seq(),trade.id(),trade.date(),trade.qty(),trade.price(),trade.fee(),trade.note(),trade.voided(),
-     new PredictionRef(verified.predictionId(),verified.originDate(),verified.modelVersionId(),ref.reason(),verified.recordedAt())));
+     new PredictionRef(verified.predictionId(),verified.originDate(),verified.modelVersionId(),ref.reason(),verified.recordedAt(),verified.predictionCreatedAt(),verified.linkKind())));
   }
   return out;
+ }
+ /** 复盘补链/更正关联专用：允许关联同股交易后才生成的预测，但服务端客观标注为 BASIS / UNCERTAIN / POST_HOC。 */
+ public Resolved resolveForReviewLink(String userId,String tradeInstrumentId,LocalDate tradeDate,Instant orderCreatedAt,String predictionId){
+  if(token==null||token.isBlank())throw unavailable();
+  if(predictionId==null||!predictionId.matches(UUID_PATTERN))throw invalid();
+  String normalizedId=predictionId.toLowerCase(Locale.ROOT);
+  var reference=fetch(userId,normalizedId);
+  return reviewRules(tradeInstrumentId,tradeDate,orderCreatedAt,normalizedId,reference,clock.instant());
+ }
+ /** 模拟委托下单时关联预测：必须为已成功、未隐藏、同股且在下单前已生成。 */
+ public Resolved resolveForOrder(String userId,String orderInstrumentId,String predictionId,Instant orderCreatedAt){
+  if(token==null||token.isBlank())throw unavailable();
+  if(predictionId==null||!predictionId.matches(UUID_PATTERN))throw invalid();
+  String normalizedId=predictionId.toLowerCase(Locale.ROOT);
+  var reference=fetch(userId,normalizedId);
+  Instant created=baseChecks(orderInstrumentId,normalizedId,reference);
+  if(created.isAfter(orderCreatedAt)){
+   throw timeViolation("预测生成时间 "+created.atZone(ZONE).toLocalDate(),orderCreatedAt.atZone(ZONE).toLocalDate().toString());
+  }
+  LocalDate origin=parseDate(reference.originDate());
+  return new Resolved(reference.predictionId().toLowerCase(Locale.ROOT),origin,reference.modelId(),reference.modelArtifactId(),List.copyOf(reference.points()),orderCreatedAt,created,LINK_BASIS);
+ }
+ static Resolved reviewRules(String tradeInstrumentId,LocalDate tradeDate,Instant orderCreatedAt,String requestedId,PredictionReferenceClient.Reference ref,Instant recordedAt){
+  Instant created=baseChecks(tradeInstrumentId,requestedId,ref);
+  LocalDate origin=parseDate(ref.originDate());
+  String linkKind=classifyLinkKind(created,origin,tradeDate,orderCreatedAt);
+  return new Resolved(ref.predictionId().toLowerCase(Locale.ROOT),origin,ref.modelId(),ref.modelArtifactId(),List.copyOf(ref.points()),recordedAt,created,linkKind);
+ }
+ static String classifyLinkKind(Instant predictionCreatedAt,LocalDate originDate,LocalDate tradeDate,Instant orderCreatedAt){
+  if(orderCreatedAt!=null){
+   if(!predictionCreatedAt.isAfter(orderCreatedAt)&&!originDate.isAfter(tradeDate))return LINK_BASIS;
+   return LINK_POST_HOC;
+  }
+  LocalDate createdDate=predictionCreatedAt.atZone(ZONE).toLocalDate();
+  if(createdDate.isAfter(tradeDate)||originDate.isAfter(tradeDate))return LINK_POST_HOC;
+  if(createdDate.isBefore(tradeDate))return LINK_BASIS;
+  return LINK_UNCERTAIN;
+ }
+ private static Instant baseChecks(String instrumentId,String requestedId,PredictionReferenceClient.Reference ref){
+  if(instrumentId==null||ref==null||requestedId==null||ref.predictionId()==null||!requestedId.equalsIgnoreCase(ref.predictionId()))throw unavailable();
+  if(!"SUCCEEDED".equals(ref.state()))throw incomplete("该预测尚未成功完成，不能关联模拟交易");
+  if(ref.hidden())throw hidden();
+  if(ref.instrumentId()==null||!ref.instrumentId().equals(instrumentId))throw mismatch(ref.instrumentId(),instrumentId);
+  Instant created=parseInstant(ref.createdAt());
+  if(created==null)throw unavailable();
+  LocalDate origin=parseDate(ref.originDate());
+  if(origin==null||ref.points()==null||!validPoints(ref.points()))throw incomplete("该预测缺少原点或逐日参考价格，不能关联模拟交易");
+  if(ref.modelId()==null||!ref.modelId().matches(UUID_PATTERN))throw unavailable();
+  return created;
  }
  private PredictionReferenceClient.Reference fetch(String userId,String predictionId){
   try{
@@ -82,7 +138,8 @@ public class SimulationPredictionGate {
   if(origin==null||ref.points()==null||!validPoints(ref.points()))throw incomplete("该预测缺少原点或逐日参考价格，不能关联模拟交易");
   if(origin.isAfter(trade.date()))throw timeViolation("预测原点日 "+origin,b(trade));
   if(ref.modelId()==null||!ref.modelId().matches(UUID_PATTERN))throw unavailable();
-  return new Resolved(ref.predictionId().toLowerCase(Locale.ROOT),origin,ref.modelId(),ref.modelArtifactId(),List.copyOf(ref.points()),recordedAt);
+  String linkKind=classifyLinkKind(created,origin,trade.date(),null);
+  return new Resolved(ref.predictionId().toLowerCase(Locale.ROOT),origin,ref.modelId(),ref.modelArtifactId(),List.copyOf(ref.points()),recordedAt,created,linkKind);
  }
  private static boolean validPoints(List<PredictionReferenceClient.Point> points){
   if(points.size()!=5)return false;

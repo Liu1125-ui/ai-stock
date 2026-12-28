@@ -1,6 +1,7 @@
 package com.aistock.user.watchlist;
 
 import com.aistock.common.ApiResponse;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 import java.util.Map;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 public interface MomentumSignalsClient {
     record BatchRequest(List<String> instrumentIds) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record StockSignal(
             String instrumentId,
             String name,
@@ -50,6 +52,7 @@ public interface MomentumSignalsClient {
             List<String> weakTags
     ) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record BatchResponse(
             String state,
             String tradeDate,

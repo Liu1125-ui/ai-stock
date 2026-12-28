@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class PositionSignalsService {
+    private static final Logger log = LoggerFactory.getLogger(PositionSignalsService.class);
     public static final BigDecimal TAKE_PROFIT_PCT = new BigDecimal("20");
     public static final BigDecimal STOP_LOSS_PCT = new BigDecimal("-8");
     public static final BigDecimal DRAWDOWN_PCT = new BigDecimal("10");
@@ -157,6 +160,7 @@ public class PositionSignalsService {
                         marketMessage = "行情指标服务暂不可用，已保留持仓列表，请稍后重试。";
                     }
                 } catch (RuntimeException error) {
+                    log.warn("Momentum signals batch unavailable: {}", error.getClass().getSimpleName());
                     marketUnavailable = true;
                     marketMessage = "行情指标服务暂不可用，已保留持仓列表，请稍后重试。";
                 }

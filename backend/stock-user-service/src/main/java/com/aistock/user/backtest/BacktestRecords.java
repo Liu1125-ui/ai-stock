@@ -29,9 +29,17 @@ public final class BacktestRecords {
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer stopLossPpm,
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer takeProfitPpm,
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer trailingStopPpm,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Integer positionRatioPpm){
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer positionRatioPpm,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String sourceStrategyId){
         public StrategyParameters(Integer shortWindow,Integer longWindow){
-            this(shortWindow,longWindow,null,null,null,null,null,null,null,null,null,null,null,null);
+            this(shortWindow,longWindow,null,null,null,null,null,null,null,null,null,null,null,null,null);
+        }
+        public StrategyParameters(
+                Integer shortWindow,Integer longWindow,Integer fastWindow,Integer slowWindow,Integer signalWindow,
+                Integer rsiPeriod,Integer oversold,Integer overbought,Integer bollPeriod,Integer bollK,
+                Integer stopLossPpm,Integer takeProfitPpm,Integer trailingStopPpm,Integer positionRatioPpm){
+            this(shortWindow,longWindow,fastWindow,slowWindow,signalWindow,rsiPeriod,oversold,overbought,
+                    bollPeriod,bollK,stopLossPpm,takeProfitPpm,trailingStopPpm,positionRatioPpm,null);
         }
         public boolean hasRiskControls(){
             return stopLossPpm!=null||takeProfitPpm!=null||trailingStopPpm!=null
@@ -40,7 +48,7 @@ public final class BacktestRecords {
         public boolean hasExtended(){
             return fastWindow!=null||slowWindow!=null||signalWindow!=null
                     ||rsiPeriod!=null||oversold!=null||overbought!=null
-                    ||bollPeriod!=null||bollK!=null||hasRiskControls();
+                    ||bollPeriod!=null||bollK!=null||sourceStrategyId!=null||hasRiskControls();
         }
     }
     public record StrategyInput(UUID strategyId,String name,String kind,String instrumentId,String startDate,String endDate,

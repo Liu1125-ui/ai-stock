@@ -26,15 +26,22 @@ public final class BacktestEngine {
     private static final BigDecimal HUNDRED=BigDecimal.valueOf(100L);
     private static final MathContext SQRT_CTX=new MathContext(18,RoundingMode.HALF_UP);
     private static final long LOT=100L;
-    private static final Set<String> SUPPORTED_KINDS=Set.of("BUY_HOLD","DUAL_MA","MACD_CROSS","RSI_REVERSION","BOLL_BREAK");
+    private static final Set<String> SUPPORTED_KINDS=Set.of("BUY_HOLD","DUAL_MA","MACD_CROSS","RSI_REVERSION","BOLL_BREAK","CUSTOM_STRATEGY");
 
     private BacktestEngine(){}
 
     public record Config(String kind,LocalDate startDate,LocalDate endDate,long initialCapitalFen,
-                         StrategyFees fees,StrategyParameters parameters,String instrumentId,boolean limitCheckEnabled){
+                         StrategyFees fees,StrategyParameters parameters,String instrumentId,boolean limitCheckEnabled,
+                         com.aistock.user.strategy.StrategyDomainRecords.ConditionTree customConditions,
+                         com.aistock.user.strategy.StrategyDomainRecords.ExitPlanConfig customExitPlan,
+                         List<BigDecimal> barAmountsYuan){
         public Config(String kind,LocalDate startDate,LocalDate endDate,long initialCapitalFen,
                       StrategyFees fees,StrategyParameters parameters){
-            this(kind,startDate,endDate,initialCapitalFen,fees,parameters,null,false);
+            this(kind,startDate,endDate,initialCapitalFen,fees,parameters,null,false,null,null,null);
+        }
+        public Config(String kind,LocalDate startDate,LocalDate endDate,long initialCapitalFen,
+                      StrategyFees fees,StrategyParameters parameters,String instrumentId,boolean limitCheckEnabled){
+            this(kind,startDate,endDate,initialCapitalFen,fees,parameters,instrumentId,limitCheckEnabled,null,null,null);
         }
     }
     public record Bar(LocalDate date,long openFen,long closeFen,Long highFen,Long lowFen){
@@ -112,12 +119,20 @@ public final class BacktestEngine {
         if(positionRatioPpm<100_000||positionRatioPpm>1_000_000)throw calculationError("单次目标仓位比例须在 10% 至 100% 之间");
 
         // Precompute indicator arrays using strictly causal prefix passes over bars[].
-        BigDecimal[] macdDif=null,macdDea=null,rsiArr=null;
+        BigDecimal[] macdDif=null,macdDea=null,rsiArr=null,ma5Arr=null,ma20Arr=null;
+        boolean isCustom="CUSTOM_STRATEGY".equals(kind);
         if("MACD_CROSS".equals(kind)){
             var out=computeMacd(bars,macdFast,macdSlow,macdSignal);
             macdDif=out[0];macdDea=out[1];
         }else if("RSI_REVERSION".equals(kind)){
             rsiArr=computeRsi(bars,rsiPeriod);
+        }else if(isCustom){
+            if(config.customConditions()==null||config.customExitPlan()==null)throw calculationError("自定义策略缺少条件或退出配置快照");
+            var out=computeMacd(bars,12,26,9);
+            macdDif=out[0];macdDea=out[1];
+            rsiArr=computeRsi(bars,14);
+            ma5Arr=computeSma(bars,5);
+            ma20Arr=computeSma(bars,20);
         }
 
         Map<LocalDate,Integer> indexByDate=new HashMap<>();
@@ -128,6 +143,8 @@ public final class BacktestEngine {
             warnings.add("区间开始前历史日线不足长期均线窗口，均线信号将在积累满 "+longWindow+" 个正常交易日后开始。");
         if(config.limitCheckEnabled())
             warnings.add("已启用一字涨跌停过滤（按常规板块 10%/20% 近似估算 "+BoardLotRules.LIMIT_PRICE_BASIS_CURRENT_NAME+"，不含历史逐日 ST 状态）。");
+        if(isCustom)
+            warnings.add("自定义策略回放不包含历史 Transformer 五日预测前瞻（无逐日历史预测快照），含预测字段条件按待数据三值逻辑处理；按单次目标仓位比例推进。");
 
         State state=new State(config.initialCapitalFen());
         List<Trade> trades=new ArrayList<>();
@@ -186,8 +203,10 @@ public final class BacktestEngine {
             }
 
             // Evaluate strategy signal strictly using data up to `index`.
-            Pending next=evaluateStrategy(kind,bars,index,bar,target,shortWindow,longWindow,
-                    macdDif,macdDea,rsiArr,oversold,overbought,bollPeriod,bollK);
+            Pending next=isCustom
+                    ? evaluateCustomStrategy(config,bars,index,bar,state,target,ma5Arr,ma20Arr,macdDif,macdDea,rsiArr)
+                    : evaluateStrategy(kind,bars,index,bar,target,shortWindow,longWindow,
+                            macdDif,macdDea,rsiArr,oversold,overbought,bollPeriod,bollK);
             if(next!=null){
                 target="BUY".equals(next.action())?1:0;
                 if(r+1<rangeBars.size())pending=next;
@@ -307,6 +326,87 @@ public final class BacktestEngine {
                 return new Pending(bar.date(),"SELL","BOLL 触及上轨卖出");
         }
         return null;
+    }
+
+    private static BigDecimal[] computeSma(List<Bar> bars,int window){
+        int n=bars.size();
+        BigDecimal[] sma=new BigDecimal[n];
+        BigInteger sum=BigInteger.ZERO;
+        for(int i=0;i<n;i++){
+            sum=sum.add(BigInteger.valueOf(bars.get(i).closeFen()));
+            if(i>=window)sum=sum.subtract(BigInteger.valueOf(bars.get(i-window).closeFen()));
+            if(i>=window-1)sma[i]=new BigDecimal(sum).divide(BigDecimal.valueOf(window*100L),4,RoundingMode.HALF_UP);
+        }
+        return sma;
+    }
+
+    private static Pending evaluateCustomStrategy(
+            Config config,List<Bar> bars,int index,Bar bar,State state,int target,
+            BigDecimal[] ma5Arr,BigDecimal[] ma20Arr,BigDecimal[] macdDif,BigDecimal[] macdDea,BigDecimal[] rsiArr){
+        Long highExcl=null,lowExcl=null;
+        if(index>=1){
+            for(int k=Math.max(0,index-20);k<index;k++){
+                long c=bars.get(k).closeFen();
+                if(highExcl==null||c>highExcl)highExcl=c;
+                if(lowExcl==null||c<lowExcl)lowExcl=c;
+            }
+        }
+        long highIncl=bar.closeFen();
+        for(int k=Math.max(0,index-19);k<=index;k++){
+            if(bars.get(k).closeFen()>highIncl)highIncl=bars.get(k).closeFen();
+        }
+        BigDecimal dd20=highIncl>0?BigDecimal.valueOf(highIncl-bar.closeFen()).multiply(HUNDRED)
+                .divide(BigDecimal.valueOf(highIncl),4,RoundingMode.HALF_UP):null;
+        int downDays=0;
+        for(int k=index;k>=1;k--){
+            if(bars.get(k).closeFen()<bars.get(k-1).closeFen())downDays++;
+            else break;
+        }
+        BigDecimal ret1d=index>=1&&bars.get(index-1).closeFen()>0
+                ?BigDecimal.valueOf(bar.closeFen()-bars.get(index-1).closeFen()).multiply(HUNDRED)
+                        .divide(BigDecimal.valueOf(bars.get(index-1).closeFen()),4,RoundingMode.HALF_UP):null;
+        BigDecimal volRatio=null;
+        var amts=config.barAmountsYuan();
+        if(amts!=null&&amts.size()==bars.size()&&index>=24){
+            BigDecimal a5=avgAmt(amts,index-4,index+1);
+            BigDecimal a20=avgAmt(amts,index-24,index-4);
+            if(a5!=null&&a20!=null&&a20.signum()>0)volRatio=a5.divide(a20,4,RoundingMode.HALF_UP);
+        }
+        var snap=new com.aistock.user.strategy.StrategyDomainRecords.MarketBarSnapshot(
+                config.instrumentId()==null?"SH600000":config.instrumentId(),
+                bar.date(),"bt-v1",false,false,false,
+                bar.closeFen(),index>=1?bars.get(index-1).closeFen():null,
+                ma5Arr[index],index>=1?ma5Arr[index-1]:null,
+                ma20Arr[index],index>=1?ma20Arr[index-1]:null,
+                macdDif[index]==null?null:macdDif[index].movePointLeft(2),
+                index>=1&&macdDif[index-1]!=null?macdDif[index-1].movePointLeft(2):null,
+                macdDea[index]==null?null:macdDea[index].movePointLeft(2),
+                index>=1&&macdDea[index-1]!=null?macdDea[index-1].movePointLeft(2):null,
+                rsiArr[index],index>=1?rsiArr[index-1]:null,
+                volRatio,dd20,highExcl,lowExcl,downDays,ret1d,null,null);
+        if(target==1&&state.position>0){
+            long avgCost=state.costBasis>0?state.costBasis/state.position:state.entryPriceFen;
+            int holdDays=state.lastBuyDate==null?1:(int)Math.max(1L,java.time.temporal.ChronoUnit.DAYS.between(state.lastBuyDate,bar.date()));
+            var exitRes=com.aistock.user.strategy.StrategyExitEngine.evaluate(
+                    config.customExitPlan(),snap,state.position,state.position,avgCost,state.position,
+                    state.peakCloseFen>0?state.peakCloseFen:null,bar.date(),Set.of(),holdDays,null,false);
+            var sell=exitRes.triggers().stream().filter(t->!t.pausedForReview()&&t.suggestedSellQty()>0).findFirst();
+            if(sell.isPresent())return new Pending(bar.date(),"SELL",sell.get().label()+"："+sell.get().detail());
+            return null;
+        }
+        if(target==0){
+            var cond=com.aistock.user.strategy.StrategyConditionEvaluator.evaluate(config.customConditions(),snap,null);
+            if(cond.state()==com.aistock.user.strategy.StrategyConditionEvaluator.TriState.TRUE){
+                return new Pending(bar.date(),"BUY","自定义策略条件满足");
+            }
+        }
+        return null;
+    }
+
+    private static BigDecimal avgAmt(List<BigDecimal> amts,int from,int to){
+        BigDecimal sum=BigDecimal.ZERO;int cnt=0;
+        for(int i=from;i<to;i++){BigDecimal v=amts.get(i);if(v!=null&&v.signum()>0){sum=sum.add(v);cnt++;}}
+        return cnt==0?null:sum.divide(BigDecimal.valueOf(cnt),4,RoundingMode.HALF_UP);
     }
 
     private static BigDecimal[][] computeMacd(List<Bar> bars,int fast,int slow,int signal){

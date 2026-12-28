@@ -52,4 +52,13 @@ class PersonalStorageTest {
   var legacySell=new Trade("SH600004",LocalDate.of(2025,1,2),-50,1000,0);
   assertDoesNotThrow(()->validateAppend(List.of(legacyBuy,legacySell),List.of(new Trade("SH600030",LocalDate.of(2025,1,3),100,1000,0)),null));
  }
+ @Test void starBoardEnforces200MinAndOneShareIncrementInLedgerValidation(){
+  var starTooSmall=assertThrows(BusinessException.class,()->validate(List.of(new Trade("SH688651",LocalDate.of(2025,1,2),150,3318,0))));
+  assertEquals("SIMULATION_RULE_VIOLATION",starTooSmall.code());
+  assertTrue(starTooSmall.getMessage().contains("科创板"));
+  var starValid=new Trade("SH688651",LocalDate.of(2025,1,2),253,3318,500);
+  assertDoesNotThrow(()->validate(List.of(starValid,new Trade("SH688651",LocalDate.of(2025,1,3),-253,3400,600))));
+  var mainOdd=assertThrows(BusinessException.class,()->validate(List.of(new Trade("SH600030",LocalDate.of(2025,1,2),253,2500,0))));
+  assertEquals("SIMULATION_RULE_VIOLATION",mainOdd.code());
+ }
 }

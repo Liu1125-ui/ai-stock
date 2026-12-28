@@ -34,7 +34,7 @@ public class BacktestController {
             "fastWindow","slowWindow","signalWindow",
             "rsiPeriod","oversold","overbought",
             "bollPeriod","bollK",
-            "stopLossPpm","takeProfitPpm","trailingStopPpm","positionRatioPpm");
+            "stopLossPpm","takeProfitPpm","trailingStopPpm","positionRatioPpm","sourceStrategyId");
     private final BacktestService backtests;
     private final ObjectMapper json;
 
@@ -76,7 +76,8 @@ public class BacktestController {
                 nullableInt(paramsNode,"rsiPeriod"),nullableInt(paramsNode,"oversold"),nullableInt(paramsNode,"overbought"),
                 nullableInt(paramsNode,"bollPeriod"),nullableInt(paramsNode,"bollK"),
                 nullableInt(paramsNode,"stopLossPpm"),nullableInt(paramsNode,"takeProfitPpm"),
-                nullableInt(paramsNode,"trailingStopPpm"),nullableInt(paramsNode,"positionRatioPpm"));
+                nullableInt(paramsNode,"trailingStopPpm"),nullableInt(paramsNode,"positionRatioPpm"),
+                paramsNode.has("sourceStrategyId")&&!paramsNode.get("sourceStrategyId").isNull()?uuid(paramsNode,"sourceStrategyId").toString():null);
         return ok(backtests.createStrategy(who.userId(),new StrategyInput(strategyId,name,kind,instrumentId,startDate,endDate,
                 initialCapitalFen,fees,parameters)),request);
     }

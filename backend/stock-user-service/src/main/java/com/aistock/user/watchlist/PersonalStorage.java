@@ -25,11 +25,14 @@ public class PersonalStorage {
  public static final int MAX_CSV_BYTES=131072;
  private static final ObjectMapper JSON=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
  private static final TypeReference<List<Trade>> TRADES=new TypeReference<>(){};
- public record PredictionRef(String predictionId,LocalDate originDate,String modelVersionId,String reason,Instant recordedAt){}
- public record Trade(int seq,String id,LocalDate date,int qty,int price,int fee,String note,boolean voided,PredictionRef prediction){
-  public Trade(String id,LocalDate date,int qty,int price,int fee){this(0,id,date,qty,price,fee,"",false,null);}
-  public Trade(String id,LocalDate date,int qty,int price,int fee,String note){this(0,id,date,qty,price,fee,note,false,null);}
-  public Trade(int seq,String id,LocalDate date,int qty,int price,int fee,String note,boolean voided){this(seq,id,date,qty,price,fee,note,voided,null);}
+ public record PredictionRef(String predictionId,LocalDate originDate,String modelVersionId,String reason,Instant recordedAt,Instant predictionCreatedAt,String linkKind){
+  public PredictionRef(String predictionId,LocalDate originDate,String modelVersionId,String reason,Instant recordedAt){this(predictionId,originDate,modelVersionId,reason,recordedAt,null,null);}
+ }
+ public record Trade(int seq,String id,LocalDate date,int qty,int price,int fee,String note,boolean voided,PredictionRef prediction,String tradeSource,String orderId,Instant orderCreatedAt,Instant filledAt){
+  public Trade(String id,LocalDate date,int qty,int price,int fee){this(0,id,date,qty,price,fee,"",false,null,null,null,null,null);}
+  public Trade(String id,LocalDate date,int qty,int price,int fee,String note){this(0,id,date,qty,price,fee,note,false,null,null,null,null,null);}
+  public Trade(int seq,String id,LocalDate date,int qty,int price,int fee,String note,boolean voided){this(seq,id,date,qty,price,fee,note,voided,null,null,null,null,null);}
+  public Trade(int seq,String id,LocalDate date,int qty,int price,int fee,String note,boolean voided,PredictionRef prediction){this(seq,id,date,qty,price,fee,note,voided,prediction,null,null,null,null);}
   public Trade{note=note==null?"":note;}
  }
  public record Batch(UUID requestId,int expected,List<Trade> rows){}
@@ -101,16 +104,24 @@ public class PersonalStorage {
   return labels(a);
  }
  public List<Trade> trades(Authentication a){return tradeRows(owner(a,false));}
- List<Trade> tradeRows(String id){
-  return db.query("SELECT t.seq_no,t.instrument_id,t.trade_date,t.qty,t.price_fen,t.fee_fen,t.note,(v.seq_no IS NOT NULL) AS voided,t.prediction_id,t.prediction_origin_date,t.prediction_model_version_id,t.prediction_reason,t.prediction_recorded_at FROM simulation_trade t LEFT JOIN simulation_trade_void v ON v.user_id=t.user_id AND v.seq_no=t.seq_no WHERE t.user_id=? ORDER BY t.seq_no",
-   (r,n)->new Trade(r.getInt("seq_no"),r.getString("instrument_id"),r.getDate("trade_date").toLocalDate(),r.getInt("qty"),r.getInt("price_fen"),r.getInt("fee_fen"),r.getString("note"),r.getBoolean("voided"),predictionRef(r)),id);
+ public List<Trade> tradeRows(String id){
+  return db.query("SELECT t.seq_no,t.instrument_id,t.trade_date,t.qty,t.price_fen,t.fee_fen,t.note,(v.seq_no IS NOT NULL) AS voided,t.prediction_id,t.prediction_origin_date,t.prediction_model_version_id,t.prediction_reason,t.prediction_recorded_at,t.prediction_created_at,t.prediction_link_kind,o.order_id,o.created_at AS order_created_at,o.filled_at AS order_filled_at FROM simulation_trade t LEFT JOIN simulation_trade_void v ON v.user_id=t.user_id AND v.seq_no=t.seq_no LEFT JOIN simulation_order o ON o.user_id=t.user_id AND o.filled_trade_seq=t.seq_no AND o.status='FILLED' WHERE t.user_id=? ORDER BY t.seq_no",
+   (r,n)->{
+    String orderId=r.getString("order_id");
+    var orderCreated=r.getTimestamp("order_created_at");
+    var orderFilled=r.getTimestamp("order_filled_at");
+    String source=orderId==null?"MANUAL":"ORDER";
+    return new Trade(r.getInt("seq_no"),r.getString("instrument_id"),r.getDate("trade_date").toLocalDate(),r.getInt("qty"),r.getInt("price_fen"),r.getInt("fee_fen"),r.getString("note"),r.getBoolean("voided"),predictionRef(r),source,orderId,orderCreated==null?null:orderCreated.toInstant(),orderFilled==null?null:orderFilled.toInstant());
+   },id);
  }
  private static PredictionRef predictionRef(java.sql.ResultSet r)throws java.sql.SQLException{
   String id=r.getString("prediction_id");
   if(id==null)return null;
   var origin=r.getDate("prediction_origin_date");
   var recorded=r.getTimestamp("prediction_recorded_at");
-  return new PredictionRef(id,origin==null?null:origin.toLocalDate(),r.getString("prediction_model_version_id"),r.getString("prediction_reason"),recorded==null?null:recorded.toInstant());
+  var created=r.getTimestamp("prediction_created_at");
+  String kind=r.getString("prediction_link_kind");
+  return new PredictionRef(id,origin==null?null:origin.toLocalDate(),r.getString("prediction_model_version_id"),r.getString("prediction_reason"),recorded==null?null:recorded.toInstant(),created==null?null:created.toInstant(),kind);
  }
  public Account account(Authentication a){return view(owner(a,false));}
  private Account view(String id){
@@ -143,7 +154,7 @@ public class PersonalStorage {
   }
   return view(id);
  }
- Long initialCash(String id){
+ public Long initialCash(String id){
   var values=db.query("SELECT initial_cash_fen FROM simulation_account WHERE user_id=?",(r,n)->nullableLong(r.getObject(1)),id);
   return values.isEmpty()?null:values.get(0);
  }
@@ -164,8 +175,9 @@ public class PersonalStorage {
  static boolean predictionIdValid(String id){return id!=null&&id.matches(UUID_PATTERN);}
  static boolean predictionValid(PredictionRef p,boolean allowUnfinished){
   if(p==null||!predictionIdValid(p.predictionId())||!reasonValid(p.reason()))return false;
+  if(p.linkKind()!=null&&!Set.of("BASIS","UNCERTAIN","POST_HOC").contains(p.linkKind()))return false;
   boolean complete=p.originDate()!=null&&p.modelVersionId()!=null&&p.recordedAt()!=null;
-  boolean empty=p.originDate()==null&&p.modelVersionId()==null&&p.recordedAt()==null;
+  boolean empty=p.originDate()==null&&p.modelVersionId()==null&&p.recordedAt()==null&&p.predictionCreatedAt()==null&&p.linkKind()==null;
   return (complete&&predictionIdValid(p.modelVersionId()))||(allowUnfinished&&empty);
  }
  static void validate(List<Trade> rows){validate(rows,null);}
@@ -191,7 +203,11 @@ public class PersonalStorage {
    if(t==null||t.id()==null||!t.id().matches("(SH|SZ)[0-9]{6}")||t.date()==null||t.date().isBefore(last)||t.date().isAfter(today)||
       t.qty()==0||t.price()<=0||t.fee()<0||!noteValid(t.note()))throw invalid();
    if(t.prediction()!=null&&!predictionValid(t.prediction(),true))throw invalid();
-   if(strict&&t.qty()>0&&t.qty()%100!=0)throw ruleViolation("买入数量须为 100 股整数倍："+t.id()+"，"+t.date()+"，本次 "+t.qty()+" 股");
+   if(strict&&t.qty()>0&&!BoardLotRules.validBuyQty(t.id(),t.qty())){
+    if(BoardLotRules.isStarBoard(t.id()))
+     throw ruleViolation("科创板买入须为 200 股起步，超出部分按 1 股递增："+t.id()+"，"+t.date()+"，本次 "+t.qty()+" 股");
+    throw ruleViolation("买入数量须为 100 股整数倍："+t.id()+"，"+t.date()+"，本次 "+t.qty()+" 股");
+   }
    if(currentDate==null||t.date().isAfter(currentDate)){currentDate=t.date();boughtToday.clear();}
    long held=holdings.getOrDefault(t.id(),0L);
    if(t.qty()>0){
@@ -223,7 +239,7 @@ public class PersonalStorage {
    if(t==null||t.seq()!=0||t.voided())throw invalid();
    PredictionRef p=t.prediction(), cleaned=null;
    if(p!=null){
-    if(!predictionIdValid(p.predictionId())||p.originDate()!=null||p.modelVersionId()!=null||p.recordedAt()!=null)throw invalid();
+    if(!predictionIdValid(p.predictionId())||p.originDate()!=null||p.modelVersionId()!=null||p.recordedAt()!=null||p.predictionCreatedAt()!=null||p.linkKind()!=null)throw invalid();
     cleaned=new PredictionRef(p.predictionId().toLowerCase(Locale.ROOT),null,null,cleanReason(p.reason()),null);
    }
    out.add(new Trade(0,t.id(),t.date(),t.qty(),t.price(),t.fee(),cleanNote(t.note()),false,cleaned));
@@ -289,9 +305,10 @@ public class PersonalStorage {
   int seq=all.size();
   for(var t:input){
    var p=t.prediction();
-   db.update("INSERT INTO simulation_trade(user_id,seq_no,request_id,instrument_id,trade_date,qty,price_fen,fee_fen,note,prediction_id,prediction_origin_date,prediction_model_version_id,prediction_reason,prediction_recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+   db.update("INSERT INTO simulation_trade(user_id,seq_no,request_id,instrument_id,trade_date,qty,price_fen,fee_fen,note,prediction_id,prediction_origin_date,prediction_model_version_id,prediction_reason,prediction_recorded_at,prediction_created_at,prediction_link_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
      id,++seq,req,t.id(),t.date(),t.qty(),t.price(),t.fee(),t.note(),
-     p==null?null:p.predictionId(),p==null?null:java.sql.Date.valueOf(p.originDate()),p==null?null:p.modelVersionId(),p==null?null:p.reason(),p==null?null:java.sql.Timestamp.from(p.recordedAt()));
+     p==null?null:p.predictionId(),p==null?null:java.sql.Date.valueOf(p.originDate()),p==null?null:p.modelVersionId(),p==null?null:p.reason(),p==null?null:java.sql.Timestamp.from(p.recordedAt()),
+     p==null||p.predictionCreatedAt()==null?null:java.sql.Timestamp.from(p.predictionCreatedAt()),p==null?null:p.linkKind());
   }
   return tradeRows(id);
  }
@@ -462,6 +479,9 @@ public class PersonalStorage {
   return stored.receipt();
  }
  private record OpenReservations(long frozenCashFen,Map<String,Long> frozenSellQty,int count,LocalDate dateLimit){}
+ public Map<String,Long> reservedForSale(java.util.UUID owner){
+  return Map.copyOf(openReservations(owner.toString()).frozenSellQty());
+ }
  private OpenReservations openReservations(String id){
   long[] frozen={0};int[] count={0};LocalDate[] limit={null};var sells=new HashMap<String,Long>();
   db.query("SELECT instrument_id,side,qty,reserve_cash_fen,submitted_date,target_date FROM simulation_order WHERE user_id=? AND status IN ('PENDING','NEEDS_REVIEW')",rs->{

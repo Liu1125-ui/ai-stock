@@ -5,6 +5,7 @@ import {
   backtestRun,backtestRuns,backtestStrategies,compareBacktests,createBacktestStrategy,runBacktest,
   type BacktestResult,type BacktestStrategy,type BacktestSummary,type Comparison,
 } from '../../api/backtest'
+import {listStrategies as listCustomStrategies,type StrategySummary as CustomStrategySummary} from '../../api/strategies'
 import {useAuthStore} from '../../stores/auth'
 import EquityChart from './EquityChart.vue'
 import {compareRuleLabel,executionRuleLabel,feePpmLabel,humanizeBacktestWarning,marketVersionLabel} from '../../components/versionLabel'
@@ -16,6 +17,7 @@ import {
 const auth=useAuthStore()
 const form=ref<StrategyForm>({...EMPTY_FORM})
 const strategies=ref<BacktestStrategy[]>([])
+const customStrategies=ref<CustomStrategySummary[]>([])
 const runs=ref<BacktestSummary[]>([])
 const result=ref<BacktestResult|null>(null)
 const comparison=ref<Comparison|null>(null)
@@ -74,10 +76,15 @@ async function loadAll(){
   loading.value=true
   error.value=''
   try {
-    const [strategyList,runList]=await Promise.all([backtestStrategies(),backtestRuns()])
+    const [strategyList,runList,customList]=await Promise.all([
+      backtestStrategies(),
+      backtestRuns(),
+      listCustomStrategies().catch(()=>[]),
+    ])
     if(current!==generation)return
     strategies.value=strategyList.items
     runs.value=runList.items
+    customStrategies.value=customList
   } catch(reason){if(current===generation)error.value=message(reason)}
   finally {if(current===generation)loading.value=false}
 }
@@ -196,6 +203,14 @@ onUnmounted(()=>{generation++})
             <option value="MACD_CROSS">MACD 趋势交叉（12/26/9）</option>
             <option value="RSI_REVERSION">RSI 超卖超买（14/30/70）</option>
             <option value="BOLL_BREAK">布林带反转（20/2）</option>
+            <option value="CUSTOM_STRATEGY">自定义策略回放</option>
+          </select>
+        </div>
+        <div v-if="form.kind==='CUSTOM_STRATEGY'" class="field">
+          <label for="bt-source-strategy">关联投资策略</label>
+          <select id="bt-source-strategy" v-model="form.sourceStrategyId">
+            <option value="">请选择已保存策略</option>
+            <option v-for="cs in customStrategies" :key="cs.strategyId" :value="cs.strategyId">{{cs.name}}（v{{cs.currentVersion}}）</option>
           </select>
         </div>
         <div class="field">

@@ -45,4 +45,33 @@ public class SimulationTradingCalendar {
   }catch(FeignException error){return Optional.empty();}
   catch(RuntimeException error){return Optional.empty();}
  }
+
+ /** 读取 [start, end] 范围内连续已确认的开市交易日列表；日历覆盖不足或不可用时返回空，不按工作日猜测。 */
+ public Optional<List<LocalDate>> fetchConfirmedOpenDates(LocalDate start,LocalDate end){
+  if(start==null||end==null||end.isBefore(start))return Optional.empty();
+  if(ChronoUnit.DAYS.between(start,end)>399)return Optional.empty();
+  if(token==null||token.isBlank())return Optional.empty();
+  try{
+   var reply=client.calendar(start.toString(),end.toString(),token);
+   if(reply==null||!"OK".equals(reply.code())||reply.data()==null)return Optional.empty();
+   var candidate=reply.data().candidate();
+   if(candidate==null||candidate.days()==null||candidate.days().isEmpty())return Optional.empty();
+   LocalDate previous=null;
+   boolean coveredStart=false;
+   boolean coveredEnd=false;
+   var openDates=new java.util.ArrayList<LocalDate>();
+   for(var day:candidate.days()){
+    if(day==null||day.date()==null||day.open()==null)return Optional.empty();
+    LocalDate date=LocalDate.parse(day.date());
+    if(previous!=null&&!previous.plusDays(1).equals(date))return Optional.empty();
+    previous=date;
+    if(date.equals(start))coveredStart=true;
+    if(date.equals(end))coveredEnd=true;
+    if(!date.isBefore(start)&&!date.isAfter(end)&&Boolean.TRUE.equals(day.open()))openDates.add(date);
+   }
+   if(!coveredStart||!coveredEnd)return Optional.empty();
+   return Optional.of(List.copyOf(openDates));
+  }catch(FeignException error){return Optional.empty();}
+  catch(RuntimeException error){return Optional.empty();}
+ }
 }

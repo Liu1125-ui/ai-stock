@@ -73,6 +73,16 @@ class SimulationOrderControllerTest {
   verify(orders).submit(eq(token),captor.capture());
   assertEquals(new SimulationOrders.OrderInput(orderId,"SH600030",1,100,1000),captor.getValue());
  }
+ @Test void acceptsOptionalPredictionLinkOnOrderSubmit()throws Exception{
+  String predId="33333333-3333-3333-3333-333333333333";
+  doReturn(order()).when(orders).submit(eq(token),any());
+  var body="{\"orderId\":\""+orderId+"\",\"instrumentId\":\"SH600030\",\"side\":1,\"qty\":100,\"limitPriceFen\":1000,\"predictionId\":\""+predId+"\",\"predictionReason\":\"参考五日预测\"}";
+  mvc.perform(post("/api/v1/users/me/simulation-orders").principal(token).contentType(MediaType.APPLICATION_JSON).content(body))
+    .andExpect(status().isOk());
+  var captor=ArgumentCaptor.forClass(SimulationOrders.OrderInput.class);
+  verify(orders).submit(eq(token),captor.capture());
+  assertEquals(new SimulationOrders.OrderInput(orderId,"SH600030",1,100,1000,predId,"参考五日预测"),captor.getValue());
+ }
  @Test void rejectsMalformedOrUnexpectedFieldsWithoutCallingService()throws Exception{
   String valid="\"orderId\":\""+orderId+"\",\"instrumentId\":\"SH600030\",\"side\":1,\"qty\":100,\"limitPriceFen\":1000";
   for(String body:List.of(

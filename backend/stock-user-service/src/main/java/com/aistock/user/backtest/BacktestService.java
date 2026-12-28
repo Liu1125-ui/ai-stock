@@ -61,9 +61,18 @@ public class BacktestService {
     private final BacktestCoverageClient marketCoverage;
     private final String token;
     private BacktestIndexClient indexClient;
+    private com.aistock.user.strategy.StrategyService strategyService;
+    private com.aistock.user.strategy.StrategySnapshotClient snapshotClient;
 
     @Autowired(required=false)
     public void setIndexClient(BacktestIndexClient indexClient){this.indexClient=indexClient;}
+
+    @Autowired(required=false)
+    public void setStrategyDeps(com.aistock.user.strategy.StrategyService strategyService,
+                                com.aistock.user.strategy.StrategySnapshotClient snapshotClient){
+        this.strategyService=strategyService;
+        this.snapshotClient=snapshotClient;
+    }
 
     @Autowired
     public BacktestService(JdbcTemplate db,PlatformTransactionManager manager,ObjectMapper mapper,Clock clock,
@@ -75,7 +84,7 @@ public class BacktestService {
     }
 
     private record StoredRun(String requestHash,BacktestResult result){}
-    private record MarketData(List<BacktestEngine.Bar> bars,String versionId,String hash){}
+    private record MarketData(List<BacktestEngine.Bar> bars,List<BigDecimal> amountsYuan,String versionId,String hash){}
     private record CompareField(String key,String label,Function<BacktestResult,String> value){}
 
     // ---------- 25 策略配置 ----------
@@ -127,8 +136,24 @@ public class BacktestService {
         LocalDate start=LocalDate.parse(strategy.startDate()),end=LocalDate.parse(strategy.endDate());
         boolean useExt=!"BUY_HOLD".equals(strategy.kind())&&!"DUAL_MA".equals(strategy.kind())||strategy.parameters().hasRiskControls();
         String ruleVersion=useExt?RULE_VERSION_EXT:RULE_VERSION;
+        com.aistock.user.strategy.StrategyDomainRecords.ConditionTree customTree=null;
+        com.aistock.user.strategy.StrategyDomainRecords.ExitPlanConfig customExit=null;
+        if ("CUSTOM_STRATEGY".equals(strategy.kind())){
+            if(strategyService==null||strategy.parameters().sourceStrategyId()==null)
+                throw strategyInvalid("未找到关联的自定义投资策略");
+            var src=strategyService.getStrategy(owner,strategy.parameters().sourceStrategyId());
+            customTree=src.conditionTree();
+            customExit=src.exitPlan();
+            requestHash=sha256(requestHash+"|v"+src.currentVersion()+"|"+jsonWrite(customTree)+"|"+jsonWrite(customExit));
+            stored=findRunRecord(owner,runId);
+            if(stored!=null){
+                if(stored.requestHash().equals(requestHash))return stored.result();
+                throw conflict("回测编号已用于不同请求，请生成新编号后重试");
+            }
+        }
+        final String effectiveRequestHash=requestHash;
         BacktestEngine.Config config=new BacktestEngine.Config(strategy.kind(),start,end,strategy.initialCapitalFen(),
-                strategy.fees(),strategy.parameters(),strategy.instrumentId(),useExt);
+                strategy.fees(),strategy.parameters(),strategy.instrumentId(),useExt,customTree,customExit,market.amountsYuan());
         BacktestEngine.Output output=BacktestEngine.run(config,market.bars());
         BacktestCoverage coverage=loadCoverage(strategy,market.versionId());
         var benchmark=loadBenchmark(strategy,output.equityCurve(),output.metrics().totalReturnPercent());
@@ -140,12 +165,12 @@ public class BacktestService {
             lockAccount(owner);
             StoredRun raced=findRunRecord(owner,runId);
             if(raced!=null){
-                if(raced.requestHash().equals(requestHash))return raced.result();
+                if(raced.requestHash().equals(effectiveRequestHash))return raced.result();
                 throw conflict("回测编号已用于不同请求，请生成新编号后重试");
             }
             try{
                 db.update("INSERT INTO backtest_run(user_id,run_id,strategy_id,request_hash,strategy_json,result_json,created_at) VALUES (?,?,?,?,?,?,?)",
-                        owner.toString(),runId.toString(),strategyId.toString(),requestHash,jsonWrite(strategy),jsonWrite(result),
+                        owner.toString(),runId.toString(),strategyId.toString(),effectiveRequestHash,jsonWrite(strategy),jsonWrite(result),
                         java.sql.Timestamp.from(now));
             }catch(org.springframework.dao.DuplicateKeyException error){
                 throw conflict("回测编号已用于不同请求，请生成新编号后重试");
@@ -191,6 +216,9 @@ public class BacktestService {
                 new CompareField("stampPpm","印花税（ppm）",r->Integer.toString(r.strategy().fees().stampPpm())),
                 new CompareField("transferPpm","过户费（ppm）",r->Integer.toString(r.strategy().fees().transferPpm())),
                 new CompareField("slippagePpm","滑点（ppm）",r->Integer.toString(r.strategy().fees().slippagePpm())),
+                new CompareField("positionRatioPpm","仓位比例（ppm）",r->r.strategy().parameters().positionRatioPpm()==null?"1000000":Integer.toString(r.strategy().parameters().positionRatioPpm())),
+                new CompareField("benchmarkIndexId","基准指数",r->r.benchmarkIndexId()==null?"NONE":r.benchmarkIndexId()),
+                new CompareField("dataVersionId","行情快照版本",r->r.dataVersionId()==null?"UNKNOWN":r.dataVersionId()),
                 new CompareField("executionRuleVersion","成交规则版本",BacktestResult::executionRuleVersion));
         List<CompareDifference> differences=new ArrayList<>();
         for(CompareField field:fields){
@@ -235,8 +263,8 @@ public class BacktestService {
         String name=input.name()==null?null:input.name().strip();
         if(name==null||name.isEmpty()||name.length()>40)throw strategyInvalid("策略名称须为 1 至 40 个字符");
         String kind=input.kind();
-        if(!Set.of("BUY_HOLD","DUAL_MA","MACD_CROSS","RSI_REVERSION","BOLL_BREAK").contains(kind))
-            throw strategyInvalid("策略类型仅支持买入持有、双均线、MACD、RSI 或 BOLL");
+        if(!Set.of("BUY_HOLD","DUAL_MA","MACD_CROSS","RSI_REVERSION","BOLL_BREAK","CUSTOM_STRATEGY").contains(kind))
+            throw strategyInvalid("策略类型仅支持买入持有、双均线、MACD、RSI、BOLL 或自定义策略回放");
         if(input.instrumentId()==null||!input.instrumentId().matches("(SH|SZ)[0-9]{6}"))throw strategyInvalid("标的须为沪深股票代码（如 SH600030）");
         LocalDate start=parseDate(input.startDate(),"开始日期");
         LocalDate end=parseDate(input.endDate(),"结束日期");
@@ -284,6 +312,10 @@ public class BacktestService {
             int ob=params.overbought()==null?70:params.overbought();
             if(period<2||period>60||os<5||ob>95||os>=ob)throw strategyInvalid("RSI 参数须满足周期 2–60，5 ≤ 超卖 < 超买 ≤ 95");
             normalized=new StrategyParameters(null,null,null,null,null,period,os,ob,null,null,stopLoss,takeProfit,trailing,posRatio);
+        }else if("CUSTOM_STRATEGY".equals(kind)){
+            if(params.sourceStrategyId()==null||params.sourceStrategyId().isBlank())
+                throw strategyInvalid("自定义策略回放须指定 sourceStrategyId");
+            normalized=new StrategyParameters(null,null,null,null,null,null,null,null,null,null,stopLoss,takeProfit,trailing,posRatio,params.sourceStrategyId());
         }else{
             int period=params.bollPeriod()==null?20:params.bollPeriod();
             int k=params.bollK()==null?2:params.bollK();
@@ -341,6 +373,25 @@ public class BacktestService {
         LocalDate start=LocalDate.parse(strategy.startDate()),end=LocalDate.parse(strategy.endDate());
         LocalDate from=start.minusDays(600);
         if(from.isBefore(LocalDate.of(1990,1,1)))from=LocalDate.of(1990,1,1);
+        if("CUSTOM_STRATEGY".equals(strategy.kind())&&snapshotClient!=null){
+            try{
+                var reply=snapshotClient.series(strategy.instrumentId(),from.toString(),end.toString(),token);
+                if(reply!=null&&"OK".equals(reply.code())&&reply.data()!=null&&"AVAILABLE".equals(reply.data().state())&&reply.data().bars()!=null){
+                    var bars=new ArrayList<BacktestEngine.Bar>();
+                    var amts=new ArrayList<BigDecimal>();
+                    for(var sb:reply.data().bars()){
+                        if(sb==null||sb.date()==null||sb.tradeStatus()!=1)continue;
+                        Long open=priceFen(sb.open()),close=priceFen(sb.close());
+                        if(open==null||close==null)continue;
+                        bars.add(new BacktestEngine.Bar(LocalDate.parse(sb.date()),open,close,priceFen(sb.high()),priceFen(sb.low())));
+                        BigDecimal amt=null;
+                        try{if(sb.amountYuan()!=null&&!sb.amountYuan().isBlank())amt=new BigDecimal(sb.amountYuan().trim());}catch(NumberFormatException ignored){}
+                        amts.add(amt);
+                    }
+                    if(!bars.isEmpty())return new MarketData(List.copyOf(bars),List.copyOf(amts),reply.data().versionId(),hashBars(bars));
+                }
+            }catch(RuntimeException ignored){/* Fallback to raw-daily below */}
+        }
         RawDailyClient.RawDaily data;
         try{
             var reply=raw.rawDaily(strategy.instrumentId(),from.toString(),end.toString(),token);
@@ -364,7 +415,7 @@ public class BacktestService {
         }
         if(normalized.isEmpty())throw dataInsufficient("所选区间内没有正常交易日行情，无法回测");
         List<BacktestEngine.Bar> bars=List.copyOf(normalized.values());
-        return new MarketData(bars,data.versionId(),hashBars(bars));
+        return new MarketData(bars,null,data.versionId(),hashBars(bars));
     }
 
     private BacktestCoverage loadCoverage(BacktestStrategy strategy,String dataVersionId){
@@ -435,6 +486,9 @@ public class BacktestService {
                     .append('|').append(p.bollPeriod()).append('|').append(p.bollK())
                     .append('|').append(p.stopLossPpm()).append('|').append(p.takeProfitPpm())
                     .append('|').append(p.trailingStopPpm()).append('|').append(p.positionRatioPpm());
+            if(p.sourceStrategyId()!=null&&!p.sourceStrategyId().isBlank()){
+                canonical.append('|').append(p.sourceStrategyId());
+            }
         }
         return sha256(canonical.toString());
     }

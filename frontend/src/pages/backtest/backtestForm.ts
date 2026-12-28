@@ -21,6 +21,7 @@ export interface StrategyForm{
   takeProfitPct?:string
   trailingStopPct?:string
   positionRatioPct?:string
+  sourceStrategyId?:string
 }
 
 export const EMPTY_FORM:StrategyForm={
@@ -102,8 +103,10 @@ export function validateStrategyForm(form:StrategyForm):FormError[]{
   const errors:FormError[]=[]
   const name=form.name.trim()
   if(!name||name.length>40)errors.push(fail('name','策略名称须为 1 至 40 个字符。'))
-  if(form.kind!=='BUY_HOLD'&&form.kind!=='DUAL_MA'&&form.kind!=='MACD_CROSS'&&form.kind!=='RSI_REVERSION'&&form.kind!=='BOLL_BREAK')
+  if(form.kind!=='BUY_HOLD'&&form.kind!=='DUAL_MA'&&form.kind!=='MACD_CROSS'&&form.kind!=='RSI_REVERSION'&&form.kind!=='BOLL_BREAK'&&form.kind!=='CUSTOM_STRATEGY')
     errors.push(fail('kind','策略类型不支持。'))
+  if(form.kind==='CUSTOM_STRATEGY'&&!(form.sourceStrategyId??'').trim())
+    errors.push(fail('sourceStrategyId','请选择要回放的「我的投资策略」。'))
   if(!/^(SH|SZ)[0-9]{6}$/.test(form.instrumentId.trim().toUpperCase()))errors.push(fail('instrumentId','标的须为沪深股票代码（如 SH600030）。'))
   const start=form.startDate.trim(),end=form.endDate.trim()
   const startOk=/^\d{4}-\d{2}-\d{2}$/.test(start),endOk=/^\d{4}-\d{2}-\d{2}$/.test(end)
@@ -182,7 +185,9 @@ export function toStrategyInput(form:StrategyForm,strategyId:string):StrategyInp
         ?{shortWindow:null,longWindow:null,rsiPeriod:14,oversold:30,overbought:70}
         :form.kind==='BOLL_BREAK'
           ?{shortWindow:null,longWindow:null,bollPeriod:20,bollK:2}
-          :{shortWindow:null,longWindow:null}
+          :form.kind==='CUSTOM_STRATEGY'
+            ?{shortWindow:null,longWindow:null,sourceStrategyId:(form.sourceStrategyId??'').trim()||null}
+            :{shortWindow:null,longWindow:null}
   const stopLossPpm=pctToPpm(form.stopLossPct)
   const takeProfitPpm=pctToPpm(form.takeProfitPct)
   const trailingStopPpm=pctToPpm(form.trailingStopPct)
@@ -227,10 +232,11 @@ export function toStrategyForm(strategy:BacktestStrategy):StrategyForm{
     takeProfitPct:strategy.parameters.takeProfitPpm==null?'':ppmToPercent(strategy.parameters.takeProfitPpm),
     trailingStopPct:strategy.parameters.trailingStopPpm==null?'':ppmToPercent(strategy.parameters.trailingStopPpm),
     positionRatioPct:strategy.parameters.positionRatioPpm==null?'':ppmToPercent(strategy.parameters.positionRatioPpm),
+    sourceStrategyId:strategy.parameters.sourceStrategyId??'',
   }
 }
 
-export const KIND_LABEL:Record<StrategyKind,string>={BUY_HOLD:'买入持有',DUAL_MA:'双均线',MACD_CROSS:'MACD 趋势交叉',RSI_REVERSION:'RSI 超卖超买',BOLL_BREAK:'布林带反转'}
+export const KIND_LABEL:Record<StrategyKind,string>={BUY_HOLD:'买入持有',DUAL_MA:'双均线',MACD_CROSS:'MACD 趋势交叉',RSI_REVERSION:'RSI 超卖超买',BOLL_BREAK:'布林带反转',CUSTOM_STRATEGY:'自定义策略回放'}
 
 /** 胜率在无平仓时为空，展示为「暂无数据」而不是 0。 */
 export function winRateLabel(winRatePercent:string|null):string{

@@ -34,14 +34,32 @@ public class SimulationOrderController {
  @PostMapping
  public ApiResponse<?> submit(Authentication auth,HttpServletRequest request){
   owner(auth);noQuery(request);
-  var node=body(request,Set.of("orderId","instrumentId","side","qty","limitPriceFen"));
+  var node=bodyWithOptional(request,Set.of("orderId","instrumentId","side","qty","limitPriceFen"),Set.of("predictionId","predictionReason","strategyId","strategySignalId","budgetSide"));
   var side=integral(node.get("side"),"side");
   if(side!=1&&side!=-1)throw malformed();
   var qty=integral(node.get("qty"),"qty");
   if(qty<=0)throw malformed();
   var limit=integral(node.get("limitPriceFen"),"limitPriceFen");
   if(limit<=0)throw malformed();
-  return ok(orders.submit(auth,new SimulationOrders.OrderInput(uuid(text(node,"orderId")),text(node,"instrumentId"),side,qty,limit)),request);
+  String predictionId=null,predictionReason=null,strategyId=null,strategySignalId=null,budgetSide=null;
+  if(node.has("predictionId")&&!node.get("predictionId").isNull()){
+   predictionId=uuid(text(node,"predictionId")).toString();
+  }
+  if(node.has("predictionReason")&&!node.get("predictionReason").isNull()){
+   predictionReason=text(node,"predictionReason");
+  }
+  if(node.has("strategyId")&&!node.get("strategyId").isNull()){
+   strategyId=uuid(text(node,"strategyId")).toString();
+  }
+  if(node.has("strategySignalId")&&!node.get("strategySignalId").isNull()){
+   strategySignalId=uuid(text(node,"strategySignalId")).toString();
+  }
+  if(node.has("budgetSide")&&!node.get("budgetSide").isNull()){
+   String rawSide=text(node,"budgetSide").trim().toUpperCase();
+   if(!"LEFT".equals(rawSide)&&!"RIGHT".equals(rawSide))throw malformed();
+   budgetSide=rawSide;
+  }
+  return ok(orders.submit(auth,new SimulationOrders.OrderInput(uuid(text(node,"orderId")),text(node,"instrumentId"),side,qty,limit,predictionId,predictionReason,strategyId,strategySignalId,budgetSide)),request);
  }
  @PostMapping("/cancel")
  public ApiResponse<?> cancel(Authentication auth,HttpServletRequest request){
@@ -55,6 +73,9 @@ public class SimulationOrderController {
   return ok(orders.settleMine(auth),request);
  }
  private JsonNode body(HttpServletRequest request,Set<String> fields){
+  return bodyWithOptional(request,fields,Set.of());
+ }
+ private JsonNode bodyWithOptional(HttpServletRequest request,Set<String> required,Set<String> optional){
   try{
    var bytes=request.getInputStream().readNBytes(MAX_BODY_BYTES+1);
    if(bytes.length>MAX_BODY_BYTES)throw new BusinessException("PAYLOAD_TOO_LARGE","请求体超过大小限制",HttpStatus.PAYLOAD_TOO_LARGE);
@@ -62,7 +83,10 @@ public class SimulationOrderController {
    if(node==null||!node.isObject())throw malformed();
    var names=new HashSet<String>();
    node.fieldNames().forEachRemaining(names::add);
-   if(!names.equals(fields))throw malformed();
+   if(!names.containsAll(required))throw malformed();
+   var allowed=new HashSet<String>(required);
+   allowed.addAll(optional);
+   if(!allowed.containsAll(names))throw malformed();
    return node;
   }catch(BusinessException error){throw error;}
   catch(Exception error){throw malformed();}

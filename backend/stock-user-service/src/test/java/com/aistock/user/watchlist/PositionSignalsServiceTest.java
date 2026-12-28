@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.aistock.common.ApiResponse;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.aistock.user.position.PositionRecords.PositionBook;
 import com.aistock.user.position.PositionRecords.PositionView;
 import com.aistock.user.position.PositionService;
@@ -121,5 +124,23 @@ class PositionSignalsServiceTest {
         assertTrue(resp.marketUnavailable());
         assertEquals(1, resp.items().size());
         assertEquals("UNAVAILABLE", resp.items().get(0).level());
+    }
+
+    @Test
+    void deserializesMarketBatchPayloadWithStrictObjectMapperAndExtraBreakdownField() throws Exception {
+        // Matches SecurityConfiguration.securityMapper() where FAIL_ON_UNKNOWN_PROPERTIES remains enabled.
+        ObjectMapper strictMapper = new ObjectMapper().findAndRegisterModules()
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        String payload = """
+                {"code":"OK","message":"成功","data":{"state":"DONE","tradeDate":"2026-12-25","basisNote":"RAW","items":{"SH600004":{"instrumentId":"SH600004","name":"白云机场","board":"MAIN","stCurrentName":false,"tradeDate":"2026-12-25","participated":true,"excludeReason":null,"close":"8.11","ret1d":"0.0000","ret5d":"-0.8557","ret10d":"-0.2460","ret20d":"0.2472","ret60d":"6.9921","avgAmount5Yuan":"53984066.23","volRatio5v20":"0.4564","ma5":"8.134","ma10":"8.163","ma20":"8.109","ma60":"8.0327","dif":"0.0162","dea":"0.0248","macd":"-0.0173","rsi14":"49.3546","highClose20":"8.29","highClose60":"8.34","drawdown20Pct":"2.1713","drawdown60Pct":"2.7578","abnormalJump":false,"recentJumpDate":null,"momentumScore":43,"breakdown":{"trend":25,"shortMomentum":0,"position":10,"volumePrice":8},"tier":"NORMAL","positiveTags":["近20日上涨"],"riskTags":[],"weakTags":[]}}}}
+                """;
+        ApiResponse<MomentumSignalsClient.BatchResponse> parsed = strictMapper.readValue(
+                payload, new TypeReference<ApiResponse<MomentumSignalsClient.BatchResponse>>() {});
+        assertEquals("OK", parsed.code());
+        assertEquals("DONE", parsed.data().state());
+        var stock = parsed.data().items().get("SH600004");
+        assertNotNull(stock);
+        assertEquals("白云机场", stock.name());
+        assertEquals("8.11", stock.close());
     }
 }

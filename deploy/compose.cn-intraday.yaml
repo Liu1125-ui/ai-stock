@@ -1,0 +1,18 @@
+services:
+  cn-intraday-quote:
+    image: aistock/hk-daily:watch1220
+    command: ["python", "-Bu", "/app/futu_cn_bid.py"]
+    environment:
+      CN_OPEND_HOST: ${CN_OPEND_HOST:-host.docker.internal}
+      CN_OPEND_PORT: "${CN_OPEND_PORT:-11111}"
+    volumes:
+      - ../scripts/futu_cn_bid.py:/app/futu_cn_bid.py:ro
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop: [ALL]
+  stock-user-service:
+    environment:
+      AISTOCK_SIMULATION_ORDERS_INTRADAY_QUOTE_URL: http://cn-intraday-quote:8080

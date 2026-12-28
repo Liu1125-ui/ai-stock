@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import InfoTip from '../../components/InfoTip.vue'
 import PageState from '../../components/PageState.vue'
@@ -21,22 +21,40 @@ const data = ref<PositionSignalsResponse | null>(null)
 const loading = ref(false)
 const error = ref('')
 let seq = 0
+let pollTimer: number | null = null
+let pollCount = 0
+const MAX_POLLS = 20
 
-watch(
-  () => props.initialSource,
-  (next) => {
-    if (next && next !== source.value) source.value = next
-  },
-)
+function stopPolling() {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
 
-async function load() {
+onUnmounted(stopPolling)
+
+async function load(isPoll = false) {
   if (!props.owner) return
+  if (!isPoll) {
+    stopPolling()
+    pollCount = 0
+  }
   const turn = ++seq
   loading.value = true
   error.value = ''
   try {
     const resp = await fetchPositionSignals(source.value)
-    if (turn === seq) data.value = resp
+    if (turn === seq) {
+      data.value = resp
+      if (resp.marketUnavailable && pollCount < MAX_POLLS) {
+        pollCount++
+        stopPolling()
+        pollTimer = window.setTimeout(() => void load(true), 3000)
+      } else {
+        stopPolling()
+      }
+    }
   } catch (e) {
     if (turn === seq) error.value = (e as Error).message || '持仓卖出信号读取失败，请重试。'
   } finally {
@@ -95,7 +113,7 @@ function openAlertDraft(item: HoldingSignal) {
           <template v-if="data?.tradeDate"> · 行情截至 {{ data.tradeDate }}</template>
         </p>
       </div>
-      <button type="button" class="btn-outline" :disabled="loading" @click="load">
+      <button type="button" class="btn-outline" :disabled="loading" @click="load()">
         {{ loading ? '核对中…' : '刷新信号' }}
       </button>
     </div>
@@ -108,12 +126,12 @@ function openAlertDraft(item: HoldingSignal) {
 
     <p v-if="data?.marketUnavailable" role="status" class="warn-strip">
       {{ data.marketMessage }}
-      <button type="button" class="inline-btn" @click="load">重试</button>
+      <button type="button" class="inline-btn" @click="load()">重试</button>
     </p>
-    <PageState v-if="error && !data" kind="error" :message="error" action-label="重试" @action="load" />
+    <PageState v-if="error && !data" kind="error" :message="error" action-label="重试" @action="load()" />
     <p v-else-if="error" role="alert" class="warn-strip">
       {{ error }}
-      <button type="button" class="inline-btn" @click="load">重试</button>
+      <button type="button" class="inline-btn" @click="load()">重试</button>
     </p>
 
     <PageState v-if="loading && !data" kind="loading" message="正在核对持仓与最新日线指标…" />

@@ -163,7 +163,7 @@ it('submits integer amounts and ppm rates when the form is valid',async()=>{
     const body=vi.mocked(api.createBacktestStrategy).mock.calls[0]?.[0]
     expect(body?.initialCapitalFen).toBe(1_000_000)
     expect(body?.instrumentId).toBe('SH600030')
-    expect(body?.fees).toEqual({commissionPpm:250,minCommissionFen:500,stampPpm:5000,transferPpm:10,slippagePpm:200})
+    expect(body?.fees).toEqual({commissionPpm:250,minCommissionFen:500,stampPpm:500,transferPpm:10,slippagePpm:200})
     expect(body?.parameters).toEqual({shortWindow:null,longWindow:null})
   } finally {wrapper.unmount()}
 })
