@@ -38,6 +38,8 @@ class AiUsageMaasClientTest {
         public JsonNode generateQuestion(String question, Map<String, String> facts) { return handle(facts, question); }
         public JsonNode generatePortfolioQuestion(String question, Map<String, String> facts) { return handle(facts, question); }
 
+        public JsonNode generateStrategyExplanation(Map<String, String> facts) { return handle(facts, null); }
+
         private JsonNode handle(Map<String, String> facts, String question) {
             lastFacts = facts;
             lastQuestion = question;
@@ -65,13 +67,14 @@ class AiUsageMaasClientTest {
         fake.usage = new MaasClient.TokenUsage(11, 7, 18);
         var client = new AiUsageMaasClient(fake, recorder);
         List<String> kinds = List.of(AiUsageRecords.PREDICTION_EXPLANATION, AiUsageRecords.COMPARISON_EXPLANATION,
-                AiUsageRecords.STOCK_ANALYSIS, AiUsageRecords.STOCK_QUESTION, AiUsageRecords.PORTFOLIO_QUESTION);
+                AiUsageRecords.STOCK_ANALYSIS, AiUsageRecords.STOCK_QUESTION, AiUsageRecords.PORTFOLIO_QUESTION, AiUsageRecords.STRATEGY_EXPLANATION);
         List<Runnable> calls = List.of(
                 () -> client.generate(Map.of("FACT", "v")),
                 () -> client.generateComparison(Map.of("FACT", "v")),
                 () -> client.generateAnalysis(Map.of("FACT", "v")),
                 () -> client.generateQuestion("question-safe", Map.of("FACT", "v")),
-                () -> client.generatePortfolioQuestion("question-safe", Map.of("FACT", "v")));
+                () -> client.generatePortfolioQuestion("question-safe", Map.of("FACT", "v")),
+                () -> client.generateStrategyExplanation(Map.of("FACT", "v")));
         for (int i = 0; i < kinds.size(); i++) {
             try (var attempt = recorder.attempt(kinds.get(i), "model-safe")) {
                 calls.get(i).run();

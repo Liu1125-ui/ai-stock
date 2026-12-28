@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;import java.util.*;import org.spr
  private final ForecastService service;private final ForecastRepository records;private final ObjectMapper mapper;
  public ForecastController(ForecastService service,ForecastRepository records,ObjectMapper mapper){this.service=service;this.records=records;this.mapper=mapper;}
  @PostMapping("/api/v1/predictions") public ApiResponse<?> create(Authentication auth,HttpServletRequest r){var user=user(auth);return ok(service.create(user,read(r)),r);}
- @GetMapping("/api/v1/predictions") public ApiResponse<?> list(Authentication auth,@RequestParam(defaultValue="1")int page,HttpServletRequest r){return ok(records.list(user(auth),page),r);}
+ @GetMapping("/api/v1/predictions") public ApiResponse<?> list(Authentication auth,@RequestParam(defaultValue="1")int page,@RequestParam(required=false)String instrumentId,HttpServletRequest r){return ok(records.list(user(auth),page,instrumentId),r);}
  @GetMapping("/api/v1/predictions/scorecard")
  public ApiResponse<?> scorecard(Authentication auth,HttpServletRequest r){
   return ok(records.scorecard(user(auth)),r);

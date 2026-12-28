@@ -13,6 +13,11 @@ class QuestionFactsTest {
   assertTrue(v.get("CLOSE_VS_MA5").contains("高于MA5"));
   assertTrue(v.get("MACD_SUMMARY").contains("红柱"));
   assertTrue(v.get("RSI_ZONE_DETAIL").contains("偏强中性区"));
+  cf.put("DIF","0.123456789012").put("DEA","-0.080012345678");
+  var rounded=QuestionFacts.build(s,"MACD?","test",QuestionSamples.M).values().get("MACD_SUMMARY");
+  assertTrue(rounded.contains("DIF（0.1235）"),rounded);
+  assertTrue(rounded.contains("DEA（-0.08）"),rounded);
+  cf.put("DIF","0.12").put("DEA","0.08");
   assertTrue(v.get("PRED_PEAK_DAY").contains("第4日"));
   assertTrue(v.get("PRED_TROUGH_DAY").contains("第2日"));
   assertTrue(v.get("PRED_END_VS_ORIGIN").contains("第5日"));

@@ -75,7 +75,7 @@ public final class QuestionFacts {
   if(dif!=null&&dea!=null&&macd!=null){
    String bar=macd.signum()>0?"红柱（正值）":macd.signum()<0?"绿柱（负值）":"零值附近";
    String axis=dif.signum()>0&&dea.signum()>0?"且双线位于零轴上方":dif.signum()<0&&dea.signum()<0?"且双线位于零轴下方":"且双线跨零轴分布";
-   f.put("MACD_SUMMARY","DIF（"+dif.toPlainString()+"）"+rel(dif,dea)+"DEA（"+dea.toPlainString()+"），MACD呈"+bar+axis+"；单日快照不能确认交叉事件");
+   f.put("MACD_SUMMARY","DIF（"+fmtNum(dif,4)+"）"+rel(dif,dea)+"DEA（"+fmtNum(dea,4)+"），MACD呈"+bar+axis+"；单日快照不能确认交叉事件");
   }
   BigDecimal rsi=leadingDecimal(f.get("RSI14"));
   if(rsi!=null&&rsi.signum()>=0&&rsi.compareTo(HUNDRED)<=0){
@@ -119,6 +119,10 @@ public final class QuestionFacts {
  private static BigDecimal positiveDecimal(String text){
   BigDecimal d=leadingDecimal(text);
   return d!=null&&d.signum()>0?d:null;
+ }
+ private static String fmtNum(BigDecimal v,int scale){
+  BigDecimal r=v.setScale(scale,RoundingMode.HALF_UP).stripTrailingZeros();
+  return r.signum()==0?"0":r.toPlainString();
  }
  private static String rel(BigDecimal a,BigDecimal b){int c=a.compareTo(b);return c>0?"高于":c<0?"低于":"等于";}
  private static String pctDiff(BigDecimal a,BigDecimal b){

@@ -41,7 +41,9 @@ public class SecurityConfiguration {
         var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/api/**",cors);
         var handler=new CsrfTokenRequestAttributeHandler();handler.setCsrfRequestAttributeName("_csrf");
         http.cors(config->config.configurationSource(source))
-                .csrf(config->config.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler).ignoringRequestMatchers("/internal/**"))
+                .csrf(config->config.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler)
+                        .sessionAuthenticationStrategy(new org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy())
+                        .ignoringRequestMatchers("/internal/**"))
                 .sessionManagement(config->config.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(config->config.disable()).httpBasic(config->config.disable()).logout(config->config.disable())
                 .requestCache(config->config.disable())

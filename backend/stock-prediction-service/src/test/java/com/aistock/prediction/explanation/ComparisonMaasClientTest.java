@@ -23,7 +23,7 @@ class ComparisonMaasClientTest {
    try {
     var c=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat",mode.equals("v41")?"deepseek-v4.1-flash-1017":"deepseek-v4-flash","private",true,m,Duration.ofSeconds(2),true);
     if(mode.equals("v41")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertEquals(2400,captured.get().path("max_tokens").asInt());assertFalse(captured.get().has("thinking"));}
-    else if(mode.equals("ok")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertTrue(captured.get().path("messages").get(0).path("content").asText().contains("RETURN_RELATIONS"));assertEquals("disabled",captured.get().path("thinking").path("type").asText());assertEquals(1200,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));}
+    else if(mode.equals("ok")){assertTrue(c.generateComparison(facts()).has("paragraphs"));assertTrue(captured.get().path("messages").get(0).path("content").asText().contains("RETURN_RELATIONS"));assertEquals("disabled",captured.get().path("thinking").path("type").asText());assertEquals(2400,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));}
     else {var ex=assertThrows(BusinessException.class,()->c.generateComparison(facts()));assertEquals("AI_OUTPUT_INVALID",ex.code(),mode);}
    }finally{server.stop(0);}
   }

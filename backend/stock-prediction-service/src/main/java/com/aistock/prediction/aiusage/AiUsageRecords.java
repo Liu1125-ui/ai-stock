@@ -14,8 +14,9 @@ public final class AiUsageRecords {
     public static final String STOCK_QUESTION = "STOCK_QUESTION";
     public static final String PORTFOLIO_QUESTION = "PORTFOLIO_QUESTION";
     public static final String QUICK_COMPARISON = "QUICK_COMPARISON";
+    public static final String STRATEGY_EXPLANATION = "STRATEGY_EXPLANATION";
     public static final List<String> KINDS = List.of(STOCK_ANALYSIS, PREDICTION_EXPLANATION, COMPARISON_EXPLANATION,
-            STOCK_QUESTION, PORTFOLIO_QUESTION, QUICK_COMPARISON);
+            STOCK_QUESTION, PORTFOLIO_QUESTION, QUICK_COMPARISON, STRATEGY_EXPLANATION);
     public static final Set<String> KIND_SET = Set.copyOf(KINDS);
 
     public static final String SUCCESS = "SUCCESS";

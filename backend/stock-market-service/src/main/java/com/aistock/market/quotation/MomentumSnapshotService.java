@@ -21,6 +21,8 @@ import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -97,6 +99,15 @@ public class MomentumSnapshotService {
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    public void warmUp() {
+        try {
+            current();
+        } catch (Throwable ignored) {
+            // Non-blocking best-effort warm-up at startup.
+        }
+    }
+
     @PreDestroy
     void close() {
         worker.shutdownNow();
@@ -125,20 +136,16 @@ public class MomentumSnapshotService {
             } catch (RuntimeException dbError) {
                 log.warn("Momentum snapshot persistence skipped: {}", dbError.getClass().getSimpleName());
             }
-        } catch (RuntimeException error) {
+        } catch (Throwable error) {
             log.warn("Momentum snapshot scan failed: {}", error.getClass().getSimpleName());
             state = new SnapshotState("FAILED", state.report(), clock.instant().toString());
+            if (error instanceof VirtualMachineError vmError) throw vmError;
         }
     }
 
     public Map<String, StockSignal> batch(List<String> ids) {
-        SnapshotState cur = current();
-        if (cur.report() == null) {
-            // 首次冷启动时同步执行一次轻快照等待（最多仅首调一次）
-            refresh();
-            cur = state;
-        }
-        var report = cur.report();
+        // Never block HTTP threads with a synchronous full-market scan; current() triggers the single background worker.
+        var report = current().report();
         if (report == null) return Map.of();
         var out = new LinkedHashMap<String, StockSignal>();
         for (String id : ids) {

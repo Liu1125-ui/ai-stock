@@ -68,7 +68,7 @@ public final class AdminMarketQuery {
         } catch(DateTimeParseException e) {throw invalid();}
     }
     private static LocalDate date(String value) {if(value==null||!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw invalid();return LocalDate.parse(value);}
-    private static String provider(MultiValueMap<String,String> q) {var p=q.getFirst("provider");if(p!=null&&!Set.of("baostock","tushare").contains(p))throw invalid();return p;}
+    private static String provider(MultiValueMap<String,String> q) {var p=q.getFirst("provider");if(p!=null&&!Set.of("baostock","tushare","futu-opend","akshare-sina").contains(p))throw invalid();return p;}
     private static int number(MultiValueMap<String,String> q,String name,int fallback,int max) {var v=q.getFirst(name);if(v==null)return fallback;if(!v.matches("[1-9][0-9]{0,4}"))throw invalid();int n=Integer.parseInt(v);if(n>max)throw invalid();return n;}
     private static void validate(MultiValueMap<String,String> q,Set<String> allowed) {
         if(q==null||q.size()>allowed.size())throw invalid();q.forEach((k,v)->{if(!allowed.contains(k)||v==null||v.size()!=1||v.get(0)==null)throw invalid();});

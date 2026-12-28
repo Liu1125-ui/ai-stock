@@ -45,7 +45,7 @@ class AiUsageEventPrivacyTest {
         var names = Arrays.stream(AiUsageRecords.Event.class.getRecordComponents()).map(c -> c.getName()).toList();
         assertEquals(EVENT_COMPONENTS, names);
         assertEquals(List.of("STOCK_ANALYSIS", "PREDICTION_EXPLANATION", "COMPARISON_EXPLANATION", "STOCK_QUESTION",
-                "PORTFOLIO_QUESTION", "QUICK_COMPARISON"), AiUsageRecords.KINDS);
+                "PORTFOLIO_QUESTION", "QUICK_COMPARISON", "STRATEGY_EXPLANATION"), AiUsageRecords.KINDS);
     }
 
     @Test void repositoryInsertBindsOnlyWhitelistedMetadata() {

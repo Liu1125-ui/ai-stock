@@ -16,7 +16,12 @@ public final class QuestionService {
  public JsonNode generate(UUID u,QuestionInput input){
   try(var attempt=usage.attempt(AiUsageRecords.STOCK_QUESTION)){
    try{
-    if(input==null)throw QuestionInput.invalid();var in=input.normalized();var prior=r.replay(u,in,clock.instant());if(prior!=null){attempt.cacheHit();return prior;}var saved=source.get(u,in.analysisId());if(!client.enabled())throw new BusinessException("AI_NOT_CONFIGURED","问答尚未配置，原分析仍可查看",HttpStatus.SERVICE_UNAVAILABLE);var facts=QuestionFacts.build(saved,in.question(),client.model(),m);var claim=r.claim(u,in,facts,clock.instant());if(!claim.execute()){attempt.cacheHit();return claim.receipt();}QuestionAnswerTemplate.Answer answer=null;String failure=null;try{answer=QuestionAnswerTemplate.render(client.generateQuestion(in.question(),facts.values()),facts.values(),m);}catch(BusinessException e){failure=e.code();}catch(RuntimeException e){failure="AI_UNAVAILABLE";}if(failure!=null)attempt.failure(failure);return r.complete(in.operationId(),answer,failure,clock.instant());
+    if(input==null)throw QuestionInput.invalid();var in=input.normalized();var prior=r.replay(u,in,clock.instant());if(prior!=null){attempt.cacheHit();return prior;}var saved=source.get(u,in.analysisId());if(!client.enabled())throw new BusinessException("AI_NOT_CONFIGURED","问答尚未配置，原分析仍可查看",HttpStatus.SERVICE_UNAVAILABLE);var facts=QuestionFacts.build(saved,in.question(),client.model(),m);var claim=r.claim(u,in,facts,clock.instant());if(!claim.execute()){attempt.cacheHit();return claim.receipt();}QuestionAnswerTemplate.Answer answer=null;String failure=null;try{answer=QuestionAnswerTemplate.render(client.generateQuestion(in.question(),facts.values()),facts.values(),m);}catch(BusinessException e){failure=e.code();}catch(RuntimeException e){failure="AI_UNAVAILABLE";}if("AI_OUTPUT_INVALID".equals(failure)){
+     answer=QuestionAnswerTemplate.indicatorFallback(in.question(),facts.values(),m);
+     if(answer!=null)failure=null;
+    }
+    if(failure!=null)attempt.failure(failure);
+    return r.complete(in.operationId(),answer,failure,clock.instant());
    }catch(BusinessException e){attempt.failure(e.code());throw e;}catch(RuntimeException e){attempt.failure("AI_UNAVAILABLE");throw e;}
   }
  }

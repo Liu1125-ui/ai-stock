@@ -7,12 +7,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** 后台计算并缓存市场情绪与排行；GET 仅返回当前状态，不阻塞等待全市场扫描。 */
 @Service
 public class MarketBreadthService {
+    private static final Logger log = LoggerFactory.getLogger(MarketBreadthService.class);
     public record SentimentView(String state, String tradeDate, Integer directoryTotal, Integer participated,
                                 Integer up, Integer down, Integer flat, Integer excluded,
                                 MarketBreadthCalculator.Excluded excludedReasons, String finished,
@@ -33,6 +38,15 @@ public class MarketBreadthService {
 
     public MarketBreadthService(MarketSnapshotService snapshots) {
         this.snapshots = snapshots;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void warmUp() {
+        try {
+            sentiment();
+        } catch (Throwable ignored) {
+            // Non-blocking best-effort warm-up at startup.
+        }
     }
 
     @PreDestroy void close() { worker.shutdownNow(); }
@@ -87,8 +101,10 @@ public class MarketBreadthService {
             try {
                 var report = MarketBreadthCalculator.compute(snapshots.load());
                 state = new State("DONE", report, System.currentTimeMillis());
-            } catch (RuntimeException ex) {
+            } catch (Throwable ex) {
+                log.warn("Market breadth scan failed: {}", ex.getClass().getSimpleName());
                 state = new State("FAILED", null, System.currentTimeMillis());
+                if (ex instanceof VirtualMachineError vmError) throw vmError;
             }
         });
     }

@@ -29,9 +29,12 @@ public class MarketSnapshotService {
     }
 
     private static final String STOCK = "^(SH|SZ)[0-9]{6}$";
+    private static final long SNAPSHOT_CACHE_TTL_MS = 120_000L;
     private final JdbcTemplate jdbc;
     private final TechnicalIndicators indicators;
     private final ExtendedIndicators extendedIndicators = new ExtendedIndicators();
+    private final Object loadLock = new Object();
+    private volatile Snapshot cachedSnapshot;
 
     public MarketSnapshotService(JdbcTemplate jdbc, TechnicalIndicators indicators) {
         this.jdbc = jdbc;
@@ -39,6 +42,24 @@ public class MarketSnapshotService {
     }
 
     public Snapshot load() {
+        long now = System.currentTimeMillis();
+        Snapshot current = cachedSnapshot;
+        if (current != null && now - current.loadedAtMillis() < SNAPSHOT_CACHE_TTL_MS) {
+            return current;
+        }
+        synchronized (loadLock) {
+            now = System.currentTimeMillis();
+            current = cachedSnapshot;
+            if (current != null && now - current.loadedAtMillis() < SNAPSHOT_CACHE_TTL_MS) {
+                return current;
+            }
+            Snapshot fresh = loadUncached();
+            cachedSnapshot = fresh;
+            return fresh;
+        }
+    }
+
+    private Snapshot loadUncached() {
         var directory = jdbc.query("""
                 SELECT instrument_id, display_name, name_verified FROM instrument
                 WHERE demo_only = FALSE AND listing_status = 'ACTIVE' AND instrument_id REGEXP ?

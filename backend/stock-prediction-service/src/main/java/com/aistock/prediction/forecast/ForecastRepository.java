@@ -39,7 +39,20 @@ public final class ForecastRepository {
   return jdbc.query("select * from forecast_request where user_id=? and hidden=false and prediction_id in ("+placeholders+")",
       (row,index)->record(row),parameters.toArray());
  }
- public Page list(UUID user,int page){if(page<1||page>10000)throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);return tx.execute(s->{guard(user);long total=jdbc.queryForObject("select count(*) from forecast_request where user_id=? and hidden=false",Long.class,user.toString());return new Page(jdbc.query("select * from forecast_request where user_id=? and hidden=false order by created_at desc,prediction_id desc limit 20 offset ?",(r,n)->record(r),user.toString(),(page-1)*20),total,page,20);});}
+ public Page list(UUID user,int page){return list(user,page,null);}
+ public Page list(UUID user,int page,String instrumentId){
+  if(page<1||page>10000)throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
+  if(instrumentId!=null&&!instrumentId.matches("(SH|SZ)[0-9]{6}|HK[0-9]{5}"))throw error("PREDICTION_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
+  return tx.execute(s->{
+   guard(user);
+   if(instrumentId==null){
+    long total=jdbc.queryForObject("select count(*) from forecast_request where user_id=? and hidden=false",Long.class,user.toString());
+    return new Page(jdbc.query("select * from forecast_request where user_id=? and hidden=false order by created_at desc,prediction_id desc limit 20 offset ?",(r,n)->record(r),user.toString(),(page-1)*20),total,page,20);
+   }
+   long total=jdbc.queryForObject("select count(*) from forecast_request where user_id=? and hidden=false and instrument_id=?",Long.class,user.toString(),instrumentId);
+   return new Page(jdbc.query("select * from forecast_request where user_id=? and hidden=false and instrument_id=? order by created_at desc,prediction_id desc limit 20 offset ?",(r,n)->record(r),user.toString(),instrumentId,(page-1)*20),total,page,20);
+  });
+ }
  public record Latest(String instrumentId,UUID predictionId,String state,int horizon,Instant createdAt) {}
  public List<Latest> latestByInstrument(UUID owner,List<String> input) {
   if(input==null||input.isEmpty()||input.size()>20||input.stream().anyMatch(id->id==null||!id.matches("(SH|SZ)[0-9]{6}")))

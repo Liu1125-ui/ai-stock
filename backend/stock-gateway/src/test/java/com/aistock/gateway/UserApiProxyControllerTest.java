@@ -221,4 +221,49 @@ class UserApiProxyControllerTest {
         assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/Users/me/portfolio-ledger"));
         assertFalse(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/portfolio-ledger"));
     }
+
+    @Test void investmentPreferenceRoutesAreExactAndMethodScoped() {
+        String base="/api/v1/users/me/investment-preferences";
+        assertTrue(ProxyHeaderPolicy.allowed("GET",base));
+        assertTrue(ProxyHeaderPolicy.allowed("PUT",base));
+        assertTrue(ProxyHeaderPolicy.allowed("POST",base+"/reset"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST",base+"/skip"));
+        assertFalse(ProxyHeaderPolicy.allowed("POST",base));
+        assertFalse(ProxyHeaderPolicy.allowed("PATCH",base));
+        assertFalse(ProxyHeaderPolicy.allowed("DELETE",base));
+        assertFalse(ProxyHeaderPolicy.allowed("GET",base+"/reset"));
+        assertFalse(ProxyHeaderPolicy.allowed("PUT",base+"/reset"));
+        assertFalse(ProxyHeaderPolicy.allowed("GET",base+"/skip"));
+        assertFalse(ProxyHeaderPolicy.allowed("GET",base+"/extra"));
+        assertFalse(ProxyHeaderPolicy.allowed("POST",base+"/extra"));
+        assertFalse(ProxyHeaderPolicy.allowed("GET",base.toUpperCase()));
+    }
+
+    @Test void strategyRoutesAreExactAndMethodScoped() {
+        String id="00000000-0000-4000-8000-000000000000";
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/email-change-challenges"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategies"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategies"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategies/"+id));
+        assertTrue(ProxyHeaderPolicy.allowed("PUT","/api/v1/users/me/strategies/"+id));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategies/"+id+"/copy"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategies/"+id+"/status"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategies/"+id+"/stats"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategies/evaluate"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-signals"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-signals/"+id+"/read-state"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-signals/"+id+"/retry-email"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-signals/"+id+"/order-draft"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-plans"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-executions"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-executions"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-reviews"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-reviews"));
+        assertTrue(ProxyHeaderPolicy.allowed("POST","/api/v1/users/me/strategy-explanations"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-capabilities"));
+        assertTrue(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategy-batches"));
+        assertFalse(ProxyHeaderPolicy.allowed("DELETE","/api/v1/users/me/strategies/"+id));
+        assertFalse(ProxyHeaderPolicy.allowed("GET","/api/v1/users/me/strategies/not-a-uuid"));
+        assertFalse(ProxyHeaderPolicy.allowed("POST","/internal/v1/strategies/eval-batch"));
+    }
 }

@@ -43,4 +43,9 @@ public interface MaasClient {
         throw new com.aistock.common.BusinessException("AI_NOT_CONFIGURED", "持仓问答尚未配置",
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
     }
+
+    default JsonNode generateStrategyExplanation(Map<String, String> facts) {
+        throw new com.aistock.common.BusinessException("AI_NOT_CONFIGURED", "策略AI解释尚未配置",
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+    }
 }

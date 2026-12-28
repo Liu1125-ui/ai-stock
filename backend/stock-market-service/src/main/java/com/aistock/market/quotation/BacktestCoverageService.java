@@ -65,19 +65,19 @@ public class BacktestCoverageService {
                 (rs,n)->new DelistedRow(date(rs,"list_date"),date(rs,"delist_date")),instrumentId)
                 .stream().findFirst().orElse(null);
 
-        VersionRow version=dataVersionId==null?db.query("SELECT v.version_id,v.coverage_start,v.coverage_end "
+        VersionRow version=dataVersionId==null?db.query("SELECT v.version_id,v.coverage_start,v.coverage_end,v.provider "
                         +"FROM instrument_data_head h "
                         +"JOIN market_data_version v ON v.version_id=h.version_id AND v.instrument_id=h.instrument_id "
                         +"AND v.provider=h.provider AND v.price_basis=h.price_basis "
                         +"JOIN instrument i ON i.instrument_id=h.instrument_id "
                         +"WHERE h.instrument_id=? AND h.provider='baostock' AND h.price_basis='RAW' "
                         +"AND v.status='AVAILABLE' AND i.demo_only=false",
-                (rs,n)->new VersionRow(rs.getString("version_id"),date(rs,"coverage_start"),date(rs,"coverage_end")),
+                (rs,n)->new VersionRow(rs.getString("version_id"),date(rs,"coverage_start"),date(rs,"coverage_end"),rs.getString("provider")),
                 instrumentId).stream().findFirst().orElse(null)
-                : db.query("SELECT version_id,coverage_start,coverage_end FROM market_data_version "
-                        +"WHERE version_id=? AND instrument_id=? AND provider='baostock' "
+                : db.query("SELECT version_id,coverage_start,coverage_end,provider FROM market_data_version "
+                        +"WHERE version_id=? AND instrument_id=? AND provider IN ('baostock','tushare') "
                         +"AND price_basis='RAW' AND status='AVAILABLE'",
-                (rs,n)->new VersionRow(rs.getString("version_id"),date(rs,"coverage_start"),date(rs,"coverage_end")),
+                (rs,n)->new VersionRow(rs.getString("version_id"),date(rs,"coverage_start"),date(rs,"coverage_end"),rs.getString("provider")),
                 dataVersionId,instrumentId).stream().findFirst().orElseThrow(()->new BusinessException(
                         "RESOURCE_NOT_FOUND","找不到本次回测使用的 RAW 日线版本",HttpStatus.NOT_FOUND));
 
@@ -121,7 +121,8 @@ public class BacktestCoverageService {
                 (rs,n)->new HistoryCounts(rs.getInt("total"),rs.getInt("symbols")));
 
         List<String> disclosures=new ArrayList<>();
-        disclosures.add("数据口径：仅使用所选证券已归档的 baostock RAW 不复权正常日线；停牌日（trade_status≠1）不参与信号与成交；"
+        String providerLabel=(version!=null&&version.provider()!=null&&!version.provider().isBlank())?version.provider():"baostock";
+        disclosures.add("数据口径：仅使用所选证券已归档的 "+providerLabel+" RAW 不复权正常日线；停牌日（trade_status≠1）不参与信号与成交；"
                 +"忽略分红、送股、转增与配股，价格不做复权。");
         disclosures.add("上市与退市：证券状态、上市日期和退市日期来自行情库目录；退市目录仅登记曾终止上市的证券，"
                 +"存在退市目录记录不代表其历史行情完整。");
@@ -167,7 +168,7 @@ public class BacktestCoverageService {
     private record InstrumentRow(String instrumentId,String listingStatus,String market,String securityType,
                                  LocalDate ipoDate,LocalDate outDate){}
     private record DelistedRow(LocalDate listDate,LocalDate delistDate){}
-    private record VersionRow(String versionId,LocalDate coverageStart,LocalDate coverageEnd){}
+    private record VersionRow(String versionId,LocalDate coverageStart,LocalDate coverageEnd,String provider){}
     private record BarStats(int normalCount,int suspendedCount,LocalDate firstBar,LocalDate lastBar){}
     private record IndustryRow(String name,String code,String standard,LocalDate snapshotDate){}
     private record MarketCounts(int total,int ipoCovered){}

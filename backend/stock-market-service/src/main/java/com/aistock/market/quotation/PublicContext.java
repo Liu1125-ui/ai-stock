@@ -35,23 +35,25 @@ public class PublicContext {
   var cached=cache.get(key);
   if(cached!=null&&Instant.parse(cached.fetchedAt()).plusSeconds(600).isAfter(Instant.now()))
     return ApiResponse.success(cached,TraceIds.normalize(trace));
-  if(!limit.tryAcquire())throw unavailable();
+  boolean news=kind.equals("notices");
+  if(!limit.tryAcquire())throw unavailable(news);
   try{
-   var result=fetch(id,kind.equals("notices"));
+   var result=fetch(id,news);
    cache.put(key,result);
    return ApiResponse.success(result,TraceIds.normalize(trace));
-  }catch(InterruptedException e){Thread.currentThread().interrupt();throw unavailable();}
-  catch(Exception e){throw unavailable();}
+  }catch(InterruptedException e){Thread.currentThread().interrupt();throw unavailable(news);}
+  catch(Exception e){throw unavailable(news);}
   finally{limit.release();}
  }
- private BusinessException unavailable(){
-  return new BusinessException("MARKET_CONTEXT_UNAVAILABLE","External data unavailable",HttpStatus.SERVICE_UNAVAILABLE);
+ private BusinessException unavailable(boolean news){
+  return new BusinessException("MARKET_CONTEXT_UNAVAILABLE",news?"外部公告接口暂时无法连接，请稍后重试":"外部资金流向接口暂时无法连接（上游中断连接），请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);
  }
  Snapshot fetch(String id,boolean news) throws Exception {
   String code=id.substring(2);
   String url=news?"https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=10&page_index=1&ann_type=A&stock_list="+code:
     "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid="+market(id)+"."+code+"&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56&klt=101&lmt=5";
-  var request=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(6)).GET().build();
+  var request=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(6))
+    .header("User-Agent","Mozilla/5.0").header("Accept","application/json").GET().build();
   var response=client.send(request,HttpResponse.BodyHandlers.ofByteArray());
   if(response.statusCode()!=200||response.body().length>1000000)throw new IllegalArgumentException();
   var data=json.readTree(response.body()).path("data");

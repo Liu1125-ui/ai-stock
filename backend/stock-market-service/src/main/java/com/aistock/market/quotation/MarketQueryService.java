@@ -189,6 +189,33 @@ import java.time.*;import java.util.*;import org.springframework.http.HttpStatus
   return checkRecent(dates,id.startsWith("HK")?HongKongSessions.through(end):expanded.mainlandCalendar(end),end);
  }
  record Freshness(String state,LocalDate expected,List<String> missing){}
- private Freshness freshness(List<RawBar> bars,List<TradingDay> calendar){var now=ZonedDateTime.now(clock.withZone(ZoneId.of("Asia/Shanghai")));var cutoff=now.getHour()<updateHour?now.toLocalDate().minusDays(1):now.toLocalDate();if(calendar.isEmpty()||bars.isEmpty())return new Freshness("UNKNOWN",null,List.of());var first=calendar.get(0).date();if(first.isAfter(bars.get(0).date())||calendar.get(calendar.size()-1).date().isBefore(cutoff))return new Freshness("UNKNOWN",null,List.of());var days=new HashMap<LocalDate,Boolean>();for(var d:calendar)days.put(d.date(),d.open());LocalDate expected=null;var known=new HashSet<LocalDate>();for(var b:bars)known.add(b.date());var missing=new ArrayList<String>();for(var date=first;!date.isAfter(cutoff);date=date.plusDays(1)){if(!days.containsKey(date))return new Freshness("UNKNOWN",null,List.of());if(days.get(date)){expected=date;if(!known.contains(date))missing.add(date.toString());}}
+
+ static List<TradingDay> extendCalendar(List<TradingDay> raw,List<TradingDay> reference,LocalDate cutoff){
+  if(raw.isEmpty())return raw;
+  var result=new ArrayList<>(raw);
+  var original=new HashMap<LocalDate,Boolean>();
+  for(var d:raw)original.put(d.date(),d.open());
+  var last=raw.get(raw.size()-1).date();
+  var next=last.plusDays(1);
+  for(var d:reference){
+   if(!d.date().isAfter(last)){
+    if(original.containsKey(d.date()) && original.get(d.date())!=d.open())return raw;
+    continue;
+   }
+   if(!next.equals(d.date())||next.isAfter(cutoff))return raw;
+   result.add(d);
+   next=next.plusDays(1);
+  }
+  return next.equals(cutoff.plusDays(1))?result:raw;
+ }
+ private Freshness freshness(List<RawBar> bars,List<TradingDay> calendar){var now=ZonedDateTime.now(clock.withZone(ZoneId.of("Asia/Shanghai")));var cutoff=now.getHour()<updateHour?now.toLocalDate().minusDays(1):now.toLocalDate();if(calendar.isEmpty()||bars.isEmpty())return new Freshness("UNKNOWN",null,List.of());
+  if(expanded!=null && calendar.get(calendar.size()-1).date().isBefore(cutoff)){
+   try{
+    calendar=extendCalendar(calendar,expanded.mainlandCalendar(cutoff),cutoff);
+   }catch(org.springframework.dao.DataAccessException unavailable){
+    return new Freshness("UNKNOWN",null,List.of());
+   }
+  }
+  var first=calendar.get(0).date();if(first.isAfter(bars.get(0).date())||calendar.get(calendar.size()-1).date().isBefore(cutoff))return new Freshness("UNKNOWN",null,List.of());var days=new HashMap<LocalDate,Boolean>();for(var d:calendar)days.put(d.date(),d.open());LocalDate expected=null;var known=new HashSet<LocalDate>();for(var b:bars)known.add(b.date());var missing=new ArrayList<String>();for(var date=first;!date.isAfter(cutoff);date=date.plusDays(1)){if(!days.containsKey(date))return new Freshness("UNKNOWN",null,List.of());if(days.get(date)){expected=date;if(!known.contains(date))missing.add(date.toString());}}
   if(expected==null)return new Freshness("UNKNOWN",null,List.of());return new Freshness(missing.isEmpty()?"FRESH":"STALE",expected,List.copyOf(missing));}
 }

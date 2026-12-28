@@ -26,12 +26,34 @@ public class AdminMarketReadRepository {
     public HeadPage heads(ListFilter f,Instant now) {
         if(f.page()<1||f.page()>AdminMarketQuery.MAX_PAGE||f.size()<1||f.size()>AdminMarketQuery.MAX_SIZE)throw AdminMarketQuery.invalid();
         return query(()->{
-            var sql=new StringBuilder("select i.instrument_id,i.ticker,i.display_name,i.name_verified,i.listing_status,h.provider,h.price_basis,h.version_id head_id,h.revision,h.checked_at,h.last_error_code,v.status,v.quality,v.coverage_start,v.coverage_end,v.fetched_at,v.published_at,("+MATCH+") relation_ok,"+STATE+" head_state from instrument i left join instrument_data_head h on h.instrument_id=i.instrument_id");
-            var args=new ArrayList<Object>();if(f.provider()!=null){sql.append(" and lower(h.provider)=?");args.add(f.provider());}
-            sql.append(" left join market_data_version v on v.version_id=h.version_id where i.demo_only=false");
-            if(f.q()!=null) {sql.append(" and (i.ticker like ? escape '!' or i.display_name like ? escape '!')");var term="%"+f.q().replace("!","!!").replace("%","!%").replace("_","!_")+"%";args.add(term);args.add(term);}
-            if(f.headState()!=null){sql.append(" and ").append(STATE).append("=?");args.add(f.headState());}
-            sql.append(" order by i.instrument_id,h.provider,h.price_basis limit ? offset ?");args.add(f.size()+1);args.add((f.page()-1)*f.size());
+            var sql=new StringBuilder("""
+                select i.instrument_id,i.ticker,i.display_name,i.name_verified,i.listing_status,
+                    coalesce(h.provider,xv.provider) provider,
+                    case when h.provider is not null then h.price_basis when xv.version_id is not null then 'RAW' else null end price_basis,
+                    coalesce(h.version_id,xv.version_id) head_id,
+                    case when h.provider is not null then h.revision when xv.version_id is not null then 1 else null end revision,
+                    coalesce(h.checked_at,eh.checked_at) checked_at,
+                    coalesce(h.last_error_code,eh.last_error_code) last_error_code,
+                    case when h.provider is not null then v.status when xv.version_id is not null then 'AVAILABLE' else null end status,
+                    case when h.provider is not null then v.quality when xv.version_id is not null then 'VERIFIED' else null end quality,
+                    case when h.provider is not null then v.coverage_start when xv.version_id is not null then xv.first_trade_date else null end coverage_start,
+                    case when h.provider is not null then v.coverage_end when xv.version_id is not null then xv.last_trade_date else null end coverage_end,
+                    case when h.provider is not null then v.fetched_at when xv.version_id is not null then xv.fetched_at else null end fetched_at,
+                    case when h.provider is not null then v.published_at when xv.version_id is not null then xv.fetched_at else null end published_at,
+                    case when h.provider is not null then (%s) when xv.version_id is not null then 1 else 0 end relation_ok,
+                    case when h.version_id is not null then (case when not (%s) then 'REFERENCE_ERROR' else v.status end) when xv.version_id is not null then 'AVAILABLE' else 'NO_VERSION' end head_state
+                from instrument i
+                left join instrument_data_head h on h.instrument_id=i.instrument_id
+                left join market_data_version v on v.version_id=h.version_id
+                left join expanded_daily_head eh on eh.instrument_id=i.instrument_id and h.instrument_id is null and i.security_type in ('ETF','INDEX','HK_STOCK')
+                left join expanded_daily_version xv on xv.version_id=eh.version_id and xv.instrument_id=i.instrument_id
+                where i.demo_only=false
+                """.formatted(MATCH, MATCH));
+            var args=new ArrayList<Object>();
+            if(f.provider()!=null){sql.append(" and lower(coalesce(h.provider,xv.provider))=?");args.add(f.provider());}
+            if(f.q()!=null) {sql.append(" and (i.instrument_id like ? escape '!' or i.ticker like ? escape '!' or i.display_name like ? escape '!')");var term="%"+f.q().replace("!","!!").replace("%","!%").replace("_","!_")+"%";args.add(term);args.add(term);args.add(term);}
+            if(f.headState()!=null){sql.append(" and (case when h.version_id is not null then (case when not (").append(MATCH).append(") then 'REFERENCE_ERROR' else v.status end) when xv.version_id is not null then 'AVAILABLE' else 'NO_VERSION' end)=?");args.add(f.headState());}
+            sql.append(" order by i.instrument_id,coalesce(h.provider,xv.provider),h.price_basis limit ? offset ?");args.add(f.size()+1);args.add((f.page()-1)*f.size());
             var rows=jdbc.query(sql.toString(),(rs,n)->{
                 boolean match=rs.getBoolean("relation_ok"),present=rs.getString("provider")!=null;
                 return new HeadRow(rs.getString("instrument_id"),rs.getString("ticker"),rs.getString("display_name"),rs.getBoolean("name_verified"),rs.getString("listing_status"),rs.getString("provider"),rs.getString("price_basis"),present,rs.getString("head_state"),rs.getString("head_id"),present?Long.toString(rs.getLong("revision")):null,match?rs.getString("status"):null,match?rs.getString("quality"):null,match?date(rs,"coverage_start"):null,match?date(rs,"coverage_end"):null,instant(rs,"checked_at"),match?instant(rs,"fetched_at"):null,match?instant(rs,"published_at"):null,AdminMarketErrors.safe(rs.getString("last_error_code")));
@@ -74,6 +96,12 @@ public class AdminMarketReadRepository {
      * 不读取 instrument_data_head（当前头可能指向 STAGING/REJECTED），也不按 provider 优先。
      */
     private LocalDate lastOpenDate(String market,LocalDate day) {
+        if ("HK".equals(market)) {
+            return com.aistock.market.quotation.HongKongSessions.through(day).stream()
+                .filter(com.aistock.market.quotation.TradingDay::open)
+                .map(com.aistock.market.quotation.TradingDay::date)
+                .max(LocalDate::compareTo).orElse(null);
+        }
         if (!Set.of("SH","SZ").contains(market)) return null;
         return jdbc.queryForObject("""
             select if(count(case when d.dt=? then 1 end)=1,max(if(d.is_open=1,d.dt,null)),null)
@@ -102,7 +130,7 @@ public class AdminMarketReadRepository {
                            from market_data_version where status='AVAILABLE' and left(instrument_id,2)=?) v
                   on v.instrument_id=i.instrument_id and v.rn=1
                 left join market_daily_bar b on b.version_id=v.version_id and b.trade_date=?
-                left join expanded_daily_head eh on eh.instrument_id=i.instrument_id and i.security_type in ('ETF','INDEX')
+                left join expanded_daily_head eh on eh.instrument_id=i.instrument_id and i.security_type in ('ETF','INDEX','HK_STOCK')
                 left join expanded_daily_version x on x.version_id=eh.version_id and x.instrument_id=i.instrument_id
                 left join json_table(x.bars,'$[*]' columns(
                     dt date path '$.date',op decimal(20,6) path '$.open',hi decimal(20,6) path '$.high',

@@ -59,6 +59,11 @@ public final class AiUsageMaasClient implements MaasClient {
         return call(AiUsageRecords.PORTFOLIO_QUESTION, () -> delegate.generatePortfolioQuestion(question, facts));
     }
 
+    @Override
+    public JsonNode generateStrategyExplanation(Map<String, String> facts) {
+        return call(AiUsageRecords.STRATEGY_EXPLANATION, () -> delegate.generateStrategyExplanation(facts));
+    }
+
     private JsonNode call(String defaultKind, Supplier<JsonNode> call) {
         long started = System.nanoTime();
         try {

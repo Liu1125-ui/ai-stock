@@ -81,6 +81,11 @@ class ForecastSource:
                     if not calendar or calendar[-1]["date"] != end.isoformat():
                         raise ValueError("Calendar does not cover realization cutoff")
                 else:
+                    from .cn_bridge import supplement, SOURCE
+                    extra = supplement(calendar, end, through)
+                    if extra:
+                        calendar.extend(extra)
+                        days = {"original": days, "extension": extra, "source": SOURCE}
                     self.validate_calendar_end(calendar, end, through)
                 open_days={r['date'] for r in calendar if r['open']}
                 if any(r[0] not in open_days for r in raw):raise ValueError('Closed date has bar')
