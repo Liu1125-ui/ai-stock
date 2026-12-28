@@ -1,0 +1,1 @@
+Forecast calendar bridge: use the published SSE and SZSE January 2027 sessions only for a missing future suffix after a complete December 31 prefix. Never fill missing history, realization dates or prices. Hash the supplement separately in the source payload. For Dec 25 require Dec 28-31 and Jan 4.
