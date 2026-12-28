@@ -7,7 +7,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-/** Prepare a new immutable version from one same-source closing bar. */
+/**
+ * Prepare a new immutable version from one close bar. The close bar is
+ * validated against the same RAW basis; with full-market fallback enabled the
+ * base history may come from BaoStock while the appended close comes from
+ * Tushare (cross-source close fallback, verified by date/OHLC/volume checks).
+ */
 public final class TushareCloseMerge {
     private TushareCloseMerge() {}
 

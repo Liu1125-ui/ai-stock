@@ -1,0 +1,20 @@
+services:
+  hk-daily:
+    image: aistock/hk-daily:watch1220
+    build:
+      context: ../scripts
+      dockerfile: ../deploy/Dockerfile.hk-daily
+    environment:
+      AISTOCK_MARKET_LIVE_PILOT_TOKEN: ${AISTOCK_MARKET_LIVE_PILOT_TOKEN:?missing local quote token}
+      HK_MARKET_HOST: stock-market-service
+      HK_MARKET_PORT: "8080"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"

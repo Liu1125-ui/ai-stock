@@ -13,9 +13,9 @@ const key='aistock:portfolio-analysis:owner'
 function panel(revision:string|null='2'){return mount(Panel,{props:{currentBookRevision:revision},global:{stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'}}}})}
 beforeEach(()=>{vi.resetAllMocks();sessionStorage.clear();setActivePinia(createPinia());useAuthStore().profile={userId:'owner',role:'USER'} as never;vi.mocked(api.listPortfolioAnalyses).mockResolvedValue({items:[saved],upper:'1',nextBefore:null});vi.mocked(api.portfolioAnalysis).mockResolvedValue(saved);vi.mocked(api.portfolioAnalysisOperation).mockImplementation(async rid=>({...operation,requestId:rid}));vi.mocked(api.createPortfolioAnalysis).mockImplementation(async rid=>({...operation,requestId:rid}))})
 it('initial load and refresh read saved inputs without automatically creating analysis',async()=>{const w=panel();await flushPromises();expect(w.text()).toContain('2500.00');expect(w.text()).toContain('20.000000');expect(api.createPortfolioAnalysis).not.toHaveBeenCalled();w.unmount()})
-it('explicit generation stores only the owner scoped request ID and refresh restores it',async()=>{const w=panel();await flushPromises();await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises();expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1);const rid=vi.mocked(api.createPortfolioAnalysis).mock.calls[0][0];expect(sessionStorage.getItem(key)).toBe(rid);expect(sessionStorage.length).toBe(1);expect(sessionStorage.getItem(key)).not.toContain('20.000000');w.unmount();vi.mocked(api.portfolioAnalysisOperation).mockResolvedValue({...operation,requestId:rid});const again=panel();await flushPromises();expect(api.portfolioAnalysisOperation).toHaveBeenCalledWith(rid);expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1);again.unmount()})
+it('explicit generation stores only the owner scoped request ID and refresh restores it',async()=>{const w=panel();await flushPromises();await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises();expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1);const rid=vi.mocked(api.createPortfolioAnalysis).mock.calls[0][0];expect(sessionStorage.getItem(key)).toBe(rid);const keys=Array.from({length:sessionStorage.length},(_,i)=>sessionStorage.key(i) ?? '');expect(keys.filter(name=>name.startsWith('aistock:portfolio-analysis:'))).toEqual([key]);expect(keys.filter(name=>name.startsWith('aistock:ai-context:')).every(name=>!(sessionStorage.getItem(name) ?? '').includes('20.000000'))).toBe(true);expect(sessionStorage.getItem(key)).not.toContain('20.000000');w.unmount();vi.mocked(api.portfolioAnalysisOperation).mockResolvedValue({...operation,requestId:rid});const again=panel();await flushPromises();expect(api.portfolioAnalysisOperation).toHaveBeenCalledWith(rid);expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1);again.unmount()})
 it('unknown submission queries the same request instead of silently resubmitting',async()=>{vi.mocked(api.createPortfolioAnalysis).mockRejectedValue(new ApiError('NETWORK_UNAVAILABLE','连接失败',0));vi.mocked(api.portfolioAnalysisOperation).mockImplementation(async rid=>({...operation,requestId:rid,state:'RUNNING',analysisId:null}));const w=panel();await flushPromises();await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises();expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1);expect(api.portfolioAnalysisOperation).toHaveBeenCalledWith(vi.mocked(api.createPortfolioAnalysis).mock.calls[0][0]);expect(w.get('[data-test="portfolio-generate"]').attributes('disabled')).toBeDefined();expect(w.text()).toContain('2500.00');w.unmount()})
-it('failed new generation preserves the selected historical result',async()=>{vi.mocked(api.createPortfolioAnalysis).mockImplementation(async rid=>({...operation,requestId:rid,state:'FAILED',analysisId:null,errorCode:'PORTFOLIO_CHANGED'}));const w=panel();await flushPromises();await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises();expect(w.text()).toContain('2500.00');expect(w.text()).toContain('PORTFOLIO_CHANGED');w.unmount()})
+it('failed new generation preserves the selected historical result',async()=>{vi.mocked(api.createPortfolioAnalysis).mockImplementation(async rid=>({...operation,requestId:rid,state:'FAILED',analysisId:null,errorCode:'PORTFOLIO_CHANGED'}));const w=panel();await flushPromises();await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises();expect(w.text()).toContain('2500.00');expect(w.text()).toContain('PORTFOLIO_CHANGED');expect(w.findAll('[role="alert"]').some(e=>e.text().includes('PORTFOLIO_CHANGED'))).toBe(false);expect(w.get('[data-testid="technical-details"]').text()).toContain('PORTFOLIO_CHANGED');w.unmount()})
 it('current revision changes only the old snapshot notice and never changes its numbers',async()=>{const w=panel();await flushPromises();await w.setProps({currentBookRevision:'3'});expect(w.text()).toContain('持仓已修改');expect(w.text()).toContain('20.000000');await w.setProps({currentBookRevision:null});expect(w.text()).toContain('暂无法核对当前持仓版本');expect(api.createPortfolioAnalysis).not.toHaveBeenCalled();w.unmount()})
 it('missing prices and mixed dates never display complete totals or invented zero',async()=>{vi.mocked(api.portfolioAnalysis).mockResolvedValue({...saved,state:'PARTIAL',valuedCount:0,totals:null,subtotal:{costAmount:null,marketValue:null,floatingProfit:null,returnPercent:null},lines:[{...saved.lines[0],marketValue:null,floatingProfit:null,returnPercent:null,weightPercent:null,concentrationTriggered:null,quote:{...saved.lines[0].quote,status:'UNAVAILABLE',reason:'NO_DATA',close:null}}]});const w=panel();await flushPromises();expect(w.text()).toContain('可估值部分合计');expect(w.text()).not.toContain('2500.00');expect(w.text()).not.toContain('100.00%');expect(w.get('[data-profit-contribution]').text()).toContain('无法计算');expect(w.find('[data-market-weight]').exists()).toBe(false);expect(w.text()).toContain('本行未计入小计');w.unmount()})
 it('late result from another account is ignored',async()=>{let resolve!:(v:api.PortfolioAnalysis)=>void;vi.mocked(api.portfolioAnalysis).mockReturnValueOnce(new Promise(done=>{resolve=done}));const w=panel();await flushPromises();vi.mocked(api.listPortfolioAnalyses).mockResolvedValue({items:[],upper:null,nextBefore:null});useAuthStore().profile={userId:'other',role:'ADMIN'} as never;await flushPromises();resolve(saved);await flushPromises();expect(w.text()).not.toContain('20.000000');expect(w.text()).not.toContain('2500.00');w.unmount()})
@@ -53,4 +53,75 @@ it('links a saved holding to current quotes without replacing the valuation',asy
   expect(w.text()).toContain('2500.00')
   expect(api.createPortfolioAnalysis).not.toHaveBeenCalled()
  }finally{w.unmount()}
+})
+
+it('hides resolved recovery bar, formats Beijing times, shows stock names, and marks active history',async()=>{
+ const second={...saved,analysisId:request,createdAt:'2026-12-22T06:20:00Z',capturedAt:'2026-12-22T06:20:00.123456Z',bookRevision:'3'}
+ vi.mocked(api.listPortfolioAnalyses).mockResolvedValue({items:[second,saved],upper:'2',nextBefore:null})
+ vi.mocked(api.portfolioAnalysis).mockResolvedValue(second)
+ vi.mocked(api.createPortfolioAnalysis).mockImplementation(async rid=>({...operation,requestId:rid,analysisId:second.analysisId}))
+ const w=mount(Panel,{props:{currentBookRevision:'3',stockNames:new Map([['SH600030','中信证券']])},global:{stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'}}}})
+ try{
+  await flushPromises()
+  expect(w.text()).toContain('中信证券')
+  expect(w.text()).toContain('2026年12月22日 14:20')
+  expect(w.text()).not.toContain('2026-12-22T06:20:00.123456Z')
+  expect(w.find('[data-test="portfolio-recover"]').exists()).toBe(false)
+  const historyButtons=w.findAll('.analysis-history ul button')
+  expect(historyButtons).toHaveLength(2)
+  expect(historyButtons[0]?.attributes('aria-current')).toBe('true')
+  expect(historyButtons[0]?.classes()).toContain('active')
+  expect(w.find('[data-pin-result]').exists()).toBe(true)
+  await w.get('[data-test="portfolio-generate"]').trigger('click')
+  await flushPromises()
+  expect(w.find('[data-test="portfolio-recover"]').exists()).toBe(false)
+  expect(w.text()).not.toContain('原请求已核对')
+ }finally{w.unmount()}
+})
+
+it('shows a clear single-snapshot hint instead of the compare control when only one snapshot exists',async()=>{
+ const w=panel('2')
+ try{
+  await flushPromises()
+  expect(w.find('[data-pin-result]').exists()).toBe(false)
+  expect(w.text()).toContain('当前仅 1 份估值快照')
+  expect(w.get('.line-values').text()).toContain('20.00')
+  expect(w.get('.line-values').text()).not.toContain('20.000000')
+  expect(w.get('.line-evidence').text()).toContain('20.000000')
+ }finally{w.unmount()}
+})
+
+it('updates once on a ledger revision and hides previous totals on failure',async()=>{
+ const w=panel('2');await flushPromises()
+ vi.mocked(api.createPortfolioAnalysis).mockImplementation(async requestId=>({...operation,requestId,state:'FAILED',analysisId:null,errorCode:'PORTFOLIO_SOURCE_INVALID'}))
+ await w.setProps({auto:true,view:'current',currentBookRevision:'L0'});await flushPromises()
+ expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1)
+ expect(w.find('.amount-grid').exists()).toBe(false)
+ expect(w.text()).toContain('未通过校验')
+ await w.setProps({currentBookRevision:null});await w.setProps({currentBookRevision:'L0'});await flushPromises()
+ expect(api.createPortfolioAnalysis).toHaveBeenCalledTimes(1)
+ await w.setProps({view:'history'});await flushPromises()
+ expect(w.text()).toContain('2500.00');w.unmount()
+})
+it('never auto submits when receipt is unknown',async()=>{
+ sessionStorage.setItem(key,request)
+ vi.mocked(api.portfolioAnalysisOperation).mockResolvedValue({...operation,state:'RUNNING',analysisId:null})
+ const w=panel('L0');await w.setProps({auto:true});await flushPromises()
+ expect(api.createPortfolioAnalysis).not.toHaveBeenCalled();w.unmount()
+})
+
+it('plots complete same-day holdings only and excludes missing quotes from profit ranking',async()=>{
+ const w=panel();await flushPromises();await w.setProps({view:'insights'})
+ expect(w.get('.ring').text()).toContain('1 只')
+ expect(w.get('.rank').text()).toContain('500.00')
+ vi.mocked(api.portfolioAnalysis).mockResolvedValue({...saved,totals:null,state:'PARTIAL',lines:[{...saved.lines[0],marketValue:null,floatingProfit:null}]})
+ await w.get('[data-test="portfolio-generate"]').trigger('click');await flushPromises()
+ expect(w.find('.ring').exists()).toBe(false);expect(w.find('.rank').exists()).toBe(false);w.unmount()
+})
+it('shows the adjusted trend only with enough observations',async()=>{
+ const {default:Trend}=await import('./EquityTrend.vue')
+ const points=Array.from({length:6},(_,i)=>({date:'2026-12-0'+(i+1),equityFen:500,twrIndex:100+i}))
+ const w=mount(Trend,{props:{points}})
+ expect(w.text()).toContain('5.00%');expect(w.html()).not.toContain('NaN')
+ await w.setProps({points:points.slice(0,3)});expect(w.text()).toContain('至少 6');w.unmount()
 })

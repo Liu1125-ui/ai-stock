@@ -20,6 +20,9 @@ public class RegistrationConfiguration {
     @Bean EmailChangeService emailChangeService(JdbcTemplate jdbc,Environment env,RegistrationPayloadCodec codec,Clock authClock,RegistrationService registration) {
         return new EmailChangeService(jdbc,HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")),codec,authClock,registration);
     }
+    @Bean PasswordResetService passwordResetService(JdbcTemplate jdbc,Environment env,RegistrationPayloadCodec codec,Clock authClock,RateLimitService limits) {
+        return new PasswordResetService(jdbc,HexFormat.of().parseHex(env.getRequiredProperty("aistock.auth.digest-key")),codec,authClock,limits);
+    }
     @Bean RegistrationDispatcher registrationDispatcher(JdbcTemplate jdbc,RegistrationPayloadCodec codec,MailDeliveryClient client,Environment env) {
         return new RegistrationDispatcher(jdbc,codec,client,env.getRequiredProperty("aistock.internal.token"));
     }

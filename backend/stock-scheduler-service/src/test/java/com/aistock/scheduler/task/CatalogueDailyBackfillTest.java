@@ -22,6 +22,38 @@ class CatalogueDailyBackfillTest {
             new CatalogueDailyBackfillRepository.Cursor("SH600021", 4, Instant.EPOCH);
 
     @Test
+    void alternatesMarketsEvenWithOneFreeSlot() throws Exception {
+        var sh = new CatalogueDailyBackfillRepository.Cursor("SH600021", 1, Instant.EPOCH);
+        var sz = new CatalogueDailyBackfillRepository.Cursor("", 1, Instant.EPOCH);
+        when(repository.cursor(2)).thenReturn(sh);
+        when(repository.cursor(3)).thenReturn(sz);
+        when(repository.pending()).thenReturn(11);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/internal/v1/instruments/daily-due", exchange -> {
+            try (exchange) {
+                String id = exchange.getRequestURI().getQuery().startsWith("after=SH999999&")
+                        ? "SZ000001" : "SH600022";
+                var bytes = new ObjectMapper().writeValueAsBytes(java.util.Map.of("code","OK","data",List.of(id)));
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var job = new CatalogueDailyBackfill(repository, new ObjectMapper(), Clock.fixed(now, ZoneOffset.UTC),
+                    "internal-test", "http://127.0.0.1:" + server.getAddress().getPort(), false, true, 1, 12);
+            job.splitMarkets = true;
+            job.tick();
+            job.tick();
+            var calls = inOrder(repository);
+            calls.verify(repository).register(3, sz, List.of("SZ000001"), LocalDate.of(2026,12,3), now, 12);
+            calls.verify(repository).register(2, sh, List.of("SH600022"), LocalDate.of(2026,12,3), now, 12);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void requestsOnlyAvailableCapacityAndUsesSavedPosition() throws Exception {
         when(repository.cursor(1)).thenReturn(cursor);
         when(repository.pending()).thenReturn(10);
@@ -116,6 +148,27 @@ class CatalogueDailyBackfillTest {
                     "internal-test", "http://127.0.0.1:" + server.getAddress().getPort(), true, true, 6, 12).tick();
             assertEquals(List.of("after=&limit=3&through=2026-12-03",
                     "after=SH600003&limit=3&through=2026-12-03"), queries);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rollsWeekendTargetBackToFridayForDueCheck() throws Exception {
+        // 2026-12-19T12:30:00Z is Saturday 20:30 Asia/Shanghai
+        var saturdayNight = Instant.parse("2026-12-19T12:30:00Z");
+        var incrementCursor = new CatalogueDailyBackfillRepository.Cursor("", 1, Instant.EPOCH);
+        when(repository.cursor(2)).thenReturn(incrementCursor);
+        var query = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        respond(server, "/daily-due", query, "{\"code\":\"OK\",\"data\":[\"SH600001\"]}");
+        server.start();
+        try {
+            new CatalogueDailyBackfill(repository, new ObjectMapper(), Clock.fixed(saturdayNight, ZoneOffset.UTC),
+                    "internal-test", "http://127.0.0.1:" + server.getAddress().getPort(), false, true, 6, 12).tick();
+            assertEquals("after=&limit=6&through=2026-12-18:internal-test", query.get());
+            verify(repository).register(2, incrementCursor, List.of("SH600001"),
+                    LocalDate.of(2026, 12, 18), saturdayNight, 12);
         } finally {
             server.stop(0);
         }

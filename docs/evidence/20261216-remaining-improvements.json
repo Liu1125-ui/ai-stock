@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-16",
+  "scope": "首屏性能、找回密码、预测完成/核验站内通知、预测页模型评价摘要、持仓CSV导入、模拟账本新手引导及文档同步",
+  "deployment": {
+    "order": ["stock-notification-service", "stock-user-service", "stock-prediction-service", "stock-gateway", "frontend"],
+    "images": {
+      "stock-notification-service": "aistock/stock-notification-service:final1216@sha256:e91838a3e319",
+      "stock-user-service": "aistock/stock-user-service:final1216@sha256:647789de1583",
+      "stock-prediction-service": "aistock/stock-prediction-service:final1216@sha256:0c0279e8a535",
+      "stock-gateway": "aistock/stock-gateway:final1216@sha256:07fb67cc038e",
+      "frontend": "aistock/frontend:final1216@sha256:a951433b5ff4"
+    },
+    "old_images": {
+      "stock-notification-service": "digest1215",
+      "stock-user-service": "digest1215",
+      "stock-gateway": "digest1215",
+      "frontend": "digest1215",
+      "stock-prediction-service": "digest1215hk"
+    },
+    "migrations": {
+      "stock_user": ["V8__password_reset.sql", "V9__position_import.sql"],
+      "stock_notification": ["V10__account_notice.sql"],
+      "stock_prediction": ["V24__prediction_notice_outbox.sql", "V25__forecast_akshare_input_reference.sql"]
+    },
+    "preserved_history": [
+      "stock_prediction V21__hk_forecast_input_binding.sql (checksum 1913431124)",
+      "stock_prediction V22__hk_prediction_verification.sql (checksum 2039934005)",
+      "stock_prediction V23__quick_comparison.sql (checksum -1512817441)"
+    ],
+    "backup_dir": "runtime/final1216/backup",
+    "restored_old_images_record": "runtime/final1216/backup/old-images.json"
+  },
+  "automated_tests": {
+    "frontend": {"files": 120, "tests": 500, "failures": 0},
+    "backend": {
+      "stock-common": {"tests": 67, "failures": 0, "errors": 0, "skipped": 0},
+      "stock-gateway": {"tests": 105, "failures": 0, "errors": 0, "skipped": 0},
+      "stock-user-service": {"tests": 139, "failures": 0, "errors": 0, "skipped": 0},
+      "stock-notification-service": {"tests": 150, "failures": 0, "errors": 0, "skipped": 0},
+      "stock-scheduler-service": {"tests": 302, "failures": 0, "errors": 0, "skipped": 1},
+      "stock-prediction-service": {"tests": 364, "failures": 0, "errors": 0, "skipped": 2},
+      "stock-market-service": {"tests": 400, "failures": 0, "errors": 0, "skipped": 2, "excluded_environment_gated_classes": ["TushareBatchPublicationMysqlTest", "TushareCloseLedgerMysqlTest", "TushareClosePublisherMysqlTest"]}
+    },
+    "frontend_typecheck": "passed",
+    "frontend_build": "passed"
+  },
+  "acceptance": {
+    "account": "临时本机账号，验收后已清理账号及业务数据",
+    "password_reset": "申请202；邮件投递SENT；从加密队列载荷恢复验证码；重置成功；新密码登录；SMTP TLS/AUTH通过；未核验人工收件箱",
+    "csv_import_api": "SH600030 100股/25.86元，预检有效，IMPORTED，整体版本0→1",
+    "csv_import_ui": "SH600276 5股/40.00元，保留SH600030，确认门槛与成功提示通过",
+    "forecast": "SH600519，模型transformer-s3-expansion-sh600519-6071ba8490b09809，SUCCEEDED",
+    "prediction_notice": "outbox PREDICTION_COMPLETED DELIVERED attempts=1；account_notice生成；未读数1；消息中心可见",
+    "model_evaluation_ui": "扩展股票回测；评价期2025-01-02至2026-11-18；78个五日窗口；相对MAE 1.6158%；基线MAE 1.6350%；改善1.18%",
+    "simulation_guide_ui": "默认展开；主模拟区域仍收起；边界/记法/费用/已实现/浮动/示例可见；无自动交易入口",
+    "forgot_password_ui": "页面呈现找回密码与发送重置验证码",
+    "evidence": [
+      "docs/evidence/20261216-portfolio-csv-guide.png",
+      "docs/evidence/20261216-messages-notice.png",
+      "docs/evidence/20261216-prediction-model-summary.png",
+      "docs/evidence/20261216-forgot-password.png",
+      "docs/evidence/20261216-api-acceptance.log",
+      "docs/evidence/20261216-ui-acceptance.log",
+      "docs/evidence/20261216-deploy.log"
+    ]
+  },
+  "known_boundaries": [
+    "当前源码分支不含港股五日预测扩展；生产旧港股迁移V21/V22和历史数据保留，当前正式预测接口仅支持沪深",
+    "市场服务3个Tushare探针测试类依赖外部13326探针库和夹具，本轮缺失导致全量运行4失败/1跳过；排除后400项通过/2跳过",
+    "SMTP测试地址标记SENT但未人工核验真实收件箱",
+    "未做公网/正式生产发布、远程Git/CI执行和完整备份还原演练"
+  ],
+  "temp_account_cleanup": {
+    "user_account_remaining": 0,
+    "position_book_remaining": 0,
+    "forecast_remaining": 0,
+    "notice_outbox_remaining": 0,
+    "account_notice_remaining": 0,
+    "email_delivery_remaining": 0
+  }
+}

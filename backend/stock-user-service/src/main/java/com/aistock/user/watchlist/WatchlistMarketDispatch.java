@@ -27,7 +27,7 @@ public class WatchlistMarketDispatch {
         for(var request:queue.due(now,5)) {
             try {
                 var response=scheduler.submit(new WatchlistMarketScheduler.Job(
-                    request.instrumentId(),request.targetDate(),request.key()),token);
+                    request.instrumentId(),request.targetDate(),request.key(),request.position()?"POSITION":"WATCHLIST"),token);
                 if(response!=null&&"OK".equals(response.code())&&response.data()!=null
                     &&request.instrumentId().equals(response.data().path("instrumentId").asText())
                     &&request.targetDate().toString().equals(response.data().path("targetDate").asText())) {

@@ -1,0 +1,1 @@
+Mainland RAW freshness: extend only missing trailing calendar days from published independent Baostock calendar. Reject gaps or conflicts. Never synthesize bars. Test Dec 25 weekend, next open and unavailable calendar.

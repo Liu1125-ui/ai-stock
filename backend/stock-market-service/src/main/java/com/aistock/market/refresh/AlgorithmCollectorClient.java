@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
     public Collected collect(String operationId,String instrumentId,LocalDate start,LocalDate end) {
         return collectFrom(operationId,instrumentId,start,end,"baostock");
     }
+    public Collected collectMainland(String operationId,String instrumentId,LocalDate start,LocalDate end) {
+        return collectFrom(operationId,instrumentId,start,end,"baostock-expanded");
+    }
     public Collected collectExpanded(String operationId,String instrumentId,LocalDate start,LocalDate end) {
         return collectFrom(operationId,instrumentId,start,end,"akshare-sina");
     }

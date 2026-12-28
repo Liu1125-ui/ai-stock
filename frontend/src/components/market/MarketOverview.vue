@@ -2,8 +2,15 @@
 import PageState from '../PageState.vue'
 import {onMounted, onUnmounted, ref} from 'vue'
 import {marketOverview, type MarketOverviewData} from '../../api/market'
+import {formatQuotePrice,formatChangePercent,quoteDirection} from './format'
 
-const names = {SSE_COMPOSITE: '上证指数', CSI_300: '沪深300'}
+const names: Record<string, string> = {
+  SSE_COMPOSITE: '上证指数',
+  CSI_300: '沪深300',
+  SZSE_COMPONENT: '深证成指',
+  CHINEXT: '创业板指',
+  STAR_50: '科创50',
+}
 const freshnessLabels = {
   FRESH: '已覆盖最近交易日',
   STALE: '行情待更新',
@@ -14,7 +21,6 @@ const report = ref<MarketOverviewData>()
 const loading = ref(true)
 const failed = ref(false)
 let active = true
-const points = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 8})
 
 async function load() {
   loading.value = true
@@ -29,10 +35,9 @@ async function load() {
   }
 }
 
-function changeLabel(value: string) {
-  const amount = Number(value)
-  if (amount === 0) return '持平 0.00%'
-  return (amount > 0 ? '上涨 ' : '下跌 ') + Math.abs(amount).toFixed(4) + '%'
+function changeClass(value: string) {
+  const direction = quoteDirection(value)
+  return {up: direction === 'up', down: direction === 'down', flat: direction === 'flat' || direction === 'unknown'}
 }
 
 onMounted(load)
@@ -48,12 +53,12 @@ onUnmounted(() => {active = false})
     <p v-else-if="report" class="hint overview-status" role="status">
       {{ freshnessLabels[report.freshness] }}<template v-if="report.freshness === 'STALE' && report.expectedTradeDate"> · 待更新至 {{ report.expectedTradeDate }}</template>
     </p>
-    <div v-if="report?.snapshot" class="index-grid">
+    <div v-if="report?.snapshot" class="index-grid" :class="{wide: report.snapshot.indices.length > 2}">
       <article v-for="index in report.snapshot.indices" :key="index.indexId" class="index-card">
-        <h3>{{ names[index.indexId] }}</h3>
-        <strong class="points">{{ points.format(Number(index.close)) }} <span>点</span></strong>
-        <p class="change" :class="{up: Number(index.changePercent) > 0, down: Number(index.changePercent) < 0}">
-          {{ changeLabel(index.changePercent) }}
+        <h3>{{ names[index.indexId] ?? index.indexId }}</h3>
+        <strong class="points" :title="`精确收盘 ${index.close} 点`">{{ formatQuotePrice(index.close, 'INDEX') }} <span>点</span></strong>
+        <p class="change quote-change" :class="changeClass(index.changePercent)" :data-direction="quoteDirection(index.changePercent)" :title="`精确涨跌幅 ${index.changePercent}%`">
+          {{ formatChangePercent(index.changePercent) }}
         </p>
         <p class="hint meta"><time :datetime="index.date">{{ index.date }}</time> 收盘 · {{ report.snapshot.provider === 'baostock' ? 'Baostock' : report.snapshot.provider }}</p>
       </article>
@@ -66,13 +71,15 @@ onUnmounted(() => {active = false})
 .index-overview h2 {font-size: 20px; margin: 0 0 8px}
 .overview-status {margin: 0 0 12px}
 .index-grid {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px}
-.index-card {padding: 16px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface, #fff)}
+.index-grid.wide {grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px}
+.index-card {padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface, #fff)}
 .index-card h3 {font-size: 15px; margin: 0 0 8px}
 .points {font-size: 25px; font-variant-numeric: tabular-nums}
 .points span, .meta {font-size: 13px}
 .change {margin: 5px 0; font-variant-numeric: tabular-nums}
-.up {color: #a5163f}
-.down {color: #176044}
+.up {color:var(--rise-color)}
+.down {color:var(--fall-color)}
+.flat {color:var(--flat-color)}
 .meta {margin: 0}
 button {min-height: 44px}
 @media (max-width: 460px) {.index-grid {grid-template-columns: 1fr}}

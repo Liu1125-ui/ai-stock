@@ -48,13 +48,13 @@ public class MarketViewPreparation {
                 return "STATUS_UNAVAILABLE";
             }
             var state = existing.data().get(instrumentId);
-            if (state != null) return EXISTING_STATES.contains(state) ? state : "STATUS_UNAVAILABLE";
+            if (state != null && !"PREPARING".equals(state)) return EXISTING_STATES.contains(state) ? state : "STATUS_UNAVAILABLE";
 
             var now = clock.instant();
             var target = WatchlistMarketQueue.targetDate(now);
-            limits.reserveMarketPreparation(owner.userId().toString(), now);
+            if (state == null) limits.reserveMarketPreparation(owner.userId().toString(), now);
             var key = "daily-" + instrumentId + "-" + target;
-            var reply = scheduler.submit(new WatchlistMarketScheduler.Job(instrumentId, target, key), token);
+            var reply = scheduler.submit(new WatchlistMarketScheduler.Job(instrumentId, target, key, "VIEW"), token);
             if (reply == null || !"OK".equals(reply.code()) || reply.data() == null ||
                     !instrumentId.equals(reply.data().path("instrumentId").asText()) ||
                     !target.toString().equals(reply.data().path("targetDate").asText())) {

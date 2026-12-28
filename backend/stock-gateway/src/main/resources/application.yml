@@ -38,7 +38,9 @@ spring:
             followRedirects: false
           stock-user-service:
             connectTimeout: 2000
-            readTimeout: 5000
+            # 模拟账本行情校验失败时，用户服务需等行情 Feign 超时后返回受控 503；
+            # 网关读超时须大于该链路（2s 连接 + 3s 读取），避免被误报为账号服务不可用。
+            readTimeout: 20000
 aistock:
   scheduler:
     url: ${SCHEDULER_SERVICE_URL:}

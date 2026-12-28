@@ -23,12 +23,23 @@ import org.springframework.transaction.support.TransactionTemplate;
         this.tx=new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
     }
     public Task create(String instrument,LocalDate target,String key,Instant now) {
+        return create(instrument,target,key,now,null);
+    }
+    public Task create(String instrument,LocalDate target,String key,Instant now,String origin) {
+        int level = switch (Objects.toString(origin,"")) {
+            case "VIEW" -> 4;
+            case "POSITION" -> 3;
+            case "WATCHLIST" -> 2;
+            default -> 0;
+        };
         if(instrument==null || !instrument.matches("(SH|SZ)[0-9]{6}") || target==null || target.isBefore(LocalDate.of(1990,1,1)) || target.isAfter(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate()) || key==null || key.startsWith("admin-market-refresh-") || !key.matches("[A-Za-z0-9_-]{1,128}"))throw error("TASK_REQUEST_INVALID",HttpStatus.BAD_REQUEST);
         return tx.execute(status->{
             var id=UUID.randomUUID().toString();
             jdbc.update("INSERT INTO scheduled_task(task_id,task_type,instrument_id,target_date,idempotency_key,state,attempt_count,next_at,created_at,updated_at) VALUES (?,'MARKET_REFRESH',?,?,?,'QUEUED',0,?,?,?) ON DUPLICATE KEY UPDATE task_id=task_id",id,instrument,target,key,ts(now),ts(now),ts(now));
             var result=jdbc.queryForObject("SELECT * FROM scheduled_task WHERE idempotency_key=? FOR UPDATE",this::map,key);
             if(!"MARKET_REFRESH".equals(result.taskType())||!instrument.equals(result.instrumentId())||!target.equals(result.targetDate()))throw error("TASK_KEY_CONFLICT",HttpStatus.CONFLICT);
+            if(level>0 && key.equals("daily-"+instrument+"-"+target))
+                jdbc.update("UPDATE scheduled_task SET daily_priority=GREATEST(daily_priority,?) WHERE task_id=? AND state IN ('QUEUED','RETRY_WAIT')",level,result.taskId());
             return result;
         });
     }
@@ -158,7 +169,10 @@ import org.springframework.transaction.support.TransactionTemplate;
                 jdbc.update("UPDATE scheduled_task SET revision=revision+1,state='RECONCILING',error_code='RESULT_UNKNOWN',updated_at=? WHERE task_id=?",ts(now),t.taskId());
             }
             var claimArgs=new ArrayList<Object>(expiryArgs);claimArgs.add(now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate());
-            var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
+            var agingCutoff=ts(now.minusSeconds(60));
+            claimArgs.add(agingCutoff);
+            claimArgs.add(agingCutoff);
+            var queued=jdbc.query("SELECT t.* FROM scheduled_task t LEFT JOIN comparison_update_context c ON c.task_id=t.task_id WHERE t.task_type IN ("+marks+") AND t.state IN ('QUEUED','RETRY_WAIT') AND t.next_at<=? AND (t.task_type<>'COMPARISON_UPDATE' OR c.cycle_date=?) ORDER BY CASE WHEN t.task_type='MARKET_REFRESH' THEN t.daily_priority + (CASE WHEN t.next_at<=? THEN 1 ELSE 0 END) ELSE (CASE WHEN t.next_at<=? THEN 2 ELSE 1 END) END DESC,t.next_at,t.created_at,t.task_id LIMIT 1 FOR UPDATE SKIP LOCKED",this::map,claimArgs.toArray());
             if(queued.isEmpty())return null;
             var t=queued.get(0);
             if("COMPARISON_UPDATE".equals(t.taskType())&&attemptTotal(t.taskId())>=comparisonContext(t.taskId()).attemptLimit()){

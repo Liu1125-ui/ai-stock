@@ -33,7 +33,7 @@ import com.aistock.common.BusinessException;import java.util.*;import org.spring
            WHEN instrument_id=? OR ticker=? OR CASE WHEN SUBSTRING(instrument_id,3,1) IN ('E','I') THEN SUBSTRING(instrument_id,4) ELSE SUBSTRING(instrument_id,3) END=? OR display_name=? THEN 0
            WHEN instrument_id LIKE ? ESCAPE '!' OR ticker LIKE ? ESCAPE '!' OR CASE WHEN SUBSTRING(instrument_id,3,1) IN ('E','I') THEN SUBSTRING(instrument_id,4) ELSE SUBSTRING(instrument_id,3) END LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!' THEN 1
            ELSE 2
-       END, instrument_id LIMIT ? OFFSET ?
+       END, CASE WHEN market='HK' AND metadata_source='futu-opend' THEN 1 ELSE 0 END, instrument_id LIMIT ? OFFSET ?
        """;
   parameters.addAll(List.of(code,code,code,query,codePrefix,codePrefix,codePrefix,namePrefix,size,(page-1)*size));
   var items=jdbc.query("SELECT * FROM instrument WHERE"+condition+order,(rs,n)->map(rs),parameters.toArray());

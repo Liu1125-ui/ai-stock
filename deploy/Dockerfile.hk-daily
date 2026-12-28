@@ -1,0 +1,8 @@
+FROM python:3.13-slim
+RUN pip install --no-cache-dir futu-api==10.12.7208 && python -c "import futu"
+USER 10001
+ENV HOME=/tmp
+WORKDIR /app
+COPY hk_worker.py futu_hk_daily.py test_hk_worker.py ./
+RUN python -B -m unittest test_hk_worker
+CMD ["python","-Bu","hk_worker.py"]

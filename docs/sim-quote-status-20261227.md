@@ -1,0 +1,1 @@
+Simulated holdings: preserve close, quote date and P&L. Show pending verification for UNKNOWN and a gap warning for STALE. Never infer FRESH from price alone.

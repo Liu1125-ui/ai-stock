@@ -1,0 +1,23 @@
+CREATE TABLE simulation_import_operation (
+ user_id CHAR(36) NOT NULL,
+ request_id CHAR(36) NOT NULL,
+ payload_hash CHAR(64) NOT NULL,
+ state VARCHAR(16) NOT NULL,
+ message VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+ expected_account_revision BIGINT NOT NULL,
+ account_revision BIGINT NOT NULL,
+ initial_cash_fen BIGINT NULL,
+ expected_rows INT NOT NULL,
+ rows_after INT NOT NULL,
+ created_count INT NOT NULL,
+ created_at DATETIME(3) NOT NULL,
+ PRIMARY KEY(user_id,request_id),
+ FOREIGN KEY(user_id) REFERENCES user_account(user_id),
+ CHECK(state IN ('IMPORTED')),
+ CHECK(expected_account_revision>=0),
+ CHECK(account_revision=expected_account_revision),
+ CHECK(expected_rows=0),
+ CHECK(rows_after=created_count),
+ CHECK(created_count>0),
+ CHECK(created_count<=300)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;

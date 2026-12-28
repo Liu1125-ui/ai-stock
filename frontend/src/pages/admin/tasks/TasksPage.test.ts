@@ -2,10 +2,12 @@ import {afterEach,beforeEach,it,expect,vi} from 'vitest'
 import {mount,flushPromises} from '@vue/test-utils'
 import TasksPage from './TasksPage.vue'
 import * as api from '../../../api/adminTasks'
+import {summaries} from '../../../api/market'
 import {auth,summary,page,deferred,detail,attempt} from './taskFixtures'
 import {ApiError} from '../../../api/auth'
 vi.mock('../../../stores/auth',()=>({useAuthStore:()=>auth}))
 vi.mock('../../../api/adminTasks',()=>({listAdminTasks:vi.fn(),getAdminTask:vi.fn(),listAdminTaskAttempts:vi.fn()}))
+vi.mock('../../../api/market',()=>({summaries:vi.fn(async()=>[])}))
 let w:ReturnType<typeof mount>|undefined
 beforeEach(()=>{auth.profile.role='ADMIN';auth.profile.userId='admin-test';vi.mocked(api.listAdminTasks).mockResolvedValue(page([summary()]))})
 afterEach(()=>{w?.unmount();vi.resetAllMocks()})
@@ -73,4 +75,14 @@ it('replaces pending pagination on operation completion and ignores its late res
  expect(api.listAdminTasks).toHaveBeenCalledTimes(3)
  old.resolve(page([summary(2)]));await flushPromises()
  expect(x.text()).toContain('已取消');expect(x.text()).toContain('第 1 页');expect(x.findComponent({name:'TaskDetailPanel'}).exists()).toBe(true)
+})
+
+it('leads with task type and Chinese stock name while labeling created and updated times',async()=>{
+ vi.mocked(api.listAdminTasks).mockResolvedValueOnce(page([{...summary(),instrumentId:'SZ302132',state:'SUCCEEDED'}]))
+ vi.mocked(summaries).mockResolvedValueOnce([{instrumentId:'SZ302132',displayName:'中航成飞',displayNameVerified:true}] as never)
+ const x=mountPage();await flushPromises()
+ expect(x.text()).toContain('中航成飞（SZ302132）')
+ expect(x.text()).toContain('创建')
+ expect(x.text()).toContain('更新')
+ expect(x.get('.state-pill').attributes('data-tone')).toBe('ok')
 })

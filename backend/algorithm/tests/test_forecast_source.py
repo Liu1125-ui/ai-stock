@@ -171,3 +171,18 @@ def test_short_calendar_tail_requires_five_future_trading_days(monkeypatch, last
         assert [day["date"] for day in calendar if day["open"] and day["date"] > REQUEST["end"]][-1] == last_available_day
     else:
         assert result["candidate"] is None
+
+
+def test_realization_requires_coverage_through_cutoff_without_future_sessions():
+    request = dict(REQUEST, calendarThrough=REQUEST["end"])
+    result = provider(SDK()).collect(request, realization=True)
+    assert result["state"] == "AVAILABLE"
+    assert result["candidate"]["calendar"][-1]["date"] == request["end"]
+    sdk = SDK()
+    query = sdk.query_trade_dates
+    def missing_cutoff(*args, **kwargs):
+        result = query(*args, **kwargs)
+        result.rows.pop()
+        return result
+    sdk.query_trade_dates = missing_cutoff
+    assert provider(sdk).collect(request, realization=True)["state"] == "SOURCE_INVALID"

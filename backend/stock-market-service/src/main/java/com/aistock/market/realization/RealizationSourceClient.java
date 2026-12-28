@@ -5,10 +5,10 @@ public final class RealizationSourceClient implements RealizationCollector {
  private final URI endpoint;private final String token;private final Duration timeout;
  private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
  private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
- public RealizationSourceClient(String base,String token,Duration timeout){endpoint=URI.create(base).resolve("/internal/v1/market/forecast-collect");this.token=token;this.timeout=timeout;}
+ public RealizationSourceClient(String base,String token,Duration timeout){endpoint=URI.create(base).resolve("/internal/v1/market/realization-collect");this.token=token;this.timeout=timeout;}
  public Source collect(Request r,Head h){if(token==null||token.isBlank())return new Source("SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");
   try{
-   var body=Map.of("operationId",r.operationId().toString(),"instrumentId",r.instrumentId(),"rawVersionId",h.versionId(),"start",r.originDate().toString(),"end",r.dueThrough().toString(),"calendarThrough",r.dueThrough().plusDays(5).toString());
+   var body=Map.of("operationId",r.operationId().toString(),"instrumentId",r.instrumentId(),"rawVersionId",h.versionId(),"start",r.originDate().toString(),"end",r.dueThrough().toString(),"calendarThrough",r.dueThrough().toString());
    var request=HttpRequest.newBuilder(endpoint).timeout(timeout).header("X-Service-Token",token).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();
    var subscriber=new Limited();var pending=client.sendAsync(request,i->subscriber);
    try{var response=pending.get(timeout.toMillis(),TimeUnit.MILLISECONDS);if(response.statusCode()!=200)return new Source("SOURCE_UNAVAILABLE",null,"SOURCE_UNAVAILABLE");var root=mapper.readTree(response.body());var keys=new HashSet<String>();root.fieldNames().forEachRemaining(keys::add);if(!root.isObject()||!keys.equals(Set.of("state","candidate","errorCode")))return invalid();return mapper.treeToValue(root,Source.class);}finally{pending.cancel(true);subscriber.cancel();}

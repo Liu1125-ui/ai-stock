@@ -3,6 +3,7 @@ import {flushPromises,mount} from '@vue/test-utils'
 import {createPinia} from 'pinia'
 import {beforeEach,expect,it,vi} from 'vitest'
 import * as api from '../../api/training'
+import {modelApplicability,modelComparison} from '../../api/modelEvaluation'
 import {useAuthStore} from '../../stores/auth'
 import TrainingPage from './TrainingPage.vue'
 
@@ -10,6 +11,7 @@ vi.mock('../../api/training',()=>({
   submitTraining:vi.fn(),trainingHistory:vi.fn(),trainingMetrics:vi.fn(),
   trainingOptions:vi.fn(),trainingStatus:vi.fn(),
 }))
+vi.mock('../../api/modelEvaluation',()=>({modelComparison:vi.fn(),modelApplicability:vi.fn()}))
 
 const requestId='00000000-0000-0000-0000-000000000001'
 const taskId='00000000-0000-0000-0000-000000000002'
@@ -28,6 +30,8 @@ function page(experimentAllowed:boolean){
 
 beforeEach(()=>{
   vi.resetAllMocks()
+  vi.mocked(modelComparison).mockResolvedValue({ruleVersion:'model-comparison-v1',notice:'仅作历史统计。',items:[],excluded:[]})
+  vi.mocked(modelApplicability).mockResolvedValue({ruleVersion:'model-applicability-v1',notice:'仅作历史统计。',marketStateRule:'近 20 个交易日涨跌幅不低于 2% 记为强势。',minSamples:10,groups:[],verifiedRecords:0,classifiedRecords:0,unclassifiedRecords:0,unclassifiedReasons:{}})
   sessionStorage.clear()
   vi.mocked(api.trainingHistory).mockResolvedValue({items:[record],nextCursor:null})
   vi.mocked(api.trainingOptions).mockResolvedValue(['five-day'])
@@ -112,5 +116,38 @@ it('shows holdout sample count and whether the model beats the shown baseline',a
     expect(table.text()).toContain('比基线高 0.07 个百分点')
     expect(wrapper.text()).toContain('2026-07-01 至 2026-11-13')
     expect(wrapper.text()).toContain('价格不变基线')
+  } finally {wrapper.unmount()}
+})
+
+it('compares multiple loaded task reports and highlights the lowest MAE',async()=>{
+  const taskB={...baseTask,taskId:'00000000-0000-0000-0000-000000000003',configurationId:'five-day-heldout-seed-43',state:'SUCCEEDED' as const,modelId:'candidate-b'}
+  vi.mocked(api.trainingStatus).mockResolvedValue([
+    {...baseTask,state:'SUCCEEDED',modelId:'candidate-a'},
+    taskB,
+  ])
+  vi.mocked(api.trainingMetrics)
+    .mockResolvedValueOnce({
+      seed:42,selectedEpoch:1,trainingSamples:15,elapsedSeconds:2.5,
+      epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation}],
+      holdout:{...evaluation,mae:0.025,baselineMae:0.024,from:'2026-07-01',through:'2026-11-13',samples:173},
+    })
+    .mockResolvedValueOnce({
+      seed:43,selectedEpoch:2,trainingSamples:15,elapsedSeconds:3.1,
+      epochHistory:[{epoch:1,trainingMse:0.003,validation:evaluation},{epoch:2,trainingMse:0.0025,validation:evaluation}],
+      holdout:{...evaluation,mae:0.0245,baselineMae:0.024,from:'2026-07-01',through:'2026-11-13',samples:173},
+    })
+  const wrapper=page(true)
+  try {
+    await flushPromises()
+    await wrapper.get('.request-list button').trigger('click')
+    await flushPromises()
+    const btns=wrapper.findAll('.training-task .task-actions button')
+    await btns[0]!.trigger('click');await flushPromises()
+    await wrapper.findAll('.training-task')[1]!.get('.task-actions button').trigger('click');await flushPromises()
+    expect(wrapper.text()).toContain('实验对比与导出')
+    expect(wrapper.text()).toContain('本组最低 MAE')
+    expect(wrapper.text()).toContain('导出 CSV')
+    expect(wrapper.text()).toContain('导出 JSON')
+    expect(wrapper.text()).toContain('2.4500%')
   } finally {wrapper.unmount()}
 })

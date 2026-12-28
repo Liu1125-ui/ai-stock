@@ -55,12 +55,27 @@ def test_both_indices_share_calendar_and_use_exact_decimal_strings():
     result = IndexSource(sdk).collect(REQUEST, TODAY)
     assert result["state"] == "AVAILABLE"
     candidate = result["candidate"]
-    assert sdk.codes == ["sh.000001", "sh.000300"]
-    assert [record["indexId"] for record in candidate["indices"]] == ["SSE_COMPOSITE", "CSI_300"]
+    assert sdk.codes == ["sh.000001", "sh.000300", "sz.399001", "sz.399006", "sh.000688"]
+    assert [record["indexId"] for record in candidate["indices"]] == [
+        "SSE_COMPOSITE", "CSI_300", "SZSE_COMPONENT", "CHINEXT", "STAR_50"]
     assert candidate["indices"][0]["points"] == [
         {"date": "2026-11-13", "close": "3800"}, {"date": "2026-11-16", "close": "3840"}]
     assert len(candidate["sourcePayloadHash"]) == 64
     assert IndexSource(SDK()).collect(REQUEST, TODAY)["candidate"]["sourcePayloadHash"] == candidate["sourcePayloadHash"]
+
+
+def test_optional_extended_index_missing_keeps_base_indices():
+    class MissingOptionalSDK(SDK):
+        def query_history_k_data_plus(self, code, fields, **params):
+            self.codes.append(code)
+            if code == "sh.000688":
+                return Result(fields, [])
+            return Result(fields, [("2026-11-13", code, "3800.00"), ("2026-11-16", code, "3840.00")])
+
+    result = IndexSource(MissingOptionalSDK()).collect(REQUEST, TODAY)
+    assert result["state"] == "AVAILABLE"
+    assert [record["indexId"] for record in result["candidate"]["indices"]] == [
+        "SSE_COMPOSITE", "CSI_300", "SZSE_COMPONENT", "CHINEXT"]
 
 
 @pytest.mark.parametrize("rows", [

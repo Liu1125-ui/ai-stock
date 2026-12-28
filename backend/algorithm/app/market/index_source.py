@@ -8,7 +8,14 @@ from decimal import Decimal
 
 from .providers import BaostockProvider, _SESSION_LOCK
 
-INDEX_CODES = {"SSE_COMPOSITE": "sh.000001", "CSI_300": "sh.000300"}
+INDEX_CODES = {
+    "SSE_COMPOSITE": "sh.000001",
+    "CSI_300": "sh.000300",
+    "SZSE_COMPONENT": "sz.399001",
+    "CHINEXT": "sz.399006",
+    "STAR_50": "sh.000688",
+}
+REQUIRED_INDEX_IDS = ("SSE_COMPOSITE", "CSI_300")
 CALENDAR_FIELDS = "calendar_date,is_trading_day"
 INDEX_FIELDS = "date,code,close"
 MAX_WINDOW_DAYS = 31
@@ -54,8 +61,14 @@ class IndexSource:
                 trading_days = [day["date"] for day in calendar if day["open"]]
                 if len(trading_days) < 2:
                     raise ValueError("Two closes are needed to calculate a change")
-                indices = [self._index(index_id, code, trading_days, date_args)
-                           for index_id, code in INDEX_CODES.items()]
+                indices = []
+                for index_id, code in INDEX_CODES.items():
+                    try:
+                        indices.append(self._index(index_id, code, trading_days, date_args))
+                    except (SourceError, ValueError, TypeError):
+                        if index_id in REQUIRED_INDEX_IDS:
+                            raise
+                        # Optional extended indices (e.g. STAR_50 before its base date) are skipped cleanly.
                 evidence = {"calendar": calendar, "indices": indices}
                 serialized = json.dumps(evidence, sort_keys=True, separators=(",", ":"))
                 return {

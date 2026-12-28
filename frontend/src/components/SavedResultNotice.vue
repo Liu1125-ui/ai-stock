@@ -2,15 +2,8 @@
 import {computed} from 'vue'
 
 const props = defineProps<{label: string; savedAt: string; timeLabel?: string}>()
-const formatter = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-const displayTime = computed(() => {
-  const date = new Date(props.savedAt)
-  return Number.isNaN(date.getTime()) ? props.savedAt : formatter.format(date)
-})
+import {savedTime} from './savedTime'
+const displayTime = computed(() => savedTime(props.savedAt))
 </script>
 
 <template>

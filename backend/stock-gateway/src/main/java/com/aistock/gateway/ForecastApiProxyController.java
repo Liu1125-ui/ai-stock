@@ -15,7 +15,16 @@ import com.aistock.common.*;import com.fasterxml.jackson.databind.ObjectMapper;i
        ||query.get("ids").length()>179||!query.get("ids").matches("(SH|SZ)[0-9]{6}(,(SH|SZ)[0-9]{6}){0,19}"))
     throw new BusinessException("PREDICTION_REQUEST_INVALID","股票列表格式不正确",HttpStatus.BAD_REQUEST);
    safe.put("ids",query.get("ids"));
-  }else if(query.containsKey("page"))safe.put("page",query.get("page"));
+  }else{
+   if(query.containsKey("page"))safe.put("page",query.get("page"));
+   if(path.equals("/api/v1/predictions")&&query.containsKey("instrumentId")){
+    String[] values=request.getParameterValues("instrumentId");
+    String code=query.get("instrumentId");
+    if(values==null||values.length!=1||code==null||!code.matches("(SH|SZ)[0-9]{6}|HK[0-9]{5}"))
+     throw new BusinessException("PREDICTION_REQUEST_INVALID","股票代码格式不正确",HttpStatus.BAD_REQUEST);
+    safe.put("instrumentId",code);
+   }
+  }
   byte[] body=new byte[0];
   if("POST".equals(method)){
    int limit=training?2048:4096;

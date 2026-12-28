@@ -31,6 +31,10 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
     if not _COLLECT_SLOT.acquire(blocking=False):
         return {"operationId":body.operationId,"state":"SOURCE_BUSY","candidate":None,"errorCode":"SOURCE_BUSY","retryAt":None}
     try:
+        if os.environ.get("MARKET_WARM_DAILY") == "true":
+            from app.market.warm_daily import eligible, worker
+            if eligible(body):
+                return worker.collect(body.model_dump())
         output = subprocess.run([sys.executable, "-m", "app.market.worker"],
             input=json.dumps(body.model_dump()), text=True, capture_output=True, timeout=25, check=False)
         if output.returncode != 0:
@@ -48,6 +52,7 @@ def collect_market(body: "CollectRequest", x_service_token: str | None = Header(
 
 from fastapi import Request
 
+@app.post("/internal/v1/market/realization-collect")
 @app.post("/internal/v1/market/forecast-collect")
 async def collect_forecast(request: Request, x_service_token: str | None = Header(default=None)):
     import json
@@ -64,11 +69,13 @@ async def collect_forecast(request: Request, x_service_token: str | None = Heade
         content.extend(chunk)
         if len(content)>limit:raise HTTPException(status_code=413,detail='MARKET_PAYLOAD_TOO_LARGE')
     try:
-        body=json.loads(content);validate_request(body)
+        body=json.loads(content)
+        realization = request.url.path.endswith("/realization-collect")
+        validate_request(body, realization=realization)
     except (ValueError,TypeError,KeyError,AttributeError):
         raise HTTPException(status_code=422,detail='FORECAST_REQUEST_INVALID') from None
     from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(_run_forecast_worker,body)
+    return await run_in_threadpool(_run_forecast_worker, body, "app.forecast.realization_worker" if realization else "app.forecast.worker")
 
 
 def _run_forecast_worker(body, module="app.forecast.worker", marker="AISTOCK_FORECAST:"):

@@ -94,15 +94,16 @@ class TushareCloseLedger {
 
     Optional<CloseHead> closeHead(String stock) {
         return jdbc.query("""
-                SELECT h.version_id,h.revision,i.display_name,v.coverage_end,v.source_payload_hash
+                SELECT h.version_id,h.revision,i.display_name,v.coverage_end,v.source_payload_hash,h.provider
                 FROM instrument_data_head h
                 JOIN market_data_version v ON v.version_id=h.version_id
                 JOIN instrument i ON i.instrument_id=h.instrument_id
-                WHERE h.instrument_id=? AND h.provider='tushare' AND h.price_basis='RAW'
+                WHERE h.instrument_id=? AND h.provider IN ('baostock','tushare') AND h.price_basis='RAW'
                   AND v.status='AVAILABLE' AND i.demo_only=FALSE AND i.listing_status='ACTIVE'
                   AND i.name_verified=TRUE
+                ORDER BY CASE WHEN h.provider='tushare' THEN 0 ELSE 1 END
                 """, (rs, row) -> new CloseHead(rs.getString(1), rs.getLong(2), rs.getString(3),
-                        rs.getObject(4, LocalDate.class), rs.getString(5)), stock).stream().findFirst();
+                        rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)), stock).stream().findFirst();
     }
 
     Optional<StagedClose> nextCloseBar(String stock, LocalDate after, LocalDate cutoff) {
@@ -148,7 +149,7 @@ class TushareCloseLedger {
         }
     }
 
-    record CloseHead(String versionId, long revision, String name, LocalDate end, String sourceHash) {}
+    record CloseHead(String versionId, long revision, String name, LocalDate end, String sourceHash, String provider) {}
     record StagedClose(LocalDate day, Instant fetchedAt, String hash, RawBar bar) {}
 
     private record Row(String state, int attempts, Timestamp lease, Timestamp next) {}

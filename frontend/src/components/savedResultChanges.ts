@@ -1,6 +1,8 @@
 import type {ComparisonResult} from '../api/comparisons'
 import type {PortfolioAnalysis} from '../api/portfolioAnalyses'
 import type {PredictionRecord} from '../api/predictions'
+import {priceBasisLabel} from './priceBasisLabel'
+import {shortVersionId} from './versionLabel'
 
 export interface ChangeField {
  key:string
@@ -36,9 +38,10 @@ export function comparisonChanges(record:ComparisonResult|null):ChangeSnapshot|n
  return {id:record.comparisonId,createdAt:record.createdAt,fields,metricBasis}
 }
 
-export function portfolioChanges(record:PortfolioAnalysis|null):ChangeSnapshot|null {
+export function portfolioChanges(record:PortfolioAnalysis|null,stockNames?:ReadonlyMap<string,string>):ChangeSnapshot|null {
  if(!record)return null
- const prices=[...new Set(record.lines.filter(line=>line.quote.status==='AVAILABLE').map(line=>line.quote.provider+' / '+line.quote.priceBasis))].sort()
+ const prices=[...new Set(record.lines.filter(line=>line.quote.status==='AVAILABLE').map(line=>line.quote.provider+' / '+priceBasisLabel(line.quote.priceBasis)))].sort()
+ const heldIds=record.lines.map(line=>line.instrumentId).sort()
  const fields:ChangeField[]=[
   {key:'period',label:'估值截止日',value:record.asOfDate,group:'记录与口径'},
   {key:'revision',label:'持仓版本',value:record.bookRevision,group:'记录与口径'},
@@ -47,10 +50,13 @@ export function portfolioChanges(record:PortfolioAnalysis|null):ChangeSnapshot|n
  ]
  for(const line of record.lines){
   const id=line.instrumentId
+  const name=stockNames?.get(id)
+  const stockLabel=name?`${name}（${id}）`:id
+  const quoteVersion=line.quote.versionId?' · 行情编号 '+shortVersionId(line.quote.versionId):''
   fields.push(
-   {key:'quantity:'+id,label:id+' 股数',value:line.quantity,group:'持仓调整'},
-   {key:'cost:'+id,label:id+' 平均成本',value:line.averageCost+' 元',group:'持仓调整'},
-   {key:'quote:'+id,label:id+' 报价及日期',value:line.quote.status==='AVAILABLE'?(line.quote.close??'报价暂无')+' 元 · '+(line.quote.priceDate??'日期暂无')+' · '+(line.quote.versionId??'版本暂无'):'缺少可用报价',group:'行情依据'},
+   {key:'quantity:'+id,label:stockLabel+' 股数',value:line.quantity,group:'持仓调整'},
+   {key:'cost:'+id,label:stockLabel+' 平均成本',value:line.averageCost+' 元',group:'持仓调整'},
+   {key:'quote:'+id,label:stockLabel+' 报价及日期',value:line.quote.status==='AVAILABLE'?(line.quote.close??'报价暂无')+' 元 · '+(line.quote.priceDate??'日期暂无')+quoteVersion:'缺少可用报价',group:'行情依据'},
   )
  }
  const totals=record.totals
@@ -58,7 +64,7 @@ export function portfolioChanges(record:PortfolioAnalysis|null):ChangeSnapshot|n
   const amount=totals[key]
   fields.push({key,label,value:amount===null?null:amount+' 元',group:'结果数值'})
  }
- const metricBasis=record.state==='COMPLETE'&&totals?JSON.stringify([record.formulaVersion,prices]):null
+ const metricBasis=record.state==='COMPLETE'&&totals?JSON.stringify([record.formulaVersion,prices,heldIds]):null
  return {id:record.analysisId,createdAt:record.createdAt,fields,metricBasis}
 }
 
