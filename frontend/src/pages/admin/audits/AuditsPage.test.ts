@@ -33,7 +33,7 @@ it('queries both endpoints, merges newest first and offers the task-history link
   expect(text.indexOf('audit-2')).toBeLessThan(text.indexOf('event-1'))
   expect(text.indexOf('event-1')).toBeLessThan(text.indexOf('audit-1'))
   expect(text).toContain('用户审计');expect(text).toContain('模型审计')
-  expect(text).toContain('账号状态修改');expect(text).toContain('ACCOUNT_STATUS');expect(text).toContain('发布');expect(text).toContain('PUBLISH')
+  expect(text).toContain('账号状态修改');expect(text).toContain('发布')
   expect(text).toContain('成功');expect(text).toContain('已记录');expect(text).toContain('查询时间')
   for(const forbidden of ['敏感理由-用户侧','敏感理由-模型侧','member@example.com','admin@example.com','secret'])expect(text).not.toContain(forbidden)
   const link=x.get('[data-test="audit-task-history"]')

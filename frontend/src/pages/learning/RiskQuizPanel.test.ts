@@ -53,7 +53,10 @@ beforeEach(()=>{
 it('shows version, scoring scale, disclaimer and history without inventing a latest result',async()=>{
   const wrapper=await setup()
   try{
-    expect(wrapper.get('[data-test="risk-version"]').text()).toContain('risk-quiz-v1')
+    expect(wrapper.get('[data-test="risk-version"]').text()).toBe('问卷版本：第 1 版')
+    expect(wrapper.get('[data-test="risk-version"]').attributes('title')).toBe('risk-quiz-v1')
+    expect(wrapper.get('[data-test="risk-history"]').text()).toContain('第 1 版')
+    expect(wrapper.get('[data-test="risk-history"]').text()).not.toContain('risk-quiz-v1')
     expect(wrapper.text()).toContain('原始分上限 21 分')
     expect(wrapper.get('[data-test="risk-disclaimer"]').text()).toContain('不代替正式风险评估')
     const scoring=wrapper.get('[data-test="risk-scoring"]').text()
@@ -95,6 +98,8 @@ it('submits all answers, shows score and level advice, emits updated and prepend
     const result=wrapper.get('[data-test="risk-result"]')
     expect(result.get('[data-test="risk-score"]').text()).toBe('67 分')
     expect(result.get('[data-test="risk-level"]').text()).toBe('稳健型')
+    expect(result.text()).toContain('第 1 版')
+    expect(result.text()).not.toContain('risk-quiz-v1')
     expect(result.text()).toContain('结合交易规则与分散配置学习')
     expect(wrapper.emitted('updated')).toHaveLength(1)
     const rows=wrapper.get('[data-test="risk-history"]').findAll('tbody tr')
@@ -128,6 +133,6 @@ it('shows a load error and retries',async()=>{
     mocks.getRiskQuiz.mockResolvedValue(quiz())
     await wrapper.get('[data-test="risk-retry"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-test="risk-version"]').text()).toContain('risk-quiz-v1')
+    expect(wrapper.get('[data-test="risk-version"]').text()).toBe('问卷版本：第 1 版')
   }finally{wrapper.unmount()}
 })

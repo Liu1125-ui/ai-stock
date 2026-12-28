@@ -54,7 +54,7 @@ it('shows verified Chinese names for successful and failed history entries',asyn
   expect(summaries).toHaveBeenCalledOnce()
   expect(summaries).toHaveBeenCalledWith(['SH600519','SH600276','SH600030'])
   expect(w.findAll('.history-list strong').map(node=>node.text())).toEqual([
-   '贵州茅台 · 5交易日','恒瑞医药 · 5交易日','恒瑞医药 · 5交易日','股票名称暂不可用 · 5交易日',
+   '贵州茅台（SH600519） · 5交易日','恒瑞医药（SH600276） · 5交易日','恒瑞医药（SH600276） · 5交易日','SH600030 · 5交易日',
   ])
  }finally{w.unmount()}
 })

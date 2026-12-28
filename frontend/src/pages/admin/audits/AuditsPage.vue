@@ -36,7 +36,12 @@ async function hydrateLabels(n:number,owner:string){
       if(!name)continue
       next.set(u.userId,`${name}（${u.role==='ADMIN'?'管理员':'普通用户'}）`)
     }
+    if(auth.profile?.userId&&auth.profile.nickname?.trim()&&!next.has(auth.profile.userId)){
+      next.set(auth.profile.userId,`${auth.profile.nickname.trim()}（${auth.profile.role==='ADMIN'?'管理员':'普通用户'}）`)
+    }
     userLabels.value=next
+  }else if(auth.profile?.userId&&auth.profile.nickname?.trim()){
+    userLabels.value=new Map([[auth.profile.userId,`${auth.profile.nickname.trim()}（${auth.profile.role==='ADMIN'?'管理员':'普通用户'}）`]])
   }
 }
 const canRead=computed(()=>!!auth.profile?.userId&&auth.profile?.role==='ADMIN'&&!state.denied)

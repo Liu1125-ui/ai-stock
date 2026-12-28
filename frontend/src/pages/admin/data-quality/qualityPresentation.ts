@@ -31,10 +31,18 @@ export function shanghaiToday(now=new Date()):string {
   const part=(type:string)=>parts.find(p=>p.type===type)?.value??''
   return part('year')+'-'+part('month')+'-'+part('day')
 }
+function shanghaiHourMinute(now=new Date()):number {
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now)
+  const h=Number(parts.find(p=>p.type==='hour')?.value??'0')
+  const m=Number(parts.find(p=>p.type==='minute')?.value??'0')
+  return h*60+m
+}
 export function defaultQualityQuery(now=new Date()):QualityQuery{
   const date=new Date(shanghaiToday(now)+'T00:00:00Z')
   const day=date.getUTCDay()
+  // 工作日 20:30 前（盘前/盘中/晚间批采尚未完成）默认查询上一交易日，避免误报 0.00%。
   if(day===0||day===6)date.setUTCDate(date.getUTCDate()-(day===0?2:1))
+  else if(shanghaiHourMinute(now)<20*60+30)date.setUTCDate(date.getUTCDate()-(day===1?3:1))
   return {market:'SH',date:date.toISOString().slice(0,10)}
 }
 /** 前端查询前校验：市场枚举、合法日期、不晚于上海今天；返回空串表示通过。 */

@@ -79,7 +79,7 @@ onMounted(()=>void load())
    <article v-for="version in items" :key="version.modelId" class="model-card">
     <div class="card-title"><h2>{{version.artifactId}}</h2><el-tag>{{stateLabels[version.state]}}</el-tag></div>
     <p class="model-meta">{{modelMetaText(version)}}</p>
-    <p class="model-meta">支持股票：{{version.manifest?.instruments?.length?version.manifest.instruments.join('、'):'未提供'}}</p>
+    <p class="model-meta">支持股票：{{version.manifest?.instruments?.length?version.manifest.instruments.map(code=>/^\d{5}$/.test(code)?'HK'+code:code).join('、'):'未提供'}}</p>
     <template v-if="version.evaluation.pool">
       <p class="model-meta">股票池逐股回测 · {{version.evaluation.pool.length}} 只</p>
       <dl v-for="stock in version.evaluation.pool" :key="stock.instrumentId" class="metric-grid">

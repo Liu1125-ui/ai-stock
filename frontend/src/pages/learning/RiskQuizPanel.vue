@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, reactive, ref, watch} from 'vue'
 import {getRiskQuiz, submitRiskQuiz, type RiskAttempt, type RiskQuizView} from '../../api/learning'
+import {quizVersionLabel} from '../../components/versionLabel'
 import {useAuthStore} from '../../stores/auth'
 import {formatAttemptTime} from './learningCenter'
 
@@ -82,7 +83,7 @@ async function submit() {
     </div>
     <template v-else-if="view">
       <div class="meta">
-        <span class="tag" data-test="risk-version">问卷版本：{{ view.version }}</span>
+        <span class="tag" data-test="risk-version" :title="view.version">问卷版本：{{ quizVersionLabel(view.version) }}</span>
         <span class="tag">原始分上限 {{ view.maxRawScore }} 分，折算为 0–100 标准分</span>
       </div>
       <p class="disclaimer" data-test="risk-disclaimer">{{ view.disclaimer }}</p>
@@ -107,7 +108,7 @@ async function submit() {
 
       <section v-if="latest" class="result" data-test="risk-result" aria-live="polite">
         <h3>最近一次结果</h3>
-        <p><strong data-test="risk-score">{{ latest.score }} 分</strong> · <span data-test="risk-level">{{ latest.levelLabel }}</span> · 版本 {{ latest.quizVersion }} · {{ formatAttemptTime(latest.createdAt) }}</p>
+        <p><strong data-test="risk-score">{{ latest.score }} 分</strong> · <span data-test="risk-level">{{ latest.levelLabel }}</span> · <span :title="latest.quizVersion">{{ quizVersionLabel(latest.quizVersion) }}</span> · {{ formatAttemptTime(latest.createdAt) }}</p>
         <p v-if="advice">{{ advice }}</p>
         <p class="note">结果仅用于调整学习内容推荐，不代替正式风险评估。</p>
       </section>
@@ -121,7 +122,7 @@ async function submit() {
             <tbody>
               <tr v-for="attempt in history" :key="attempt.attemptId">
                 <td>{{ formatAttemptTime(attempt.createdAt) }}</td>
-                <td>{{ attempt.quizVersion }}</td>
+                <td :title="attempt.quizVersion">{{ quizVersionLabel(attempt.quizVersion) }}</td>
                 <td>{{ attempt.score }}</td>
                 <td>{{ attempt.levelLabel }}</td>
               </tr>

@@ -8,8 +8,8 @@ export interface AiUsageConcurrency {limit:string;busyRejects:string;busyErrorCo
 export interface AiUsageUnknown {tokenUsage:string;unknownTokenUsageEvents:string;cacheHitRate:string;externalRequests:string;concurrency:string;privacy:string;empty:string}
 export interface AiUsageSummary {meta:AiUsageMeta;events:string;success:string;failed:string;cacheHits:string;externalRequests:string;cacheHitRate:string|null;unknownTokenUsageEvents:string;tokenUsage:AiUsageTokenUsage;kinds:AiUsageCount[];errorCodes:AiUsageCount[];concurrency:AiUsageConcurrency;unknown:AiUsageUnknown}
 
-/** Fixed order shared with the prediction service; the API returns all six kinds even when a count is zero. */
-export const AI_USAGE_KINDS=['STOCK_ANALYSIS','PREDICTION_EXPLANATION','COMPARISON_EXPLANATION','STOCK_QUESTION','PORTFOLIO_QUESTION','QUICK_COMPARISON'] as const
+/** Fixed order shared with the prediction service; the API returns every supported kind even when a count is zero. */
+export const AI_USAGE_KINDS=['STOCK_ANALYSIS','PREDICTION_EXPLANATION','COMPARISON_EXPLANATION','STOCK_QUESTION','PORTFOLIO_QUESTION','QUICK_COMPARISON','STRATEGY_EXPLANATION'] as const
 const TOP_LEVEL=['meta','events','success','failed','cacheHits','externalRequests','cacheHitRate','unknownTokenUsageEvents','tokenUsage','kinds','errorCodes','concurrency','unknown']
 const META_KEYS=['window','queriedAt','definitionVersion']
 const WINDOW_KEYS=['from','to','timeZone']
@@ -38,7 +38,9 @@ export async function getAiUsage(window:AiUsageWindow):Promise<AiUsageSummary>{
  exactKeys(r,TOP_LEVEL)
  const meta=validateMeta(r.meta,window)
  count(r.events);count(r.success);count(r.failed);count(r.cacheHits);count(r.externalRequests);count(r.unknownTokenUsageEvents)
- const kinds=counts(r.kinds,PAIR_KEYS,AI_USAGE_KINDS) as unknown as AiUsageCount[]
+ const kindsOrder=Array.isArray(r.kinds)&&r.kinds.length===AI_USAGE_KINDS.length-1
+  ? AI_USAGE_KINDS.slice(0,-1) : AI_USAGE_KINDS
+ const kinds=counts(r.kinds,PAIR_KEYS,kindsOrder) as unknown as AiUsageCount[]
  const codes=counts(r.errorCodes,PAIR_KEYS) as unknown as AiUsageCount[]
  for(const code of codes){if(!/^[A-Z0-9_]{1,64}$/.test(code.key)||BigInt(code.count)<=0n)fail()}
  const events=BigInt(r.events),success=BigInt(r.success),failed=BigInt(r.failed),cacheHits=BigInt(r.cacheHits),externalRequests=BigInt(r.externalRequests)

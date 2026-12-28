@@ -5,8 +5,10 @@ export interface TradePrediction{
  modelVersionId?:string|null
  reason?:string
  recordedAt?:string|null
+ predictionCreatedAt?:string|null
+ linkKind?:'BASIS'|'UNCERTAIN'|'POST_HOC'|null
 }
-export type Trade={id:string;date:string;qty:number;price:number;fee:number;note?:string;seq?:number;voided?:boolean;prediction?:TradePrediction|null}
+export type Trade={id:string;date:string;qty:number;price:number;fee:number;note?:string;seq?:number;voided?:boolean;prediction?:TradePrediction|null;tradeSource?:'ORDER'|'MANUAL'|null;orderId?:string|null;orderCreatedAt?:string|null;filledAt?:string|null}
 export function book(rows:Trade[]){
  const result:Record<string,{qty:number;cost:number;profit:number}>={}
  let date=''

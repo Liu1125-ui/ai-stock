@@ -98,10 +98,10 @@ const exposure=computed(()=>selected.value?concentration(selected.value):null)
 <section class="valuation-panel" :class="{compact:view==='current'}"  aria-labelledby="portfolio-analysis-heading">
  <header class="valuation-heading"><div><h2 id="portfolio-analysis-heading">{{historyMode?'历史估值':view==='questions'?'持仓诊断':view==='insights'?'持仓分析':'持仓概览'}}</h2><p class="hint">{{historyMode?'选择已保存的估值，可对照不同日期或导出明细。':'按已发布的未复权收盘价估算，不含现金。'}}</p></div><button v-if="!historyMode" class="primary" data-test="portfolio-generate" :disabled="!canGenerate" @click="generate">{{busy?'正在处理…':selected?'更新估值':'生成估值分析'}}</button></header>
  <p v-if="error" role="alert" class="analysis-warning">{{error}}</p><TechnicalDetails v-if="operation?.state==='FAILED'&&operation.errorCode" :value="'错误码：'+operation.errorCode"/><p v-if="storageNotice" role="status">{{storageNotice}}</p>
- <div v-if="showRecoveryRow" class="operation-row"><span v-if="pending" role="status">原请求尚未确认完成，请先查询状态。</span><span v-else>请核对原请求状态，确认后再决定是否生成新估值。</span><button data-test="portfolio-recover" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
+ <div v-if="showRecoveryRow" class="operation-row"><span v-if="pending&&busy" role="status">正在生成估值分析…</span><span v-else-if="pending" role="status">原请求尚未确认完成，请先查询状态。</span><span v-else>请核对原请求状态，确认后再决定是否生成新估值。</span><button data-test="portfolio-recover" :disabled="busy||initializing" @click="queryOperation">查询原请求状态</button></div>
  <p v-if="initializing||resultLoading" role="status">正在读取已保存的分析…</p>
  <template v-if="selected">
-  <SavedResultNotice v-if="!view||historyMode" label="估值快照" :saved-at="selected.createdAt"><span>估值截止日 {{selected.asOfDate}}</span><span>持仓版本 {{selected.bookRevision}}</span></SavedResultNotice>
+  <SavedResultNotice label="估值快照" :saved-at="selected.createdAt"><span>估值截止日 {{selected.asOfDate}}</span><span>持仓版本 {{selected.bookRevision}}</span></SavedResultNotice>
 
   <p v-if="currentBookRevision===null" class="analysis-warning">暂无法核对当前持仓版本</p><p v-else-if="currentBookRevision!==selected.bookRevision" class="analysis-warning">持仓已修改。这份估值保留生成时的数量、成本和收盘价。可按当前持仓生成一份新估值。</p><p v-else-if="historyMode||!view" class="hint small">与当前持仓版本一致。实际价格日期见下方各行。</p>
   <p v-if="selected.state==='PARTIAL'||selected.state==='MIXED_DATES'" class="analysis-warning">{{selected.mixedDates?'价格日期不一致；':''}}合计仅包含有报价的持仓。组合占比与集中度需全部持仓有同日可用价格。</p>

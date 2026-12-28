@@ -3,6 +3,9 @@ export interface QuickOrderDetail{
   name?:string
   close?:string|null
   side?:1|-1
+  predictionId?:string
+  predictionOriginDate?:string
+  predictionCreatedAt?:string
 }
 
 export interface QuickAlertDetail{

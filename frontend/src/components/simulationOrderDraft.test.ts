@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest'
 import {calculateFee} from './simulationFee'
-import {availableSellQuantity, BUY_LOT, buyRatioQuantity, maxBuyCapacity, ORDER_FEE_RATES, sellRatioQuantity} from './simulationOrderDraft'
+import {availableSellQuantity, BUY_LOT, buyRatioQuantity, calculateOrderPreview, maxBuyCapacity, ORDER_FEE_RATES, sellRatioQuantity, stepLimitPrice} from './simulationOrderDraft'
 
 function calculateBuyFee(qty:number,priceFen:number){return calculateFee(1,qty,priceFen,ORDER_FEE_RATES).feeFen}
 
@@ -45,4 +45,23 @@ it('computes sell quick ratios from available shares (odd lots allowed) and subt
  expect(availableSellQuantity(500,600)).toBe(0)
  expect(availableSellQuantity(0,0)).toBe(0)
  expect(availableSellQuantity(Number.NaN,10)).toBe(0)
+})
+
+it('computes exact sell P&L preview matching SZ300921 example and stepLimitPrice helper',()=>{
+ const preview=calculateOrderPreview({side:-1,qty:200,priceFen:1712,heldQty:200,holdingCostFen:315103,rates:ORDER_FEE_RATES})!
+ expect(preview.amountFen).toBe(342400)
+ expect(preview.commissionFen).toBe(500)
+ expect(preview.stampFen).toBe(171)
+ expect(preview.transferFen).toBe(3)
+ expect(preview.feeFen).toBe(674)
+ expect(preview.settlementFen).toBe(341726)
+ expect(preview.allocatedCostFen).toBe(315103)
+ expect(preview.realizedPnlFen).toBe(26623)
+ expect(preview.returnPercent).toBeCloseTo(8.449,2)
+ const buyPreview=calculateOrderPreview({side:1,qty:100,priceFen:1000,availableCashFen:1000000,rates:ORDER_FEE_RATES})!
+ expect(buyPreview.settlementFen).toBe(100501)
+ expect(buyPreview.cashAfterFen).toBe(899499)
+ expect(stepLimitPrice('17.12',1)).toBe('17.13')
+ expect(stepLimitPrice('17.12',-1)).toBe('17.11')
+ expect(stepLimitPrice('0.01',-1)).toBe('0.01')
 })

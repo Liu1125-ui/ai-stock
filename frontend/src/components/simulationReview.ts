@@ -112,7 +112,12 @@ export function simulationCsv(rows:Trade[]){
 }
 /** 新增流水的前端预检：整手、T+1 与可卖数量；服务端仍为最终校验。 */
 export function tradeRuleError(history:Trade[],candidate:Trade,frozenSell=0):string|null{
- if(candidate.qty>0&&candidate.qty%100!==0)return '买入数量须为 100 股整数倍。'
+ if(candidate.qty>0){
+  const star=/^SH688\d{3}$/i.test(candidate.id.trim())
+  if(star?candidate.qty<200:candidate.qty%100!==0){
+   return star?'科创板买入须 200 股起步，超出部分按 1 股递增。':'买入数量须为 100 股整数倍。'
+  }
+ }
  if(candidate.qty<0){
   let held=0,boughtToday=0
   for(const row of history){

@@ -14,6 +14,7 @@ const open=ref(false),detail=ref<QuickOrderDetail|null>(null)
 const account=ref<SimulationAccount|null>(null),overview=ref<SimulationOverview|null>(null),orders=ref<SimulationOrder[]>([])
 const loading=ref(false),loadError=ref(''),submitting=ref(false),submitError=ref(''),created=ref<SimulationOrder|null>(null)
 const side=ref<1|-1>(1),qty=ref(''),limit=ref('')
+const linkedPredictionId=ref(''),linkedOriginDate=ref(''),predictionReason=ref('')
 const previousFocus=ref<HTMLElement|null>(null),limitInput=ref<HTMLInputElement|null>(null)
 let attemptKey='',lastFingerprint='',loadSeq=0
 
@@ -67,6 +68,9 @@ function handleOpen(event:Event){
   const cents=payload.close?quotePriceToCents(payload.close):null
   limit.value=cents&&cents>0?(Math.trunc(cents/100)+'.'+String(cents%100).padStart(2,'0')):''
   qty.value=''
+  linkedPredictionId.value=payload.predictionId?.trim()||''
+  linkedOriginDate.value=payload.predictionOriginDate?.trim()||''
+  predictionReason.value=''
   submitError.value=''
   created.value=null
   attemptKey='';lastFingerprint=''
@@ -115,12 +119,13 @@ async function submit(){
   if(side.value===-1&&qtyNumber.value>availableSellQty.value){
     submitError.value=`可卖数量不足（当前可卖 ${availableSellQty.value} 股）。`;return
   }
-  const fp=`${normalizedId.value}|${side.value}|${qtyNumber.value}|${limitFen.value}`
+  const fp=`${normalizedId.value}|${side.value}|${qtyNumber.value}|${limitFen.value}|${linkedPredictionId.value}`
   if(fp!==lastFingerprint){attemptKey=crypto.randomUUID();lastFingerprint=fp}
   submitting.value=true
   try{
     created.value=await submitSimulationOrder({
       orderId:attemptKey,instrumentId:normalizedId.value,side:side.value,qty:qtyNumber.value,limitPriceFen:limitFen.value,
+      ...(linkedPredictionId.value?{predictionId:linkedPredictionId.value,predictionReason:predictionReason.value.trim()||undefined}:{}),
     })
     attemptKey='';lastFingerprint=''
     void loadState()
@@ -133,8 +138,12 @@ async function submit(){
 
 function goSimulation(){
   const id=normalizedId.value
+  const pred=linkedPredictionId.value||created.value?.predictionId||''
   close(false)
-  void router.push(id?{path:'/simulation',query:{instrumentId:id}}:'/simulation')
+  const query:Record<string,string>={}
+  if(id)query.instrumentId=id
+  if(pred)query.predictionId=pred
+  void router.push(Object.keys(query).length?{path:'/simulation',query}:'/simulation')
 }
 
 watch(()=>auth.profile?.userId,()=>{if(open.value)close(false);detail.value=null;account.value=null;overview.value=null;orders.value=[];created.value=null})
@@ -159,6 +168,10 @@ onUnmounted(()=>{
           <button type="button" class="drawer-close" aria-label="关闭下单抽屉" @click="close()">×</button>
         </header>
         <p class="drawer-banner">绝不连接券商、不自动交易、不影响真实持仓；按目标交易日开盘价与限价规则结算，当日 09:30 前可撤单。</p>
+        <div v-if="linkedPredictionId" class="pred-link-box" data-test="quick-order-prediction-link">
+          <span>已关联预测 <b>{{linkedPredictionId.slice(0,8)}}…</b><template v-if="linkedOriginDate"> · 原点 {{linkedOriginDate}}</template>（成交后自动进入预测复盘；撤单或未成交保留在委托记录）</span>
+          <button type="button" class="mini-clear" @click="linkedPredictionId='';linkedOriginDate='';predictionReason=''">取消关联</button>
+        </div>
         <p v-if="loading" class="drawer-hint">正在读取模拟账户可用资金与持仓…</p>
         <p v-else-if="loadError" class="drawer-error" role="alert">{{loadError}}</p>
         <div v-else class="account-strip">
@@ -168,6 +181,7 @@ onUnmounted(()=>{
         <div v-if="created" class="drawer-success" role="status">
           <p><strong>已提交模拟委托</strong> · {{created.side===1?'买入':'卖出'}} {{created.instrumentId}} {{created.qty}} 股 @ {{money(created.limitPriceFen)}} 元</p>
           <p class="small">委托号：{{created.orderId}} · 冻结金额/费用上限：{{created.side===1?money(created.reserveCashFen)+' 元':'冻结 '+created.qty+' 股'}}</p>
+          <p v-if="created.predictionId" class="small">已绑定预测 {{created.predictionId.slice(0,8)}}…；成交后可在「预测复盘」查看。</p>
           <div class="drawer-actions">
             <button type="button" @click="created=null">继续委托</button>
             <button type="button" class="primary" @click="goSimulation">查看全部委托</button>
@@ -183,6 +197,9 @@ onUnmounted(()=>{
           </label>
           <label>数量（股{{side===1?(isStarBoard(normalizedId)?`，${buyMin} 股起步，按 ${buyLotStep} 股递增`:`，${buyMin} 的整数倍`):'，允许零股'}}）
             <input v-model="qty" type="text" inputmode="numeric" :placeholder="side===1?`例如 ${buyMin}`:'例如 100'"/>
+          </label>
+          <label v-if="linkedPredictionId">关联理由（可选，最多 200 字）
+            <input v-model="predictionReason" type="text" maxlength="200" placeholder="例如：依据五日预测尝试小仓位模拟验证"/>
           </label>
           <div class="ratio-row" role="group" aria-label="快捷仓位比例">
             <button v-for="r in RATIOS" :key="r.label" type="button"
@@ -214,6 +231,8 @@ onUnmounted(()=>{
 .drawer-head small{font-size:13px;font-weight:400;color:var(--muted)}
 .drawer-close{min-width:44px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
 .drawer-banner{margin:0;padding:8px 10px;border-radius:8px;background:light-dark(#fff8e6,#2a2414);color:light-dark(#775117,#ffda95);font-size:12px;line-height:1.55}
+.pred-link-box{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--accent,#315ed0) 35%,var(--border));background:color-mix(in srgb,var(--accent,#315ed0) 8%,var(--surface));font-size:12px;line-height:1.5}
+.mini-clear{min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 .account-strip{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--canvas);font-size:13px;font-variant-numeric:tabular-nums}
 .drawer-hint,.small{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 .drawer-form{display:grid;gap:12px}

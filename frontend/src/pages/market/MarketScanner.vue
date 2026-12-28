@@ -223,7 +223,7 @@ async function loadPlans(){
    applyPlan(list[0]!)
    planNotice.value='已载入账号方案：'+list[0]!.name
   }else{
-   planNotice.value='尚未保存账号方案。未登录时条件只保存在本浏览器。'
+   planNotice.value=userId.value?'尚未保存账号方案，可在下方填名称保存当前筛选条件。':'未登录时条件仅保存在本浏览器，登录后可保存账号方案。'
   }
  }catch(e){
   if(userId.value)planError.value='账号方案暂不可用：'+(e as Error).message+'；当前仍使用本机偏好。'

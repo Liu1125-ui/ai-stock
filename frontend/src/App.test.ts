@@ -8,6 +8,7 @@ const route=vi.hoisted(()=>({value:{path:'/profile',fullPath:'/profile'}}))
 vi.mock('./stores/auth',()=>({useAuthStore:vi.fn()}))
 vi.mock('./stores/watchlist',()=>({useWatchlistStore:()=>({clear:vi.fn()})}))
 vi.mock('./stores/inbox',()=>({useInboxStore:()=>({count:null,refresh:vi.fn()})}))
+vi.mock('./stores/investmentPreferences',()=>({useInvestmentPreferencesStore:()=>({forget:vi.fn()})}))
 vi.mock('vue-router',()=>({useRouter:()=>({push:vi.fn(),currentRoute:route})}))
 beforeEach(()=>{route.value.path='/profile';route.value.fullPath='/profile';localStorage.clear()})
 it('clears a stale startup account warning when authenticated identity recovers',async()=>{const auth=reactive({profile:null as unknown,isAdmin:false,refresh:vi.fn().mockRejectedValue(new Error('offline'))});vi.mocked(useAuthStore).mockReturnValue(auth as never);const w=mount(App,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,RouterView:true}}});await flushPromises();expect(w.text()).toContain('账号服务暂时无法连接');auth.profile={userId:'one',nickname:'恢复账号'};await flushPromises();expect(w.text()).not.toContain('账号服务暂时无法连接');w.unmount()})
@@ -23,7 +24,7 @@ it('keeps all user destinations visible and groups admin destinations separately
  try {
   await flushPromises()
   const primary = w.get('#primary-navigation')
-  expect(primary.findAll('a').map(link=>link.attributes('href'))).toEqual(['/', '/watchlist', '/portfolio', '/simulation', '/#scanner', '/comparisons', '/backtest', '/predictions', '/ai', '/training', '/messages', '/alerts'])
+  expect(primary.findAll('a').map(link=>link.attributes('href'))).toEqual(['/', '/watchlist', '/portfolio', '/simulation', '/strategies', '/#scanner', '/comparisons', '/backtest', '/predictions', '/ai', '/messages', '/alerts'])
   expect(primary.text()).toContain('交易')
   expect(primary.text()).toContain('研究')
   expect(primary.text()).toContain('预测与AI')
@@ -45,7 +46,7 @@ it('keeps all user destinations visible and groups admin destinations separately
  }finally{w.unmount()}
 })
 
-it('shows the training workbench only to administrators or experiment-enabled accounts',async()=>{
+it('keeps the online training workbench entry hidden from navigation for all accounts',async()=>{
  const auth=reactive({profile:{userId:'member',nickname:'普通用户',experimentAllowed:false},isAdmin:false,refresh:vi.fn().mockResolvedValue(undefined)})
  vi.mocked(useAuthStore).mockReturnValue(auth as never)
  const w=mount(App,{global:{plugins:[ElementPlus],stubs:{RouterLink:{props:['to'],template:'<a :href="to"><slot/></a>'},RouterView:true,ReadingTools:true,PersonalReview:true}}})
@@ -54,7 +55,7 @@ it('shows the training workbench only to administrators or experiment-enabled ac
   expect(w.find('a[href="/training"]').exists()).toBe(false)
   auth.profile.experimentAllowed=true
   await flushPromises()
-  expect(w.find('a[href="/training"]').exists()).toBe(true)
+  expect(w.find('a[href="/training"]').exists()).toBe(false)
  }finally{w.unmount()}
 })
 

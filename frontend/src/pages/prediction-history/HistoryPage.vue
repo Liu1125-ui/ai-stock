@@ -43,8 +43,10 @@ const filteredItems=computed(()=>{
 })
 const rows=computed(()=>{
  const items:(PredictionRecord|null)[]=[...filteredItems.value]
+ if(!selectedId.value)return items
  const index=items.findIndex(item=>item?.predictionId===selectedId.value)
- items.splice(index+1,0,null) // A deep link may refer to a record outside this page.
+ if(index>=0)items.splice(index+1,0,null)
+ else if(!stockFilter.value.trim())items.splice(0,0,null) // Deep link outside current page only when unfiltered.
  return items
 })
 function recordStatusText(r:PredictionRecord){
@@ -199,7 +201,7 @@ onUnmounted(()=>{generation++})
      :class="r ? 'record-row' : 'detail-row'">
   <template v-if="r">
    <div>
-    <strong>{{stockNames.get(r.instrumentId) || '股票名称暂不可用'}} · {{r.horizon}}交易日</strong>
+    <strong>{{stockNames.get(r.instrumentId) ? stockNames.get(r.instrumentId)+'（'+r.instrumentId+'）' : r.instrumentId}} · {{r.horizon}}交易日</strong>
     <p><time :datetime="r.createdAt">{{savedTime(r.createdAt)}}</time> · {{recordStatusText(r)}}</p>
    </div>
    <div class="actions">

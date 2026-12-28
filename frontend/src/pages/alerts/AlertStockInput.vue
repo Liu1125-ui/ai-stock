@@ -2,7 +2,7 @@
 import {ref, watch, onBeforeUnmount} from 'vue'
 import {searchInstruments,type Instrument} from '../../api/market'
 const model=defineModel<string>({required:true})
-const props=defineProps<{disabled:boolean}>()
+const props=defineProps<{disabled:boolean;inputId?:string}>()
 const matches=ref<Instrument[]>([]),active=ref(-1),hint=ref(''),picked=ref<Instrument>()
 let seq=0,timer:ReturnType<typeof setTimeout>|undefined
 function close(){
@@ -54,7 +54,7 @@ function key(e:KeyboardEvent){
 </script>
 <template>
  <div class="stock-picker">
-  <el-input id="alert-stock" :model-value="picked?picked.displayName+' · '+picked.instrumentId:model" :disabled="disabled"
+  <el-input :id="props.inputId||'alert-stock'" :model-value="picked?picked.displayName+' · '+picked.instrumentId:model" :disabled="disabled"
    placeholder="输入股票名称或代码" aria-label="股票名称或代码" role="combobox" aria-autocomplete="list"
    :aria-expanded="!!matches.length" aria-controls="alert-options" :aria-activedescendant="active>=0?'alert-opt-'+active:undefined"
    maxlength="48" clearable @input="search" @keydown="key" @blur="close" @compositionstart="close"

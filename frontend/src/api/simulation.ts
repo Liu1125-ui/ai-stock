@@ -13,6 +13,8 @@ export interface SimulationAccount{
 
 export type SimulationOrderStatus='PENDING'|'FILLED'|'CANCELLED'|'EXPIRED'|'NEEDS_REVIEW'
 
+export type PredictionLinkKind='BASIS'|'UNCERTAIN'|'POST_HOC'
+
 export interface SimulationOrder{
  orderId:string
  instrumentId:string
@@ -33,6 +35,16 @@ export interface SimulationOrder{
  filledAt:string|null
  createdAt:string
  updatedAt:string
+ predictionId?:string|null
+ predictionOriginDate?:string|null
+ predictionModelVersionId?:string|null
+ predictionReason?:string|null
+ predictionCreatedAt?:string|null
+ predictionLinkKind?:PredictionLinkKind|null
+ strategyId?:string|null
+ strategyVersion?:number|null
+ strategySignalId?:string|null
+ budgetSide?:'LEFT'|'RIGHT'|null
 }
 
 export interface SimulationArchiveSummary{
@@ -104,6 +116,8 @@ export const importSimulationTrades=(input:{requestId:string;expectedRows:number
 export const getSimulationImportOperation=(requestId:string)=>request<SimulationImportReceipt>('/users/me/simulation-trades/imports/operations/'+encodeURIComponent(requestId))
 export const getSimulationMarketHistory=()=>request<SimulationMarketHistory>('/users/me/simulation-market-history')
 export const getSimulationOrders=()=>request<SimulationOrder[]>(ordersPath)
-export const submitSimulationOrder=(input:{orderId:string;instrumentId:string;side:number;qty:number;limitPriceFen:number})=>request<SimulationOrder>(ordersPath,'POST',input)
+export const submitSimulationOrder=(input:{orderId:string;instrumentId:string;side:number;qty:number;limitPriceFen:number;predictionId?:string;predictionReason?:string;strategyId?:string;strategySignalId?:string;budgetSide?:'LEFT'|'RIGHT'})=>request<SimulationOrder>(ordersPath,'POST',input)
 export const cancelSimulationOrder=(orderId:string)=>request<SimulationOrder>(ordersPath+'/cancel','POST',{orderId})
 export const settleSimulationOrders=()=>request<SimulationOrder[]>(ordersPath+'/settle','POST',{})
+export const linkSimulationTradePrediction=(input:{seq:number;predictionId:string;reason?:string})=>request<Trade[]>(tradesPath+'/prediction-link','POST',input)
+export const unlinkSimulationTradePrediction=(seq:number)=>request<Trade[]>(tradesPath+'/prediction-unlink','POST',{seq})

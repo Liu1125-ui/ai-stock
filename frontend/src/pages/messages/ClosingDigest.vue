@@ -66,7 +66,7 @@ function weekReturnText(week:Week){
    <p>北京时间工作日 20:00 至次日 08:00 每 15 分钟检查一次。关闭网页后仍可生成，需服务器持续运行。无当日行情时等待更新。</p>
    <form v-if="data" @submit.prevent="sync(true)">
     <label><input type="checkbox" v-model="enabled" data-testid="enabled-toggle" :disabled="busy" @change="!enabled && (mail=false)"> 为我的沪深自选生成站内复盘</label>
-    <label><input type="checkbox" v-model="mail" data-testid="mail-toggle" :disabled="busy||!enabled||(!data.ready&&!mail)"> 行情齐全后发送至已验证邮箱，每个交易日最多一封</label>
+    <label><input type="checkbox" v-model="mail" data-testid="mail-toggle" :disabled="busy||!enabled||!data.ready"> 行情齐全后发送至已验证邮箱，每个交易日最多一封<small v-if="!data.ready" class="digest-warn">（邮件服务未就绪，暂不可开启）</small></label>
     <label><input type="checkbox" v-model="simulation" data-testid="simulation-toggle" :disabled="busy||!enabled"> 在复盘中加入模拟表现（模拟总资产、总收益率、已实现盈亏；不可用时写明原因，不以 0 冒充）</label>
     <label><input type="checkbox" v-model="verification" data-testid="verification-toggle" :disabled="busy||!enabled"> 在复盘中加入预测核验摘要（当日目标核验点数与 5/5 完整、部分、未核验条数）</label>
     <p>邮件包含自选涨跌统计、价格与涨跌幅预警条数；开启核验摘要或模拟表现后一并包含。关闭对应开关时，相应内容不进入正文与结构化指标。关闭订阅保留历史，已提交的邮件无法撤回。</p>
@@ -75,7 +75,7 @@ function weekReturnText(week:Week){
     <span> 当前状态 · {{labels[data.settings.state]}}</span>
    </form>
    <button type="button" :disabled="busy" @click="sync()">{{busy?'处理中…':'刷新设置与复盘'}}</button>
-   <p aria-live="polite">{{note}}</p>
+   <p v-if="note" aria-live="polite" :class="note.includes('已保存')?'digest-ok':'digest-warn'">{{note}}</p>
    <p v-if="data&&!data.items.length">尚无后台复盘记录。</p>
    <article v-for="item in data?.items" :key="item.day"><p>{{item.body}}</p><small>邮件 · {{labels[item.delivery]}}</small></article>
    <section v-if="data" class="weekly" aria-labelledby="weekly-title">
@@ -97,6 +97,7 @@ function weekReturnText(week:Week){
  </section>
 </template>
 <style scoped>
+.digest-ok{color:light-dark(#156d42,#6ed8a6);font-weight:600}.digest-warn{color:light-dark(#a15c00,#ffd480);font-size:13px}
 .digest{padding:14px 0;line-height:1.6;overflow-wrap:anywhere}
 label,article{display:block;padding:8px 0}
 article{border-top:1px solid var(--border)}

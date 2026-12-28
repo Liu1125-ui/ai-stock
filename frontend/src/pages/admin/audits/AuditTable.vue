@@ -27,10 +27,10 @@ function targetName(row:AuditRow){
 <tr v-for="row in rows" :key="row.key" :data-test="'audit-row-'+row.source">
 <td class="nowrap">{{formatAuditTime(row.occurredAt)}}</td>
 <td class="nowrap"><span class="source-pill">{{row.sourceLabel}}</span><code class="cell-sub mono" :title="row.recordId">编号 {{shortVersionId(row.recordId)}}</code></td>
-<td class="nowrap"><span v-if="row.actionLabel" class="cell-main">{{row.actionLabel}}</span><code class="cell-sub mono">{{row.action}}</code></td>
+<td class="nowrap"><span v-if="row.actionLabel" class="cell-main">{{row.actionLabel}}</span><span v-else class="cell-main">{{row.action}}</span></td>
 <td class="nowrap">
  <template v-if="!row.actorId"><span>—</span><span class="cell-sub">{{systemActorNote(row)}}</span></template>
- <template v-else-if="props.userLabels?.has(row.actorId)"><span class="cell-main">{{props.userLabels.get(row.actorId)}}</span><code class="cell-sub mono" :title="row.actorId">{{shortVersionId(row.actorId)}}</code></template>
+ <template v-else-if="props.userLabels?.has(row.actorId)"><span class="cell-main" :title="row.actorId">{{props.userLabels.get(row.actorId)}}</span></template>
  <code v-else class="mono" :title="row.actorId">{{shortVersionId(row.actorId)}}</code>
 </td>
 <td>

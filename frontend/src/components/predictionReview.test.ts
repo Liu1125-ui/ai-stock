@@ -1,5 +1,21 @@
 import {it,expect} from 'vitest'
-import {errorComparison,groupPnl,linkedGroups,recordFormError,shanghaiDate,timingFlags,timingLabel} from './predictionReview'
+import {
+ classifyPredictionLink,
+ errorComparison,
+ groupLedgerBreakdown,
+ groupPnl,
+ linkedGroups,
+ matchesStockQuery,
+ matchesVerificationFilter,
+ rankCandidatePredictions,
+ recordFormError,
+ shanghaiDate,
+ timingFlags,
+ timingLabel,
+ tradeHoldingWindow,
+ unlinkedTrades,
+ verificationCounts,
+} from './predictionReview'
 import type {Trade} from './userTools'
 
 const linked=(over:Partial<Trade>={}):Trade=>({id:'SH600030',date:'2026-12-16',qty:100,price:1010,fee:500,note:'',seq:1,voided:false,
@@ -76,4 +92,53 @@ it('validates the record-trade form before any request',()=>{
  expect(recordFormError({...form,reason:'   '},1,'2026-12-16')).toContain('个人理由')
  expect(recordFormError({...form,reason:'看'.repeat(201)},1,'2026-12-16')).toContain('200')
  expect(recordFormError({...form,note:'备'.repeat(201)},1,'2026-12-16')).toContain('备注')
+})
+
+it('extracts active unlinked trades sorted newest first and classifies candidate links',()=>{
+ const rows:Trade[]=[
+  {seq:1,id:'SH600030',date:'2026-12-15',qty:100,price:1000,fee:500,voided:false},
+  {seq:2,id:'SH600030',date:'2026-12-17',qty:-100,price:1050,fee:500,voided:false,tradeSource:'ORDER',orderCreatedAt:'2026-12-17T02:00:00Z'},
+  {seq:3,id:'SH600030',date:'2026-12-18',qty:100,price:1060,fee:500,voided:true},
+  linked({seq:4}),
+ ]
+ expect(unlinkedTrades(rows).map(r=>r.seq)).toEqual([2,1])
+ expect(classifyPredictionLink({date:'2026-12-17',orderCreatedAt:'2026-12-17T02:00:00Z'},{createdAt:'2026-12-17T01:00:00Z',originDate:'2026-12-16'})).toBe('BASIS')
+ expect(classifyPredictionLink({date:'2026-12-17',orderCreatedAt:'2026-12-17T02:00:00Z'},{createdAt:'2026-12-17T03:00:00Z',originDate:'2026-12-16'})).toBe('POST_HOC')
+ expect(classifyPredictionLink({date:'2026-12-16'},{createdAt:'2026-12-16T01:00:00Z',originDate:'2026-12-15'})).toBe('UNCERTAIN')
+ const ranked=rankCandidatePredictions({date:'2026-12-16'},[
+  {predictionId:'late',createdAt:'2026-12-18T01:00:00Z',originDate:'2026-12-17'},
+  {predictionId:'same',createdAt:'2026-12-16T01:00:00Z',originDate:'2026-12-15'},
+  {predictionId:'early-old',createdAt:'2026-12-14T01:00:00Z',originDate:'2026-12-13'},
+  {predictionId:'early-new',createdAt:'2026-12-15T10:00:00Z',originDate:'2026-12-15'},
+ ])
+ expect(ranked.map(r=>r.item.predictionId)).toEqual(['early-new','early-old','same','late'])
+ expect(ranked.map(r=>r.kind)).toEqual(['BASIS','BASIS','UNCERTAIN','POST_HOC'])
+})
+
+it('separates verification states, computes holding window and ledger-consistent breakdown, and filters accurately',()=>{
+ const pts=[
+  {state:'VERIFIED',targetDate:'2026-12-16',actualPrice:'10.50'},
+  {state:'VERIFIED',targetDate:'2026-12-17',actualPrice:'10.80'},
+  {state:'WAITING',targetDate:'2026-12-18'},
+  {state:'MISSING',targetDate:'2026-12-19'},
+  {state:'SUSPENDED',targetDate:'2026-12-22'},
+ ]
+ const counts=verificationCounts(pts)
+ expect(counts).toEqual({verified:2,waiting:1,failed:1,suspended:1,total:5})
+ expect(matchesVerificationFilter(counts,'partial')).toBe(true)
+ expect(matchesVerificationFilter(counts,'issue')).toBe(true)
+ expect(matchesVerificationFilter(counts,'complete')).toBe(false)
+ expect(matchesStockQuery('SH600030','中信证券','中信')).toBe(true)
+ expect(matchesStockQuery('SH600030','中信证券','茅台')).toBe(false)
+
+ const buy={seq:1,id:'SH600030',date:'2026-12-16',qty:100,price:1000,fee:500,voided:false}
+ const sell={seq:2,id:'SH600030',date:'2026-12-17',qty:-100,price:1080,fee:500,voided:false}
+ const win=tradeHoldingWindow([buy,sell],pts)
+ expect(win).toMatchObject({startDate:'2026-12-16',endDate:'2026-12-17',isHolding:false,heldDays:2})
+
+ // 仅关联卖出流水时仍使用完整账本买入成本计算已实现盈亏：108000 - 100500 - 500 = +7000 分
+ const bd=groupLedgerBreakdown([sell],[buy,sell],pts)
+ expect(bd.status).toBe('CLOSED')
+ expect(bd.realizedPnlFen).toBe(7000)
+ expect(bd.usesPriorLedgerCost).toBe(true)
 })

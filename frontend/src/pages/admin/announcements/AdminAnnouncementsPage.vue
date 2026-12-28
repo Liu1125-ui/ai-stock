@@ -461,8 +461,8 @@ onUnmounted(() => { generation++; listGeneration++ })
               <span v-if="detail.announcement.publishedAt" data-test="announcement-detail-published-at">发布于 {{ formatAnnouncementTime(detail.announcement.publishedAt) }}</span>
             </p>
             <p class="announcement-meta detail-ids">
-              <span>创建者：{{ detail.announcement.createdBy }}</span>
-              <span>最近操作者：{{ detail.announcement.updatedBy }}</span>
+              <span :title="detail.announcement.createdBy">创建者：{{ auth.profile?.userId === detail.announcement.createdBy ? auth.profile.nickname : detail.announcement.createdBy.slice(0, 8) }}</span>
+              <span :title="detail.announcement.updatedBy">最近操作者：{{ auth.profile?.userId === detail.announcement.updatedBy ? auth.profile.nickname : detail.announcement.updatedBy.slice(0, 8) }}</span>
             </p>
           </header>
  <p class="announcement-body" data-test="announcement-detail-body">{{ detail.announcement.body }}</p>
@@ -518,7 +518,7 @@ onUnmounted(() => { generation++; listGeneration++ })
                   <span data-test="announcement-history-time">{{ formatAnnouncementTime(entry.createdAt) }}</span>
                 </p>
                 <p class="history-meta">
-                  <span data-test="announcement-history-actor">操作者：{{ entry.actorId }}</span>
+                  <span data-test="announcement-history-actor" :title="entry.actorId">操作者：{{ auth.profile?.userId === entry.actorId ? auth.profile.nickname : entry.actorId.slice(0, 8) }}</span>
                   <span data-test="announcement-history-trace">追踪编号：{{ entry.traceId }}</span>
                   <span data-test="announcement-history-request">请求编号：{{ entry.requestId }}</span>
                 </p>

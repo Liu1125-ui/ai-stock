@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, reactive, ref, watch} from 'vue'
 import {getKnowledgeQuiz, submitKnowledgeQuiz, type KnowledgeAttempt, type KnowledgeQuizView} from '../../api/learning'
+import {quizVersionLabel} from '../../components/versionLabel'
 import {useAuthStore} from '../../stores/auth'
 import {formatAttemptTime, trimPercent} from './learningCenter'
 
@@ -78,7 +79,7 @@ function openReview(attempt: KnowledgeAttempt) {
         <h2 id="knowledge-quiz-heading">知识测验</h2>
         <p class="section-hint">{{ view?.notice || '题目关联学习条目，提交后评分并展示解析；历史成绩保留题库版本。' }}</p>
       </div>
-      <span v-if="view" class="tag" data-test="quiz-version">题库版本：{{ view.version }}</span>
+      <span v-if="view" class="tag" data-test="quiz-version" :title="view.version">题库版本：{{ quizVersionLabel(view.version) }}</span>
     </div>
     <p v-if="loading && !view" role="status">正在读取知识测验…</p>
     <div v-else-if="error && !view" class="load-error">
@@ -99,7 +100,7 @@ function openReview(attempt: KnowledgeAttempt) {
       </form>
 
       <section v-if="review" class="review" data-test="quiz-result" aria-live="polite">
-        <h3>{{ review.quizVersion === view.version ? '本次成绩与解析' : '历史成绩复查' }} · {{ review.quizVersion }}</h3>
+        <h3>{{ review.quizVersion === view.version ? '本次成绩与解析' : '历史成绩复查' }} · <span :title="review.quizVersion">{{ quizVersionLabel(review.quizVersion) }}</span></h3>
         <p class="score-line">
           答对 <strong>{{ review.correctCount }} / {{ review.total }}</strong> · 得分
           <strong data-test="quiz-score">{{ trimPercent(review.scorePercent) }}%</strong>
@@ -125,7 +126,7 @@ function openReview(attempt: KnowledgeAttempt) {
             <tbody>
               <tr v-for="attempt in history" :key="attempt.attemptId">
                 <td>{{ formatAttemptTime(attempt.createdAt) }}</td>
-                <td>{{ attempt.quizVersion }}</td>
+                <td :title="attempt.quizVersion">{{ quizVersionLabel(attempt.quizVersion) }}</td>
                 <td>{{ attempt.correctCount }} / {{ attempt.total }}</td>
                 <td>{{ trimPercent(attempt.scorePercent) }}%</td>
                 <td><button type="button" class="ghost" :data-test="'quiz-history-review-'+attempt.attemptId" @click="openReview(attempt)">复查解析</button></td>

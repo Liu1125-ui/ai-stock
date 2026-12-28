@@ -10,6 +10,21 @@ export interface SellStats{
  winRatePercent:number|null
  profitLossRatio:number|null
  averageHoldingDays:number|null
+ maxWinFen:number|null
+ maxLossFen:number|null
+}
+
+export interface ClosedCycleRecord{
+ id:string
+ buyDate:string
+ sellDate:string
+ holdingDays:number
+ totalQty:number
+ buyCostFen:number
+ sellAmountFen:number
+ totalFeeFen:number
+ realizedPnlFen:number
+ returnPercent:number|null
 }
 
 export interface EquityPoint{date:string;cashFen:number;marketValueFen:number;equityFen:number;gapBefore?:boolean}
@@ -72,7 +87,66 @@ export function sellStats(rows:Trade[]):SellStats{
  const avgLoss=losses.length?Math.abs(losses.reduce((a,b)=>a+b,0)/losses.length):null
  const profitLossRatio=avgWin!=null&&avgLoss!=null&&avgLoss>0?avgWin/avgLoss:null
  const averageHoldingDays=soldShares>0?weightedDays/soldShares:null
- return {sellEvents:realized.length,wins:wins.length,losses:losses.length,flat:flat.length,winRatePercent,profitLossRatio,averageHoldingDays}
+ const maxWinFen=wins.length?Math.max(...wins):null
+ const maxLossFen=losses.length?Math.min(...losses):null
+ return {sellEvents:realized.length,wins:wins.length,losses:losses.length,flat:flat.length,winRatePercent,profitLossRatio,averageHoldingDays,maxWinFen,maxLossFen}
+}
+
+/** 计算每笔有效卖出流水的已实现盈亏（分），键为 seq。 */
+export function sellPnlBySeq(rows:Trade[]):Map<number,number>{
+ const active=rows.filter(r=>!r.voided)
+ const result=new Map<number,number>()
+ for(let i=0;i<active.length;i++){
+  const row=active[i]!
+  if(row.qty>=0||row.seq==null)continue
+  const before=book(active.slice(0,i))[row.id]?.profit??0
+  const after=book(active.slice(0,i+1))[row.id]?.profit??0
+  result.set(row.seq,after-before)
+ }
+ return result
+}
+
+/** 清仓周期明细：按每只股票从建仓到股数归零统计买入时间、卖出时间、持仓天数、总成本、卖出额、费用与盈亏。 */
+export function closedPositionRecords(rows:Trade[]):ClosedCycleRecord[]{
+ const active=rows.filter(r=>!r.voided)
+ const open:Record<string,{qty:number;buyDate:string;totalQty:number;buyCostFen:number;sellAmountFen:number;sellFeeFen:number;buyFeeFen:number}>={}
+ const closed:ClosedCycleRecord[]=[]
+ for(const row of active){
+  if(row.qty>0){
+   const cycle=open[row.id]??={qty:0,buyDate:row.date,totalQty:0,buyCostFen:0,sellAmountFen:0,sellFeeFen:0,buyFeeFen:0}
+   cycle.qty+=row.qty
+   cycle.totalQty+=row.qty
+   cycle.buyCostFen+=row.qty*row.price+row.fee
+   cycle.buyFeeFen+=row.fee
+  }else if(row.qty<0){
+   const cycle=open[row.id]
+   if(!cycle)continue
+   const sellQty=-row.qty
+   cycle.qty-=sellQty
+   cycle.sellAmountFen+=sellQty*row.price
+   cycle.sellFeeFen+=row.fee
+   if(cycle.qty<=0){
+    const totalFeeFen=cycle.buyFeeFen+cycle.sellFeeFen
+    const realizedPnlFen=cycle.sellAmountFen-cycle.sellFeeFen-cycle.buyCostFen
+    const returnPercent=cycle.buyCostFen>0?(realizedPnlFen/cycle.buyCostFen)*100:null
+    const holdingDays=Math.max(0,Math.round((Date.parse(row.date+'T00:00:00Z')-Date.parse(cycle.buyDate+'T00:00:00Z'))/86400000))
+    delete open[row.id]
+    closed.push({
+     id:row.id,
+     buyDate:cycle.buyDate,
+     sellDate:row.date,
+     holdingDays,
+     totalQty:cycle.totalQty,
+     buyCostFen:cycle.buyCostFen,
+     sellAmountFen:cycle.sellAmountFen,
+     totalFeeFen,
+     realizedPnlFen,
+     returnPercent,
+    })
+   }
+  }
+ }
+ return closed.reverse()
 }
 
 function holdingsAt(active:Trade[],date:string){

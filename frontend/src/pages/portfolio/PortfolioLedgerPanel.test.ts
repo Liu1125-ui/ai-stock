@@ -54,7 +54,7 @@ it('shows opening snapshot, derived holdings, quantity reconciliation and transa
   try{
     await flushPromises()
     expect(w.get('[data-test="ledger-opening"]').text()).toContain('SH600030')
-    expect(w.get('[data-test="ledger-positions"]').text()).toContain('20.050000')
+    expect(w.get('[data-test="ledger-positions"]').text()).toContain('20.05')
     const reconcile=w.get('[data-test="ledger-reconcile"]').text()
     expect(reconcile).toContain('SH600030')
     expect(reconcile).toContain('SZ000002')

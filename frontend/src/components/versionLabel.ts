@@ -35,6 +35,16 @@ export function compareRuleLabel(code?: string | null): string {
   return COMPARE_RULE_LABELS[clean] ?? clean
 }
 
+export function quizVersionLabel(code?: string | null): string {
+  const clean = (code ?? '').trim()
+  if (!clean) return '未记录'
+  const match = /^(?:risk-)?quiz-v(\d+)$/i.exec(clean)
+  if (match) return `第 ${match[1]} 版`
+  const suffix = /-v(\d+)$/i.exec(clean)
+  if (suffix) return `第 ${suffix[1]} 版`
+  return clean
+}
+
 function formatTrimmed(num: number, decimals: number): string {
   return num.toFixed(decimals).replace(/\.?0+$/, '')
 }

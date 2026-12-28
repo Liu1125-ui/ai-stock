@@ -2,6 +2,7 @@
 import ClosingDigest from './ClosingDigest.vue'
 import AnnouncementNoticeBar from './AnnouncementNoticeBar.vue'
 import PredictionNotices from './PredictionNotices.vue'
+import StrategyNotices from './StrategyNotices.vue'
 import RecentPredictions from '../../components/market/RecentPredictions.vue'
 import ServerSignals from '../../components/ServerSignals.vue'
 import PageState from '../../components/PageState.vue'
@@ -56,11 +57,13 @@ function formatMessageTime(value: string) {
         <nav class="inbox-jump" aria-label="消息分区">
           <router-link to="/announcements">系统公告</router-link>
           <a href="#prediction-notices-section">预测通知</a>
+          <a href="#strategy-notices-section">策略通知</a>
           <a href="#alert-messages-section">预警消息<span v-if="unread" class="jump-badge">{{ unread }}</span></a>
         </nav>
       </header>
       <AnnouncementNoticeBar v-if="auth.profile" :key="'ann-' + auth.profile.userId"/>
       <PredictionNotices v-if="auth.profile" :key="auth.profile.userId"/>
+      <StrategyNotices v-if="auth.profile" :key="'strat-' + auth.profile.userId"/>
       <ClosingDigest v-if="auth.profile" :key="auth.profile.userId"/>
       <ServerSignals v-if="auth.profile" :key="auth.profile.userId" inbox/><RecentPredictions inbox-mode/>
 

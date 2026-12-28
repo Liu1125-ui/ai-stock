@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {benchmarkComparison,buildSimulationAnalytics,equityAnalytics,sellStats} from './simulationAnalytics'
+import {benchmarkComparison,buildSimulationAnalytics,closedPositionRecords,equityAnalytics,sellPnlBySeq,sellStats} from './simulationAnalytics'
 import type {SimulationMarketHistory} from '../api/simulation'
 
 const buy={date:'2026-12-01',id:'SH600030',qty:100,price:1000,fee:500,seq:1,voided:false}
@@ -105,4 +105,24 @@ it('reports unavailable analytics when initial cash or market history is missing
  expect(noHistory.tradeStats.sellEvents).toBe(0)
  const emptyCurve=equityAnalytics([buy],200000,history({stocks:{SH600030:{state:'UNAVAILABLE',points:[]}}}))
  expect(emptyCurve).toBeNull()
+})
+
+it('computes max win/loss, sellPnlBySeq and closed position cycle records accurately',()=>{
+ const rows=[
+  {date:'2026-12-01',id:'SH600030',qty:100,price:1000,fee:500,seq:1,voided:false},
+  {date:'2026-12-03',id:'SH600030',qty:-40,price:1100,fee:200,seq:2,voided:false},
+  {date:'2026-12-05',id:'SH600030',qty:-60,price:900,fee:300,seq:3,voided:false},
+ ]
+ const stats=sellStats(rows)
+ expect(stats.maxWinFen).toBe(3600)
+ expect(stats.maxLossFen).toBe(-6600)
+ const pnlMap=sellPnlBySeq(rows)
+ expect(pnlMap.get(2)).toBe(3600)
+ expect(pnlMap.get(3)).toBe(-6600)
+ const cycles=closedPositionRecords(rows)
+ expect(cycles).toHaveLength(1)
+ expect(cycles[0]).toMatchObject({
+  id:'SH600030',buyDate:'2026-12-01',sellDate:'2026-12-05',holdingDays:4,totalQty:100,
+  buyCostFen:100500,sellAmountFen:98000,totalFeeFen:1000,realizedPnlFen:-3000,
+ })
 })

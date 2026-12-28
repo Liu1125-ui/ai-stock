@@ -299,6 +299,7 @@ const precisePercent=(value:number|null)=>value===null?'—':(value*100).toFixed
           </button>
         </div>
       </form>
+      <p v-else-if="loading&&canSubmit" class="empty-note" role="status">正在加载训练配置…</p>
       <p v-else class="empty-note">{{canSubmit?'当前没有可提交的训练配置。':'当前账号可查看本人历史，提交训练需要实验权限。'}}</p>
       <p v-if="pending" class="pending-note" :title="pending.requestId">
         待确认请求 <code>{{shortVersionId(pending.requestId)}}</code>，共 {{pending.configurationIds.length}} 项配置；重试会沿用原请求编号。

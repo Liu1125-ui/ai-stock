@@ -35,6 +35,15 @@ spring:
           stock-prediction-service:
             connectTimeout: 2000
             readTimeout: 3000
+          strategySnapshotClient:
+            connectTimeout: 2000
+            readTimeout: 8000
+          strategyPredictionClient:
+            connectTimeout: 2000
+            readTimeout: 40000
+          strategyNoticeClient:
+            connectTimeout: 2000
+            readTimeout: 10000
 aistock:
   watchlist:
     market-preparation-enabled: ${WATCHLIST_MARKET_PREPARATION_ENABLED:false}

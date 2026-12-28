@@ -1,7 +1,7 @@
 import {request} from './auth'
 
 /** F 批 25–28：策略配置、历史回测、回测分析与多策略对比。金额一律为整数分，费率一律为整数 ppm。 */
-export type StrategyKind='BUY_HOLD'|'DUAL_MA'|'MACD_CROSS'|'RSI_REVERSION'|'BOLL_BREAK'
+export type StrategyKind='BUY_HOLD'|'DUAL_MA'|'MACD_CROSS'|'RSI_REVERSION'|'BOLL_BREAK'|'CUSTOM_STRATEGY'
 
 export interface StrategyFees{commissionPpm:number;minCommissionFen:number;stampPpm:number;transferPpm:number;slippagePpm:number}
 export interface StrategyParameters{
@@ -19,6 +19,7 @@ export interface StrategyParameters{
   takeProfitPpm?:number|null
   trailingStopPpm?:number|null
   positionRatioPpm?:number|null
+  sourceStrategyId?:string|null
 }
 
 export interface BacktestStrategy{

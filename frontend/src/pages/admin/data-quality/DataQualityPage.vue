@@ -26,7 +26,7 @@ async function load(){
   try{
     let value=await api.getQuality(query)
     if(!alive||n!==epoch||owner!==identity()||!canRead.value)return
-    if(query.market!=='HK' && value.lastOpenDate && value.lastOpenDate<query.date){
+    if(value.lastOpenDate && value.lastOpenDate<query.date){
       const previous=value.lastOpenDate
       const result=await api.getQuality({market:query.market,date:previous})
       if(!alive||n!==epoch||owner!==identity()||!canRead.value)return
@@ -35,7 +35,7 @@ async function load(){
       draft.date=previous
       applied.value={market:query.market,date:previous}
       value=result
-    }else if(query.market!=='HK'&&!value.lastOpenDate){
+    }else if(!value.lastOpenDate){
       calendarNote.value='交易日历未确认所选日期，请先核对是否休市。'
     }else calendarNote.value=''
     report.data=value;report.stale=false
@@ -99,7 +99,7 @@ onUnmounted(()=>{alive=false;epoch++})
         </form>
         <p v-if="formError" role="alert" class="dq-error" data-test="quality-form-error">{{formError}}</p>
         <p class="small hint">日期按上海自然日解释，不能晚于上海今天；修改条件后点击“查询数据质量”才会生效。</p>
-        <p v-if="initial.date!==shanghaiToday()&&applied.date===initial.date" class="dq-note" role="status">周末休市，默认查看周五（{{initial.date}}）。如遇节假日，按沪深交易日历继续回退。</p>
+        <p v-if="initial.date!==shanghaiToday()&&applied.date===initial.date" class="dq-note" role="status">当前尚未完成今日收盘采集（或属周末休市），默认查看最近交易日（{{initial.date}}）。如遇节假日，按沪深交易日历继续回退。</p>
         <p v-if="calendarNote" role="status" class="dq-note">{{calendarNote}}</p><p class="dq-applied" data-test="quality-applied">当前已应用：{{marketLabel(applied.market)}} · {{applied.date}}</p>
       </section>
       <p v-if="report.error" role="alert" class="dq-error" data-test="quality-error">{{report.error}}{{staleNote}}</p>
@@ -113,6 +113,7 @@ onUnmounted(()=>{alive=false;epoch++})
             <p class="small">查询时间：{{formatQueriedAt(data.queriedAt)}}（上海时间）</p>
           </div>
           <p class="dq-scope">市场：{{marketLabel(data.market)}} · 日期：{{data.date}} · 口径版本：{{data.definitionVersion}}</p>
+          <p v-if="data.market==='HK'" class="dq-note" role="note" data-test="quality-hk-scope">港股当前仅按固定试点（HK00700、HK09988）与自选股范围采集（来源 futu-opend），暂未全量采集全市场目录；未纳入采集范围的港股仍计为无可用版本。</p>
           <dl class="dq-kpis">
             <div><dt>期望证券</dt><dd data-test="expected-count">{{data.expectedCount}}</dd></div>
             <div><dt>已覆盖</dt><dd data-test="covered-count">{{data.coveredCount}}</dd></div>

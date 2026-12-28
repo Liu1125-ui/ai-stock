@@ -245,7 +245,7 @@ watch(()=>props.owner,(owner,_,onCleanup)=>{
           <h3>期初持仓快照</h3>
           <p v-if="!ledger.openingPositions.length" class="hint small">启用时无手工持仓，期初持仓为空。</p>
           <ul v-else class="plain-list" data-test="ledger-opening">
-            <li v-for="item in ledger.openingPositions" :key="item.instrumentId">{{item.instrumentId}} · {{item.quantity}} 股 · 期初成本 {{item.averageCost}}</li>
+            <li v-for="item in ledger.openingPositions" :key="item.instrumentId">{{item.instrumentId}} · {{item.quantity}} 股 · 期初成本 {{item.averageCost?Number(item.averageCost).toFixed(2):'—'}}</li>
           </ul>
         </div>
         <div>
@@ -253,7 +253,7 @@ watch(()=>props.owner,(owner,_,onCleanup)=>{
           <p v-if="!ledger.positions.length" class="hint small">当前推导持仓为空。</p>
           <table v-else class="data-table" data-test="ledger-positions">
             <thead><tr><th>股票</th><th>数量（股）</th><th>平均成本（元）</th></tr></thead>
-            <tbody><tr v-for="item in ledger.positions" :key="item.instrumentId"><td>{{item.instrumentId}}</td><td>{{item.quantity}}</td><td>{{item.averageCost}}</td></tr></tbody>
+            <tbody><tr v-for="item in ledger.positions" :key="item.instrumentId"><td>{{item.instrumentId}}</td><td>{{item.quantity}}</td><td>{{item.averageCost?Number(item.averageCost).toFixed(2):'—'}}</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -266,7 +266,7 @@ watch(()=>props.owner,(owner,_,onCleanup)=>{
           <tbody>
             <tr v-for="item in reconciliation" :key="item.instrumentId">
               <td>{{item.instrumentId}}</td><td>{{item.opening}}</td><td>{{item.buy}}</td><td>{{item.sell}}</td>
-              <td>{{signedCorrection(item.correction)}}</td><td>{{item.ending}}</td><td>{{item.averageCost||'—'}}</td>
+              <td>{{signedCorrection(item.correction)}}</td><td>{{item.ending}}</td><td>{{item.averageCost?Number(item.averageCost).toFixed(2):'—'}}</td>
             </tr>
           </tbody>
         </table>

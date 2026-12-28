@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import ReadingTools from './components/ReadingTools.vue'
 import PersonalReview from './components/PersonalReview.vue'
 import NewUserGuide from './components/NewUserGuide.vue'
@@ -14,9 +15,11 @@ import {useRouter} from 'vue-router'
 import {useAuthStore} from './stores/auth'
 import {useWatchlistStore} from './stores/watchlist'
 import {useInboxStore} from './stores/inbox'
+import {useInvestmentPreferencesStore} from './stores/investmentPreferences'
 import {darkMode,quotePalette,setDarkMode,setQuotePalette,resetReadingPreferences,clearReadingHistory,initReadingPreferences} from './stores/readingPreferences'
 import {quotePaletteLabels,isQuotePalette} from './components/market/quotePalette'
 const inbox=useInboxStore()
+const investmentPreferences=useInvestmentPreferencesStore()
 const auth=useAuthStore(),watchlist=useWatchlistStore(),router=useRouter(),error=ref(''),kind=ref<'error'|'expired'>('error'),recovery=ref<'account'|'page'|null>(null)
 const navOpen=ref(false)
 const routePath=computed(()=>router.currentRoute.value.path)
@@ -37,13 +40,13 @@ function dismissNotice(){error.value='';recovery.value=null}
 function runRecovery(){if(recovery.value==='page')window.location.reload();else if(recovery.value==='account')void checkAccount()}
 onMounted(()=>void checkAccount())
 function expired(){
- if(auth.profile){clearCompareTray(auth.profile.userId);clearReadingHistory(auth.profile.userId);auth.forget();watchlist.clear();resetReadingPreferences();kind.value='expired';recovery.value=null;error.value='登录已失效，请重新登录';void router.push({path:'/login',query:{returnTo:router.currentRoute.value.fullPath}})}
+ if(auth.profile){clearCompareTray(auth.profile.userId);clearReadingHistory(auth.profile.userId);investmentPreferences.forget();auth.forget();watchlist.clear();resetReadingPreferences();kind.value='expired';recovery.value=null;error.value='登录已失效，请重新登录';void router.push({path:'/login',query:{returnTo:router.currentRoute.value.fullPath}})}
 }
 onMounted(()=>window.addEventListener('aistock:auth-required',expired))
 onUnmounted(()=>window.removeEventListener('aistock:auth-required',expired))
 async function logout(){
  const owner=auth.profile?.userId
- try{await auth.signOut();watchlist.clear();if(owner){clearCompareTray(owner);clearReadingHistory(owner)}resetReadingPreferences();await router.push('/login')}
+ try{await auth.signOut();investmentPreferences.forget();watchlist.clear();if(owner){clearCompareTray(owner);clearReadingHistory(owner)}resetReadingPreferences();await router.push('/login')}
  catch(e){kind.value='error';recovery.value=null;error.value=(e as Error).message}
 }
 function isGroupActive(paths:string[],hash?:string){
@@ -67,6 +70,7 @@ function onHeaderClick(event:MouseEvent){if((event.target as HTMLElement).closes
 function restoreFirstGuide(){if(!auth.profile)return;restoreGuide(auth.profile.userId);closeMenus();if(routePath.value!=='/')void router.push('/')}
 </script>
 <template>
+  <el-config-provider :locale="zhCn">
   <header class="topbar" @click="onHeaderClick">
     <div class="topbar-main">
       <router-link class="brand" to="/" aria-label="股票时序分析 首页">股票时序分析</router-link>
@@ -77,11 +81,12 @@ function restoreFirstGuide(){if(!auth.profile)return;restoreGuide(auth.profile.u
         <nav id="primary-navigation" aria-label="主导航" :class="{open:navOpen}">
           <router-link to="/" class="nav-link" :class="{active:isGroupActive(['/'])}">行情</router-link>
           <router-link to="/watchlist" class="nav-link" :class="{active:isGroupActive(['/watchlist'])}">自选</router-link>
-          <details class="nav-dropdown" :class="{active:isGroupActive(['/portfolio','/simulation'])}" @toggle="onMenuToggle">
+          <details class="nav-dropdown" :class="{active:isGroupActive(['/portfolio','/simulation','/strategies'])}" @toggle="onMenuToggle">
             <summary>交易</summary>
             <div class="nav-menu" role="group" aria-label="交易">
               <router-link to="/portfolio">我的持仓</router-link>
               <router-link to="/simulation">模拟账户</router-link>
+              <router-link to="/strategies">我的投资策略</router-link>
             </div>
           </details>
           <details class="nav-dropdown" :class="{active:isGroupActive(['/comparisons','/backtest'],'#scanner')}" @toggle="onMenuToggle">
@@ -92,12 +97,11 @@ function restoreFirstGuide(){if(!auth.profile)return;restoreGuide(auth.profile.u
               <router-link to="/backtest">策略回测</router-link>
             </div>
           </details>
-          <details class="nav-dropdown" :class="{active:isGroupActive(['/predictions','/ai','/training'])}" @toggle="onMenuToggle">
+          <details class="nav-dropdown" :class="{active:isGroupActive(['/predictions','/ai'])}" @toggle="onMenuToggle">
             <summary>预测与AI</summary>
             <div class="nav-menu" role="group" aria-label="预测与AI">
               <router-link to="/predictions">预测记录</router-link>
               <router-link to="/ai">AI 问答</router-link>
-              <router-link v-if="auth.isAdmin || auth.profile.experimentAllowed" to="/training">训练工作台</router-link>
             </div>
           </details>
           <div class="nav-pair" :class="{active:isGroupActive(['/messages','/alerts'])}">
@@ -203,7 +207,7 @@ function restoreFirstGuide(){if(!auth.profile)return;restoreGuide(auth.profile.u
   <nav v-if="auth.profile" class="mobile-tabbar" aria-label="移动端快捷导航">
     <router-link to="/" :class="{active:isGroupActive(['/'])}"><span aria-hidden="true">⌂</span>行情</router-link>
     <router-link to="/watchlist" :class="{active:isGroupActive(['/watchlist'])}"><span aria-hidden="true">★</span>自选</router-link>
-    <router-link to="/portfolio" :class="{active:isGroupActive(['/portfolio','/simulation'])}"><span aria-hidden="true">¥</span>交易</router-link>
+    <router-link to="/portfolio" :class="{active:isGroupActive(['/portfolio','/simulation','/strategies'])}"><span aria-hidden="true">¥</span>交易</router-link>
     <router-link to="/messages" :class="{active:isGroupActive(['/messages','/alerts'])}"><span aria-hidden="true">✉</span>消息<span v-if="inbox.count!==null&&inbox.count>0" class="unread-dot" :aria-label="inbox.count+'条未读消息'"></span></router-link>
   </nav>
   <NewUserGuide v-if="auth.profile && routePath==='/'" :key="auth.profile.userId" :user-id="auth.profile.userId"/>
@@ -215,12 +219,13 @@ function restoreFirstGuide(){if(!auth.profile)return;restoreGuide(auth.profile.u
   <QuickOrderDrawer v-if="auth.profile"/>
   <QuickAlertDrawer v-if="auth.profile"/>
   <QuickSearchDialog :enabled="!!auth.profile"/>
+  </el-config-provider>
 </template>
 <style>
 .profile-link{display:inline-flex;align-items:center;gap:6px;min-height:44px}.profile-avatar{width:28px;height:28px;display:inline-grid;place-items:center;flex:none;border-radius:50%;background:light-dark(#e3ebf7,#22334b);color:light-dark(#213c67,#a8cfff);font-weight:700;overflow:hidden}.profile-avatar img{width:100%;height:100%;object-fit:cover}.profile-avatar[data-style=ocean]{background:light-dark(#d7ebff,#22334b);color:light-dark(#123d66,#a8cfff)}.profile-avatar[data-style=jade]{background:light-dark(#d7f3e4,#193832);color:light-dark(#154b36,#80e3b4)}.profile-avatar[data-style=plum]{background:light-dark(#eee2f6,#22334b);color:light-dark(#532a66,#dbe7f7)}.profile-avatar[data-style=amber]{background:light-dark(#fff0cc,#392731);color:light-dark(#5f3a0a,#ffda95)}
-.unread-badge{display:inline-block;background:var(--rise-color,var(--accent));color:#fff;font-size:11px;line-height:18px;min-width:18px;text-align:center;border-radius:9px;padding:0 5px;margin-left:4px}
+.unread-badge{display:inline-block;background:var(--action-bg,var(--accent));color:#fff;font-size:11px;line-height:18px;min-width:18px;text-align:center;border-radius:9px;padding:0 5px;margin-left:4px}
 .unread-dot{display:inline-block;width:7px;height:7px;margin-left:3px;border-radius:50%;background:var(--rise-color)}
-:root{--surface:#fff;--canvas:#f4f7fb;--ink:#17253d;--muted:#526179;--border:#dbe3ed;--accent:#315ed0;--el-color-primary:var(--accent);--rise-color:#c93b4b;--fall-color:#1f8a5b;--flat-color:#5f6f85;--rise-bg:rgba(201,59,75,.11);--fall-bg:rgba(31,138,91,.12)}
+:root{color-scheme:light;--action-bg:#315ed0;--surface:#fff;--canvas:#f4f7fb;--ink:#17253d;--muted:#526179;--border:#dbe3ed;--accent:#315ed0;--el-color-primary:var(--accent);--rise-color:#c93b4b;--fall-color:#1f8a5b;--flat-color:#5f6f85;--rise-bg:rgba(201,59,75,.11);--fall-bg:rgba(31,138,91,.12)}
 :root[data-quote-palette="intl"]{--rise-color:#1f8a5b;--fall-color:#c93b4b;--flat-color:#5f6f85;--rise-bg:rgba(31,138,91,.12);--fall-bg:rgba(201,59,75,.11)}
 :root[data-quote-palette="cvd"]{--rise-color:#c25700;--fall-color:#1b5ec7;--flat-color:#5f6f85;--rise-bg:rgba(194,87,0,.13);--fall-bg:rgba(27,94,199,.12)}
 html.dark{--rise-color:#ff8f8f;--fall-color:#6ed8a6;--flat-color:#b6c6db;--rise-bg:rgba(201,59,75,.25);--fall-bg:rgba(31,138,91,.24)}
@@ -230,7 +235,7 @@ html.dark:root[data-quote-palette="cvd"]{--rise-color:#ff9f4a;--fall-color:#7db4
 :root[data-quote-palette="cvd"] .quote-change[data-direction="down"]::before{content:"▼ "}
 :root[data-quote-palette="cvd"] .count[data-direction="up"] span::before{content:"▲ "}
 :root[data-quote-palette="cvd"] .count[data-direction="down"] span::before{content:"▼ "}
-*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}a{color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}a{color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 max(24px,calc((100vw - 1180px)/2))}
 .topbar-main{display:flex;align-items:center;gap:12px;min-height:64px;flex-wrap:nowrap}
 .brand{font-size:19px;font-weight:700;color:var(--ink);white-space:nowrap;flex:none;min-height:44px;display:inline-flex;align-items:center}

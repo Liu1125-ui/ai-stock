@@ -197,7 +197,7 @@ it('模型列表等待、失败和重试期间保留行情与明确不支持的�
  vi.mocked(publishedModels).mockReturnValueOnce(new Promise((_,fail)=>{reject=fail})).mockResolvedValueOnce({items:[{}]} as any)
  vi.mocked(supportsFiveDayPrediction).mockReturnValue(true)
  const stock={instrumentId:'SH600030',displayName:'中信证券',summary:{state:'AVAILABLE',forecastReadiness:'READY'}} as Instrument
- vi.mocked(searchInstruments).mockResolvedValue({items:[stock,{...stock,instrumentId:'HK00700',displayName:'腾讯控股',forecastCapability:'UNAVAILABLE'}],page:1,size:20,total:2})
+ vi.mocked(searchInstruments).mockResolvedValue({items:[stock,{...stock,instrumentId:'SH600016',displayName:'民生银行',forecastCapability:'UNAVAILABLE'}],page:1,size:20,total:2})
  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:MarketHomePage}]})
  await router.push('/')
  const w=mount(MarketHomePage,{global:{plugins:[router,createPinia(),ElementPlus],stubs:{MarketOverview:true,MarketBreadthPanel:true,WatchlistCards:true,RecentPredictions:true,RecentMessages:true}}})

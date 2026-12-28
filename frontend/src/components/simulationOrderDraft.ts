@@ -1,4 +1,5 @@
 import {calculateFee, type FeeRates} from './simulationFee'
+import {parseYuanToCents} from './simulationReview'
 
 /** 与服务端模拟委托一致的固定模拟费率：佣金万分之 2.5（最低 5 元）、卖出印花税万分之 5、过户费万分之 0.1。 */
 export const ORDER_FEE_RATES:FeeRates={commissionWan:'2.5',minimumYuan:'5',stampWan:'5',transferWan:'0.1'}
@@ -80,4 +81,69 @@ export function availableSellQuantity(heldQty:number, frozenSellQty:number):numb
  const held=Number.isSafeInteger(heldQty)&&heldQty>0?heldQty:0
  const frozen=Number.isSafeInteger(frozenSellQty)&&frozenSellQty>0?frozenSellQty:0
  return Math.max(0,held-frozen)
+}
+
+export interface OrderPreview{
+ side:1|-1
+ qty:number
+ priceFen:number
+ amountFen:number
+ commissionFen:number
+ stampFen:number
+ transferFen:number
+ feeFen:number
+ /** 买入为冻结总额（成交金额+费用上限）；卖出为预计到账金额（成交金额−费用）。 */
+ settlementFen:number
+ /** 卖出时按移动平均成本分摊的持仓成本（分）。 */
+ allocatedCostFen:number|null
+ /** 卖出时预计实现盈亏（分）：到账金额 − 分摊成本。 */
+ realizedPnlFen:number|null
+ /** 卖出时预计收益率（%）。 */
+ returnPercent:number|null
+ /** 买入后预计剩余可用资金（分）。 */
+ cashAfterFen:number|null
+}
+
+/** 委托前收益与费用预览（纯函数，与服务端 SimulationOrderFee 和前端 book() 口径一致）。 */
+export function calculateOrderPreview(params:{
+ side:1|-1
+ qty:number
+ priceFen:number
+ heldQty?:number
+ holdingCostFen?:number
+ availableCashFen?:number|null
+ rates?:FeeRates
+}):OrderPreview|null{
+ const {side,qty,priceFen,heldQty=0,holdingCostFen=0,availableCashFen=null,rates=ORDER_FEE_RATES}=params
+ if(!Number.isSafeInteger(qty)||qty<=0||!Number.isSafeInteger(priceFen)||priceFen<=0)return null
+ const amountBig=BigInt(qty)*BigInt(priceFen)
+ if(amountBig>9007199254740991n)return null
+ const amountFen=Number(amountBig)
+ let fee
+ try{fee=calculateFee(side,qty,priceFen,rates)}catch{return null}
+ if(side===1){
+  const settlementFen=amountFen+fee.feeFen
+  if(!Number.isSafeInteger(settlementFen))return null
+  const cashAfterFen=availableCashFen!=null&&Number.isSafeInteger(availableCashFen)?availableCashFen-settlementFen:null
+  return {side,qty,priceFen,amountFen,...fee,settlementFen,allocatedCostFen:null,realizedPnlFen:null,returnPercent:null,cashAfterFen}
+ }
+ const settlementFen=amountFen-fee.feeFen
+ let allocatedCostFen:number|null=null,realizedPnlFen:number|null=null,returnPercent:number|null=null
+ if(Number.isSafeInteger(heldQty)&&heldQty>0&&qty<=heldQty&&Number.isSafeInteger(holdingCostFen)&&holdingCostFen>=0){
+  const removed=(BigInt(holdingCostFen)*BigInt(qty)+BigInt(Math.floor(heldQty/2)))/BigInt(heldQty)
+  if(removed<=9007199254740991n){
+   allocatedCostFen=Number(removed)
+   realizedPnlFen=settlementFen-allocatedCostFen
+   returnPercent=allocatedCostFen>0?(realizedPnlFen/allocatedCostFen)*100:null
+  }
+ }
+ return {side,qty,priceFen,amountFen,...fee,settlementFen,allocatedCostFen,realizedPnlFen,returnPercent,cashAfterFen:null}
+}
+
+/** 将委托价增减指定分值（默认 1 分 = 0.01 元），下限 0.01 元。 */
+export function stepLimitPrice(current:string,deltaFen:number):string{
+ const parsed=parseYuanToCents(current)
+ if(parsed==null||parsed<=0)return deltaFen>0?(deltaFen/100).toFixed(2):''
+ const next=Math.max(1,Math.min(100_000_000,parsed+deltaFen))
+ return (Math.trunc(next/100))+'.'+String(next%100).padStart(2,'0')
 }

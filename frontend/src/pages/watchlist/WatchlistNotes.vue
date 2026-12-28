@@ -40,7 +40,7 @@ function resetAll(){noteSequence++;searchSeq++;clearSearchTimer();activeCode.val
 watch(()=>props.owner,resetAll)
 const options=computed<StockOption[]>(()=>{
  const raw=instrument.value.trim(),kw=raw.toUpperCase()
- const showAll=!raw||exactCode.test(kw)
+ const showAll=!raw
  const watchOptions:StockOption[]=stockList.value.map(id=>({instrumentId:id,name:displayName(id),inWatchlist:true}))
  const matchedWatch=showAll?watchOptions:watchOptions.filter(o=>o.instrumentId.includes(kw)||o.name.toUpperCase().includes(kw))
  if(showAll)return matchedWatch
@@ -54,7 +54,7 @@ function selectOption(option:StockOption){
  pickerOpen.value=false;activeOption.value=-1
  instrument.value=option.instrumentId
 }
-function onPickerFocus(){pickerOpen.value=true;activeOption.value=-1}
+function onPickerFocus(){pickerOpen.value=!exactCode.test(instrument.value.trim().toUpperCase());activeOption.value=-1}
 function onPickerBlur(){pickerOpen.value=false;activeOption.value=-1}
 function onPickerKeydown(event:KeyboardEvent){
  if(event.key==='Escape'){pickerOpen.value=false;activeOption.value=-1;return}
@@ -109,6 +109,7 @@ function refresh(){if(activeCode.value)void loadNotes(activeCode.value)}
 watch(current,next=>{
  if(!/^(SH|SZ)[0-9]{6}$/.test(next)){noteSequence++;activeCode.value='';notes.value=[];loading.value=false;loadError.value='';notice.value='';resetDraft();return}
  if(next!==instrument.value)instrument.value=next
+ pickerOpen.value=false;activeOption.value=-1
  if(next===activeCode.value)return
  activeCode.value=next;notes.value=[];loadError.value='';notice.value='';resetDraft()
  void loadNotes(next)

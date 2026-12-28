@@ -9,6 +9,7 @@ import VerificationPanel from './VerificationPanel.vue'
 import ExplanationPanel from './ExplanationPanel.vue'
 import type {PredictionRecord} from '../../api/predictions'
 import {predictionFailure} from '../../api/predictions'
+import {openQuickOrder} from '../../components/quickActions'
 import {summaries,type Summary} from '../../api/market'
 import {formatDecimal} from '../../components/market/format'
 import {usePredictionCatalog} from '../../components/market/predictionCatalog'
@@ -40,6 +41,20 @@ async function checkEligibility(){
 watch(()=>[props.record.instrumentId,props.historical],()=>{quoteChecked.value=false;latestQuote.value=null;void checkEligibility()},{immediate:true})
 
 const aShare=computed(()=>/^(SH|SZ)[0-9]{6}$/.test(props.record.instrumentId))
+const canOrderFromPrediction=computed(()=>aShare.value&&props.record.state==='SUCCEEDED'&&!props.record.hidden&&!!props.record.snapshot)
+function openOrderFromPrediction(){
+ const snap=props.record.snapshot
+ if(!snap)return
+ openQuickOrder({
+  instrumentId:props.record.instrumentId,
+  name:latestQuote.value?.displayNameVerified?latestQuote.value.displayName||undefined:undefined,
+  close:latestQuote.value?.state==='AVAILABLE'&&latestQuote.value.close?latestQuote.value.close:snap.input.originRawClose,
+  side:1,
+  predictionId:props.record.predictionId,
+  predictionOriginDate:snap.input.originDate,
+  predictionCreatedAt:props.record.createdAt,
+ })
+}
 const definitelyIneligible=computed(()=>{
  if(!aShare.value)return true
  if(catalog.loading.value||catalog.failed.value)return false
@@ -99,7 +114,8 @@ const line=computed(()=>{const values=points.value.map(p=>Number(p.referencePric
    <span :title="record.snapshot.input.rawVersionId">行情编号 {{shortVersionId(record.snapshot.input.rawVersionId)}}</span>
    <template #actions>
     <button v-if="!record.hidden" type="button" class="record-trade" data-test="open-record-trade" @click="showRecord=true">记录模拟交易</button>
-    <span v-else class="hidden-note">已隐藏的预测不能关联新的模拟交易</span>
+    <button v-if="canOrderFromPrediction" type="button" class="record-trade order-trade" data-test="open-prediction-order" @click="openOrderFromPrediction">模拟委托</button>
+    <span v-else-if="record.hidden" class="hidden-note">已隐藏的预测不能关联新的模拟交易</span>
     <template v-if="historical">
      <router-link v-if="canPrepareNew" :to="'/market/'+record.instrumentId">查看最新行情</router-link>
      <router-link v-if="canPrepareNew" :to="'/market/'+record.instrumentId+'/predict'">准备新预测</router-link>
@@ -139,5 +155,5 @@ const line=computed(()=>{const values=points.value.map(p=>Number(p.referencePric
 .action-link{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:8px;background:var(--action-bg,var(--accent));color:#fff;font-weight:600;text-decoration:none}
 .action-link.secondary{background:transparent;color:var(--accent);border:1px solid var(--border)}
 .ineligible-note{color:var(--muted);font-size:13px}
-svg{display:block;width:100%;max-width:700px;height:auto;margin:12px 0}table{width:100%;border-collapse:collapse;max-width:700px;text-align:left;font-variant-numeric:tabular-nums}caption{text-align:left;color:var(--muted);padding:10px 0}th,td{padding:12px;border-bottom:1px solid var(--border)}.table-scroll{overflow:auto}details{margin-top:18px}summary{cursor:pointer;padding:8px 0}dt{font-weight:600}dd{margin:2px 0 12px;overflow-wrap:anywhere;color:var(--muted)}.record-trade{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid transparent;background:var(--action-bg,var(--accent));color:#fff;font:inherit;font-weight:600;cursor:pointer}.record-trade:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.hidden-note{color:var(--muted);font-size:14px}
+svg{display:block;width:100%;max-width:700px;height:auto;margin:12px 0}table{width:100%;border-collapse:collapse;max-width:700px;text-align:left;font-variant-numeric:tabular-nums}caption{text-align:left;color:var(--muted);padding:10px 0}th,td{padding:12px;border-bottom:1px solid var(--border)}.table-scroll{overflow:auto}details{margin-top:18px}summary{cursor:pointer;padding:8px 0}dt{font-weight:600}dd{margin:2px 0 12px;overflow-wrap:anywhere;color:var(--muted)}.record-trade{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:8px;border:1px solid transparent;background:var(--action-bg,var(--accent));color:#fff;font:inherit;font-weight:600;cursor:pointer}.record-trade.order-trade{background:var(--surface);color:var(--accent);border-color:var(--accent)}.record-trade:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.hidden-note{color:var(--muted);font-size:14px}
 </style>

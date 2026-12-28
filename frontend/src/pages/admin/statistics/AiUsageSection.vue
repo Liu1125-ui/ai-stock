@@ -34,7 +34,7 @@ function errorLabel(code:string){return aiErrorLabels[code]??'其他错误'}
       <p v-if="!usage.errorCodes.length" class="small" data-test="ai-usage-errors-empty">暂无错误码。</p>
       <div v-else class="stats-scroll" tabindex="0" role="region" aria-label="AI 错误码表，可横向滚动" data-test="ai-usage-errors">
         <table><thead><tr><th scope="col">错误码</th><th scope="col">次数</th></tr></thead>
-          <tbody><tr v-for="e in usage.errorCodes" :key="e.key" :data-test="'ai-usage-error-'+e.key"><th scope="row">{{errorLabel(e.key)}}（{{e.key}}）</th><td>{{number(e.count)}}</td></tr></tbody>
+          <tbody><tr v-for="e in usage.errorCodes" :key="e.key" :data-test="'ai-usage-error-'+e.key"><th scope="row" :title="e.key">{{errorLabel(e.key)}}</th><td>{{number(e.count)}}</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -44,15 +44,15 @@ function errorLabel(code:string){return aiErrorLabels[code]??'其他错误'}
     <dl class="stats-kpis">
       <div><dt>已知用量事件</dt><dd>{{number(usage.tokenUsage.knownEvents)}}</dd></div>
       <div><dt>未知用量事件</dt><dd>{{number(usage.tokenUsage.unknownEvents)}}</dd></div>
-      <div><dt>Prompt tokens · 已知合计</dt><dd>{{usage.tokenUsage.promptTokens===null?'未知':number(usage.tokenUsage.promptTokens)}}</dd></div>
-      <div><dt>Completion tokens · 已知合计</dt><dd>{{usage.tokenUsage.completionTokens===null?'未知':number(usage.tokenUsage.completionTokens)}}</dd></div>
-      <div><dt>Total tokens · 已知合计</dt><dd>{{usage.tokenUsage.totalTokens===null?'未知':number(usage.tokenUsage.totalTokens)}}</dd></div>
+      <div><dt>输入 Token · 已知合计</dt><dd>{{usage.tokenUsage.promptTokens===null?'未知':number(usage.tokenUsage.promptTokens)}}</dd></div>
+      <div><dt>输出 Token · 已知合计</dt><dd>{{usage.tokenUsage.completionTokens===null?'未知':number(usage.tokenUsage.completionTokens)}}</dd></div>
+      <div><dt>总 Token · 已知合计</dt><dd>{{usage.tokenUsage.totalTokens===null?'未知':number(usage.tokenUsage.totalTokens)}}</dd></div>
     </dl>
     <p class="small" data-test="ai-usage-token-note">{{usage.tokenUsage.partial?'部分事件未返回 token 用量：合计仅累加已知值，缺失项记为未知，不按 0 计。':'已记录的 token 用量均来自模型返回的已知值；未返回时记为未知，不按 0 计。'}}缓存命中与未调用模型的事件不产生 token 用量。</p>
   </section>
   <section aria-label="并发与统计口径" data-test="ai-usage-concurrency">
     <h3>并发与统计口径</h3>
-    <p class="small">并发上限 {{number(usage.concurrency.limit)}}：{{usage.concurrency.basis}}；窗口内忙拒 {{number(usage.concurrency.busyRejects)}} 次（{{usage.concurrency.busyErrorCode}}）；范围 {{usage.concurrency.scope}}。</p>
+    <p class="small" :title="usage.concurrency.basis+' | '+usage.concurrency.busyErrorCode+' | '+usage.concurrency.scope">单槽并发上限 {{number(usage.concurrency.limit)}}；窗口内忙拒 {{number(usage.concurrency.busyRejects)}} 次。</p>
     <details><summary>查看统计口径与隐私说明</summary>
       <ul class="small">
         <li>Token：{{usage.unknown.tokenUsage}}</li>

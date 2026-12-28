@@ -1,6 +1,6 @@
 import type {App, Component} from 'vue'
 import {
- ElAlert, ElButton, ElCard, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog,
+ ElAlert, ElButton, ElCard, ElCheckbox, ElConfigProvider, ElDescriptions, ElDescriptionsItem, ElDialog,
  ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElPagination, ElSegmented, ElSelect, ElTable,
  ElTableColumn, ElTag, vLoading,
 } from 'element-plus'
@@ -11,6 +11,7 @@ export const elementComponents:Record<string,Component>={
  'el-button':ElButton,
  'el-card':ElCard,
  'el-checkbox':ElCheckbox,
+ 'el-config-provider':ElConfigProvider,
  'el-descriptions':ElDescriptions,
  'el-descriptions-item':ElDescriptionsItem,
  'el-dialog':ElDialog,

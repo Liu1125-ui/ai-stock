@@ -6,7 +6,8 @@ it('derives the Shanghai calendar day and defaults to SH today',()=>{
   expect(shanghaiToday(new Date('2026-10-21T16:30:00Z'))).toBe('2026-10-22')
   expect(shanghaiToday(new Date('2026-10-22T15:59:59Z'))).toBe('2026-10-22')
   expect(shanghaiToday(new Date('2026-10-22T16:00:00Z'))).toBe('2026-10-23')
-  expect(defaultQualityQuery(new Date('2026-10-22T04:00:00Z'))).toEqual({market:'SH',date:'2026-10-22'})
+  expect(defaultQualityQuery(new Date('2026-10-22T04:00:00Z'))).toEqual({market:'SH',date:'2026-10-21'})
+  expect(defaultQualityQuery(new Date('2026-10-22T13:00:00Z'))).toEqual({market:'SH',date:'2026-10-22'})
 })
 it('validates market, calendar date and the Shanghai-today upper bound',()=>{
   const now=new Date('2026-10-22T04:00:00Z')

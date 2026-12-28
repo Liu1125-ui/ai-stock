@@ -45,7 +45,18 @@ function saveNote(){
   catch{noteSaved.value='浏览器存储不可用，未能保存'}
 }
 
-const indexNames:Record<string,string>={SSE_COMPOSITE:'上证指数',CSI_300:'沪深300'}
+const indexNames:Record<string,string>={SSE_COMPOSITE:'上证指数',CSI_300:'沪深300',SZSE_COMPONENT:'深证成指',CHINEXT:'创业板指',STAR_50:'科创50'}
+const verifyStateLabels:Record<string,string>={COMPLETE:'已完成',FULL:'已完成',PARTIAL:'部分核验',PENDING:'待核验',WAITING:'待核验',FAILED:'核验失败',UNVERIFIED:'待核验'}
+const verifyStockNames=ref<Record<string,string>>({})
+function formatMaePct(raw:string|null|undefined){
+ if(raw==null||raw==='')return '—'
+ const n=Number(raw)
+ return Number.isFinite(n)?(n*100).toFixed(2)+'%':raw
+}
+function verifyStockLabel(id:string){
+ const n=verifyStockNames.value[id]
+ return n?`${n}（${id}）`:id
+}
 const tempWidths=computed(()=>{
   const s=sentiment.value
   if(!s||s.state!=='DONE')return null
@@ -128,6 +139,15 @@ async function loadVerifications(){
       }catch{}
     }
     verified.value=items
+    const ids=[...new Set(items.map(i=>i.instrumentId))].filter(id=>/^(SH|SZ)[0-9]{6}$/.test(id))
+    if(ids.length){
+      try{
+        const qs=await summaries(ids)
+        const next={...verifyStockNames.value}
+        for(const q of qs){const n=q.displayName?.trim();if(q.displayNameVerified&&n&&n!==q.instrumentId)next[q.instrumentId]=n}
+        verifyStockNames.value=next
+      }catch{/* optional labels */}
+    }
   }catch{verifyError.value='预测核验摘要暂不可用'}
 }
 
@@ -226,9 +246,9 @@ watch(owner,id=>{if(id)void refreshAll();else{movers.value=[];verified.value=[];
       <p v-else-if="!verified.length" class="muted">近期暂无已核验的五日预测记录。</p>
       <ul v-else class="verify-list">
         <li v-for="item in verified" :key="item.predictionId">
-          <router-link :to="{path:'/predictions',query:{predictionId:item.predictionId}}">{{item.instrumentId}} · 原点 {{item.originDate}}</router-link>
-          <span>状态 {{item.status}}</span>
-          <span v-if="item.maeModel||item.maeBaseline">模型 MAE {{item.maeModel||'—'}} / 基线 {{item.maeBaseline||'—'}}</span>
+          <router-link :to="{path:'/predictions',query:{predictionId:item.predictionId}}">{{verifyStockLabel(item.instrumentId)}} · 原点 {{item.originDate}}</router-link>
+          <span>状态 {{verifyStateLabels[item.status]??item.status}}</span>
+          <span v-if="item.maeModel||item.maeBaseline">模型 MAE {{formatMaePct(item.maeModel)}} / 基线 {{formatMaePct(item.maeBaseline)}}</span>
         </li>
       </ul>
       <div class="ai-optin">
