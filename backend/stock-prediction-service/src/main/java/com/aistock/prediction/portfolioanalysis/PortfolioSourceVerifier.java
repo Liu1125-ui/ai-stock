@@ -3,9 +3,9 @@ import java.time.LocalDate;import java.util.*;import java.math.BigDecimal;
 import static com.aistock.prediction.portfolioanalysis.PortfolioRecords.*;
 public final class PortfolioSourceVerifier {
  public void verifySnapshot(PositionSnapshot s,UUID owner){
-  if(s==null||owner==null||!owner.equals(s.ownerId())||!"stock-user-service".equals(s.sourceService())||!integer(s.bookRevision(),true)||s.items()==null||s.items().size()>100)throw PortfolioErrors.invalid();
+  if(s==null||owner==null||!owner.equals(s.ownerId())||!"stock-user-service".equals(s.sourceService())||!validBookRevision(s.bookRevision())||s.items()==null||s.items().size()>100)throw PortfolioErrors.invalid();
   var ids=new HashSet<String>();var positions=new HashSet<UUID>();
-  for(var p:s.items())if(p==null||p.positionId()==null||!positions.add(p.positionId())||!code(p.instrumentId())||!ids.add(p.instrumentId())||!integer(p.quantity(),false)||!decimal(p.averageCost(),false)||!integer(p.revision(),false))throw PortfolioErrors.invalid();
+  for(var p:s.items())if(p==null||p.positionId()==null||!positions.add(p.positionId())||!code(p.instrumentId())||!ids.add(p.instrumentId())||!integer(p.quantity(),false)||!decimal(p.averageCost(),false)||!validPositionRevision(s.bookRevision(),p.revision()))throw PortfolioErrors.invalid();
  }
  public void verify(PositionSnapshot s,QuoteBatch batch,UUID owner,LocalDate asOf){
   verifySnapshot(s,owner);
@@ -31,6 +31,12 @@ public final class PortfolioSourceVerifier {
  }
  private boolean code(String s){return s!=null&&s.matches("(SH|SZ)[0-9]{6}");}
  private boolean hash(String s){return s!=null&&s.matches("[a-f0-9]{64}");}
- private boolean integer(String s,boolean zero){try{return s!=null&&s.matches(zero?"(?:0|[1-9][0-9]{0,18})":"[1-9][0-9]{0,18}")&&Long.parseLong(s)>=0;}catch(NumberFormatException e){return false;}}
+ public static boolean validBookRevision(String value){
+  return value!=null && integer(value.startsWith("L")?value.substring(1):value,true);
+ }
+ private boolean validPositionRevision(String book,String revision){
+  return book.startsWith("L")?book.substring(1).equals(revision):integer(revision,false);
+ }
+ private static boolean integer(String s,boolean zero){try{return s!=null&&s.matches(zero?"(?:0|[1-9][0-9]{0,18})":"[1-9][0-9]{0,18}")&&Long.parseLong(s)>=0;}catch(NumberFormatException e){return false;}}
  private boolean decimal(String s,boolean positive){if(s==null||!s.matches("(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?"))return false;var d=new BigDecimal(s);return positive?d.signum()>0:d.signum()>=0;}
 }

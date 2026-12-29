@@ -3,6 +3,7 @@ import com.aistock.common.*;
 import com.aistock.prediction.security.*;
 import com.aistock.prediction.training.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,12 +18,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.junit.jupiter.api.Assertions.*;
 @Tag("mysql") @WebAppConfiguration @SpringJUnitConfig(ModelHttpTest.Config.class)
 @org.springframework.test.context.TestPropertySource(properties="aistock.training.admission-enabled=true")
 class ModelHttpTest {
     static final String SERVICE="private-model-test";
     @Configuration @EnableWebSecurity @org.springframework.web.servlet.config.annotation.EnableWebMvc
-    @Import({PredictionSecurityConfiguration.class,ModelControllers.class,ApiExceptionHandler.class,TrainingAdmissionController.class,TrainingAdmissionConfiguration.class})
+    @Import({PredictionSecurityConfiguration.class,ModelControllers.class,ModelAuditController.class,ApiExceptionHandler.class,TrainingAdmissionController.class,TrainingAdmissionConfiguration.class})
     static class Config {
         @Bean ModelDatabaseFixture db(){return new ModelDatabaseFixture();}
         @Bean ModelRepository repo(ModelDatabaseFixture db,ObjectMapper mapper){return new ModelRepository(db.jdbc,mapper);}
@@ -47,6 +49,19 @@ class ModelHttpTest {
         mvc().perform(get("/api/v1/models").header("X-Service-Token",SERVICE).header("X-Role","ADMIN")).andExpect(status().isUnauthorized());
         mvc().perform(get("/api/v1/admin/models").cookie(cookie("user-session")).header("X-Role","ADMIN")).andExpect(status().isForbidden());
         mvc().perform(get("/api/v1/models").cookie(cookie("user-session"))).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isArray());
+    }
+    @Test void publicCardExposesEvaluationAndRegistrationDateButNoLegacyHoldout()throws Exception{
+        var v=catalog.register(ModelCatalogMysqlTest.candidate(42));
+        var repo=context.getBean(ModelRepository.class);
+        var release=context.getBean(ModelReleaseService.class);
+        release.mutate(new ModelRecords.Actor(UUID.randomUUID(),"ADMIN"),v.modelId(),"publish",
+                new ModelRecords.ActionInput(UUID.randomUUID(),v.revision(),repo.head().revision(),
+                        "已查看真实误差与基线并确认回顾性实验局限",true));
+        mvc().perform(get("/api/v1/models").cookie(cookie("user-session")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].createdAt").exists())
+                .andExpect(jsonPath("$.data.items[0].evaluation.scope").value("RETROSPECTIVE_DEVELOPMENT"))
+                .andExpect(jsonPath("$.data.items[0].holdout").doesNotExist());
     }
     @Test void adminCanReadButOriginCsrfAndUnknownActorInputAreRejected()throws Exception{
         var v=catalog.register(ModelCatalogMysqlTest.candidate(42));var uri="/api/v1/admin/models/"+v.modelId()+"/publish";
@@ -81,6 +96,57 @@ class ModelHttpTest {
         mvc().perform(post("/internal/v1/models/candidates").contentType("application/json").content("{")).andExpect(status().isUnauthorized());
         mvc().perform(post("/internal/v1/models/candidates;x").contentType("application/json").content("{")).andExpect(status().is4xxClientError());
         mvc().perform(post("/internal/v1/models/candidates").header("X-Service-Token",SERVICE).contentType("application/json").content("x".repeat(65537))).andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test void modelAuditsAreAdministratorOnlyFilteredAndRedacted()throws Exception{
+        var repo=context.getBean(ModelRepository.class);
+        var release=context.getBean(ModelReleaseService.class);
+        var actor=new ModelRecords.Actor(UUID.randomUUID(),"ADMIN");
+        var v42=catalog.register(ModelCatalogMysqlTest.candidate(42));
+        var publishOp=UUID.randomUUID();
+        release.mutate(actor,v42.modelId(),"publish",
+                new ModelRecords.ActionInput(publishOp,v42.revision(),repo.head().revision(),"审核原文-不应出现在审计接口-发布",true));
+        var v43=catalog.register(ModelCatalogMysqlTest.candidate(43));
+        var rejectOp=UUID.randomUUID();
+        release.mutate(actor,v43.modelId(),"reject",
+                new ModelRecords.ActionInput(rejectOp,v43.revision(),repo.head().revision(),"审核原文-不应出现在审计接口-拒绝",true));
+        var mvc=mvc();
+
+        mvc.perform(get("/api/v1/admin/model-audits")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("user-session")).header("X-Role","ADMIN")).andExpect(status().isForbidden());
+
+        var all=mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.data.length()").value(4)).andReturn();
+        var body=all.getResponse().getContentAsString();
+        var items=mapper.readTree(body).path("data");
+        var actions=new java.util.ArrayList<String>();
+        for(var item:items){
+            actions.add(item.path("actionCode").asText());
+            var keys=new java.util.TreeSet<String>();item.fieldNames().forEachRemaining(keys::add);
+            assertEquals(java.util.Set.of("eventId","operationId","traceId","modelId","actorId","actionCode","occurredAt","source"),keys);
+            assertEquals("MODEL",item.path("source").asText());
+        }
+        assertEquals(List.of("REJECT","REGISTER","PUBLISH","REGISTER"),actions);
+        for(var forbidden:List.of("审核原文","resultJson","result_json","requestHash","request_hash","reason","manifest","evaluation"))
+            org.junit.jupiter.api.Assertions.assertFalse(body.contains(forbidden),forbidden);
+
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("traceId",publishOp.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].actionCode").value("PUBLISH"))
+                .andExpect(jsonPath("$.data[0].operationId").value(publishOp.toString()))
+                .andExpect(jsonPath("$.data[0].traceId").value(publishOp.toString()))
+                .andExpect(jsonPath("$.data[0].actorId").value(actor.userId().toString()));
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("traceId",UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isArray()).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("limit","2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2));
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("limit","0")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("limit","51")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("limit","abc")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("foo","1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("traceId","a".repeat(65))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/model-audits").cookie(cookie("admin-session")).param("traceId","bad\ntrace")).andExpect(status().isBadRequest());
     }
 
     @Test void trainingUsesCurrentGrantAndReceiptsStayOwnerScoped() throws Exception {

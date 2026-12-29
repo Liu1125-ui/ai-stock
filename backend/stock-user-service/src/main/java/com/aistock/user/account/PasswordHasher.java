@@ -10,10 +10,14 @@ public final class PasswordHasher {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
 
     public String encode(String raw) {
+        validate(raw);
+        return encoder.encode(raw);
+    }
+
+    public void validate(String raw) {
         if (!valid(raw)) {
             throw new BusinessException("VALIDATION_FAILED", "密码须为12至64个字符且不超过72字节", HttpStatus.BAD_REQUEST);
         }
-        return encoder.encode(raw);
     }
 
     public boolean matches(String raw, String encoded) {

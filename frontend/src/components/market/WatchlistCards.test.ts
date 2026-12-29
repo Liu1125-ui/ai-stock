@@ -24,6 +24,22 @@ it('shows the Chinese name above the stock code without verification text',async
  const {wrapper}=await render({SH600030:quote});await flushPromises()
  try{expect(wrapper.findAll('.stock-title,.stock-code').map(line=>line.text())).toEqual(['中信证券','SH600030']);expect(wrapper.text()).not.toContain('名称已核验');expect(wrapper.text()).not.toContain('名称待核验')}finally{wrapper.unmount()}
 })
+it('keeps a long display name above the code and leaves quote and model failure separated',async()=>{
+ const longName='超长名称测试股份有限公司能源科技特别处理样例'
+ vi.mocked(publishedModels).mockRejectedValue(new Error('模型目录不可用'))
+ const {wrapper}=await render({SH600030:{...base,displayName:longName,displayNameVerified:true,listingStatus:'ACTIVE'}})
+ await flushPromises()
+ try{
+  expect(wrapper.get('.stock-title').text()).toBe(longName)
+  expect(wrapper.get('.stock-code').text()).toBe('SH600030')
+  expect(wrapper.get('.watch-price').text()).toContain('25.86')
+  expect(wrapper.text()).toContain('暂无法确认预测模型')
+  expect(wrapper.text()).toContain('重新检查预测入口')
+  expect(wrapper.find('a[href$="/predict"]').exists()).toBe(false)
+  expect(wrapper.get('a[href="/market/SH600030"]').text()).toBe('查看分析')
+ }finally{wrapper.unmount()}
+})
+
 it('uses the code as the only title when metadata is unavailable',async()=>{
  const {wrapper}=await render({});await flushPromises()
  try{expect(wrapper.get('.stock-title').text()).toBe('SH600030');expect(wrapper.find('.stock-code').exists()).toBe(false);expect(wrapper.text()).not.toContain('名称待核验')}finally{wrapper.unmount()}
@@ -120,7 +136,8 @@ it('shows the verified daily change and links to the current owners latest predi
  const {wrapper}=await render({SH600030:{...base,dailyChangePercent:'-0.9321'}},pinia)
  try{
   await flushPromises()
-  expect(wrapper.text()).toContain('下跌 0.9321%')
+  expect(wrapper.text()).toContain('-0.93%')
+  expect(wrapper.get('.watch-change').attributes('title')).toContain('-0.9321%')
   expect(wrapper.get('a[href="/predictions?predictionId=original-record"]').text()).toContain('已生成')
   auth.profile={userId:'second',role:'USER'} as never
   await flushPromises()

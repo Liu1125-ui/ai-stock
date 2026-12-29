@@ -54,7 +54,63 @@ it('shows verified Chinese names for successful and failed history entries',asyn
   expect(summaries).toHaveBeenCalledOnce()
   expect(summaries).toHaveBeenCalledWith(['SH600519','SH600276','SH600030'])
   expect(w.findAll('.history-list strong').map(node=>node.text())).toEqual([
-   '贵州茅台 · 5交易日','恒瑞医药 · 5交易日','恒瑞医药 · 5交易日','股票名称暂不可用 · 5交易日',
+   '贵州茅台（SH600519） · 5交易日','恒瑞医药（SH600276） · 5交易日','恒瑞医药（SH600276） · 5交易日','SH600030 · 5交易日',
   ])
  }finally{w.unmount()}
+})
+
+it('keeps loading, failure, retry and result directly after the selected record',async()=>{
+ let fail!:(error:Error)=>void
+ vi.mocked(api.prediction).mockImplementationOnce(()=>new Promise((_,reject)=>{fail=reject})).mockResolvedValueOnce(record)
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+ await flushPromises()
+ const row=w.get('.record-row')
+ await row.get('button').trigger('click')
+ const panel=()=>w.get('.record-row + .detail-row')
+ expect(panel().text()).toContain('正在读取详情…')
+ fail(new Error('读取超时'))
+ await flushPromises()
+ expect(panel().text()).toContain('读取超时')
+ await panel().get('button').trigger('click')
+ await flushPromises()
+ expect(api.prediction).toHaveBeenNthCalledWith(2,'one')
+ expect(panel().get('details').text()).toContain('fixture-one')
+ expect(panel().text()).not.toContain('读取超时')
+ await row.get('button').trigger('click')
+ expect(w.find('details').exists()).toBe(false)
+ w.unmount()
+})
+
+it('renders saved timestamps in Shanghai time across midnight',async()=>{
+  vi.mocked(api.predictionHistory).mockResolvedValue({total:1,page:1,size:10,items:[{...record,createdAt:'2026-12-18T23:52:00Z'}]})
+  const w=mount(HistoryPage,{global:{plugins:[ElementPlus]}})
+  await flushPromises()
+  expect(w.get('time[datetime="2026-12-18T23:52:00Z"]').text()).toContain('2026年12月19日 07:52')
+  w.unmount()
+})
+
+it('places prediction detail before the optional collapsed comparison fold and preserves pinned baseline across switches',async()=>{
+ const mk=(id:string,price:string):api.PredictionRecord=>({
+  ...record,predictionId:id,horizon:1,state:'SUCCEEDED',errorCode:null,
+  snapshot:{
+   input:{originDate:'2026-12-11',originRawClose:'25.00',rawVersionId:'v1',inputVersionId:'i1'},
+   prediction:{referenceBasis:'ORIGIN_SHARE_BASIS',publicationRevision:'1',points:[{step:1,targetDate:'2026-12-12',referencePrice:price,low:'24.00',high:'26.00'}]},
+  } as never,
+ })
+ const a=mk('one','25.10'),b=mk('two','25.80')
+ vi.mocked(api.predictionHistory).mockResolvedValue({items:[a,b],total:2,page:1,size:20})
+ vi.mocked(api.prediction).mockImplementation(async id=>id==='one'?a:b)
+ const w=mount(HistoryPage,{global:{plugins:[ElementPlus],stubs:{RouterLink:true,VerificationPanel:true,ExplanationPanel:true,PredictionChart:true}}})
+ await flushPromises()
+ await w.findAll('button').filter(btn=>btn.text()==='查看详情')[0]!.trigger('click')
+ await flushPromises()
+ const fold=w.get('[data-test="history-compare-fold"]')
+ expect(fold.get('.compare-toggle').attributes('aria-expanded')).toBe('false')
+ expect(fold.text()).toContain('对比两条预测记录（可选）')
+ await fold.get('.compare-toggle').trigger('click')
+ await fold.get('[data-pin-result]').trigger('click')
+ await w.findAll('button').filter(btn=>btn.text()==='查看详情')[0]!.trigger('click')
+ await flushPromises()
+ expect(w.get('[data-test="history-compare-fold"]').text()).toContain('25.80')
+ w.unmount()
 })

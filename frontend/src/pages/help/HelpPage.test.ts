@@ -1,0 +1,41 @@
+import {mount} from '@vue/test-utils'
+import {expect,it} from 'vitest'
+import HelpPage from './HelpPage.vue'
+
+it('explains the starting steps, key terms and model boundaries',()=>{
+ const wrapper=mount(HelpPage,{global:{stubs:{RouterLink:true}}})
+ try{
+  const text=wrapper.text()
+  expect(text).toContain('使用说明与名词解释')
+  expect(text).toContain('第一次使用')
+  expect(text).toContain('MA5 / MA10 / MA20')
+  expect(text).toContain('MACD')
+  expect(text).toContain('RSI')
+  expect(text).toContain('最大回撤')
+  expect(text).toContain('MAE')
+  expect(text).toContain('模型评价摘要')
+  expect(text).toContain('价格不变基线')
+  expect(text).toContain('方向命中率')
+  expect(text).toContain('核验')
+  expect(text).toContain('邮箱与验证码')
+  expect(text).toContain('找回密码')
+  expect(text).toContain('操作较频繁')
+  expect(text).toContain('消息与通知')
+  expect(text).toContain('预测通知默认只做站内提醒')
+  expect(text).toContain('不是实时推送')
+  expect(text).toContain('不构成投资建议')
+  expect(text).toContain('模拟账本')
+  expect(text).toContain('初始资金只在空账本时设置或修改')
+  expect(text).toContain('模拟现金 = 初始资金')
+  expect(text).toContain('总资产 = 模拟现金 + 持仓市值')
+  expect(text).toContain('缺少收盘价时标注估值不完整')
+  expect(text).toContain('当日买入的股份不能当日卖出')
+  expect(text).toContain('买入数量须为 100 股整数倍')
+  expect(text).toContain('成交价在当日最低价与最高价之间')
+  expect(text).toContain('费用辅助')
+  expect(text).toContain('站内公告')
+  expect(text).toContain('公告管理')
+  expect(text).toContain('公告编号')
+  expect(text).toContain('不包含外部股票公告')
+ }finally{wrapper.unmount()}
+})

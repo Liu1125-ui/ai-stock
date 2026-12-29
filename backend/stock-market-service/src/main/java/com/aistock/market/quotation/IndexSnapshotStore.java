@@ -37,8 +37,14 @@ public class IndexSnapshotStore {
 
     public record CoveredSnapshot(Snapshot snapshot, LocalDate checkedThrough) {}
 
-    private static final List<String> IDS = List.of("SSE_COMPOSITE", "CSI_300");
-    private static final List<String> SOURCE_CODES = List.of("sh.000001", "sh.000300");
+    private static final List<String> REQUIRED_IDS = List.of("SSE_COMPOSITE", "CSI_300");
+    private static final List<String> IDS = List.of("SSE_COMPOSITE", "CSI_300", "SZSE_COMPONENT", "CHINEXT", "STAR_50");
+    private static final java.util.Map<String, String> SOURCE_CODES = java.util.Map.of(
+            "SSE_COMPOSITE", "sh.000001",
+            "CSI_300", "sh.000300",
+            "SZSE_COMPONENT", "sz.399001",
+            "CHINEXT", "sz.399006",
+            "STAR_50", "sh.000688");
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
@@ -91,7 +97,8 @@ public class IndexSnapshotStore {
                 || candidate.fetchedAt().isBefore(now.minusSeconds(300))
                 || candidate.fetchedAt().isAfter(now.plusSeconds(5))
                 || candidate.calendar() == null || candidate.indices() == null
-                || candidate.indices().size() != IDS.size()
+                || candidate.indices().size() < REQUIRED_IDS.size()
+                || candidate.indices().size() > IDS.size()
                 || candidate.calendar().size() != ChronoUnit.DAYS.between(candidate.start(), candidate.end()) + 1) {
             throw invalid();
         }
@@ -103,14 +110,23 @@ public class IndexSnapshotStore {
             expected = expected.plusDays(1);
         }
         if (tradingDays.size() < 2) throw invalid();
-        for (int i = 0; i < IDS.size(); i++) validateSeries(candidate.indices().get(i), i, tradingDays);
+        var seen = new java.util.HashSet<String>();
+        int lastOrder = -1;
+        for (Series series : candidate.indices()) {
+            if (series == null || series.indexId() == null) throw invalid();
+            int order = IDS.indexOf(series.indexId());
+            if (order < 0 || order <= lastOrder || !seen.add(series.indexId())) throw invalid();
+            lastOrder = order;
+            validateSeries(series, tradingDays);
+        }
+        if (!seen.containsAll(REQUIRED_IDS)) throw invalid();
         if (!fingerprint(candidate.calendar(), candidate.indices()).equals(candidate.sourcePayloadHash())) throw invalid();
         return tradingDays.get(tradingDays.size() - 1);
     }
 
-    private void validateSeries(Series series, int index, List<LocalDate> tradingDays) {
-        if (series == null || !IDS.get(index).equals(series.indexId())
-                || !SOURCE_CODES.get(index).equals(series.sourceCode())
+    private void validateSeries(Series series, List<LocalDate> tradingDays) {
+        String expectedCode = SOURCE_CODES.get(series.indexId());
+        if (expectedCode == null || !expectedCode.equals(series.sourceCode())
                 || series.points() == null || series.points().size() != tradingDays.size()) throw invalid();
         for (int i = 0; i < tradingDays.size(); i++) {
             Point point = series.points().get(i);

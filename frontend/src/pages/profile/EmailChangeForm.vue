@@ -88,7 +88,7 @@ function close(){reset();open.value=false;email.value='';target.value=''}
 .email-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px }
 .email-heading h3 { margin: 0 0 5px; font-size: 16px }
 .email-state { color: var(--muted); font-size: 14px }
-.email-state.is-verified { color: #236348 }
+.email-state.is-verified { color:light-dark(#236348,#80e3b4) }
 .email-change .hint { margin: 12px 0 16px }
 .email-change :deep(.el-form){max-width:460px}
 .email-actions{display:flex;flex-wrap:wrap;gap:8px}

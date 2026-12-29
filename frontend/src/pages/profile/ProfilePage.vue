@@ -5,6 +5,8 @@ import { rename, changePassword } from '../../api/auth'
 import { useAuthStore } from '../../stores/auth'
 import EmailChangeForm from './EmailChangeForm.vue'
 import NotificationPreferences from './NotificationPreferences.vue'
+import PreferenceSettings from './PreferenceSettings.vue'
+import InvestmentPreferences from './InvestmentPreferences.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -138,7 +140,6 @@ async function password() {
           </div>
           <dl class="summary-facts">
             <div><dt>账户角色</dt><dd>{{ auth.isAdmin ? '管理员' : '普通用户' }}</dd></div>
-            <div><dt>实验权限</dt><dd>{{ auth.profile.experimentAllowed ? '已授予' : '未授予' }}</dd></div>
           </dl>
         </header>
 
@@ -207,7 +208,9 @@ async function password() {
             </details>
           </section>
 
+          <PreferenceSettings />
           <NotificationPreferences class="account-card settings-card notification-card" />
+          <InvestmentPreferences class="account-card settings-card investment-pref-card" show-security-anchor />
         </div>
       </template>
     </div>
@@ -226,7 +229,7 @@ async function password() {
   margin-bottom: 16px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: linear-gradient(112deg, #edf3ff, var(--surface) 68%);
+  background: linear-gradient(112deg, color-mix(in srgb, var(--accent) 9%, var(--surface)), var(--surface) 68%);
 }
 .summary-avatar { width: 56px; height: 56px; font-size: 24px }
 .summary-identity { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere }
@@ -239,6 +242,7 @@ async function password() {
 .settings-card { width: 100%; min-width: 0; margin: 0; padding: clamp(16px, 3vw, 24px) }
 .settings-card h2 { margin: 0 0 16px }
 .notification-card { grid-column: 1 / -1 }
+.investment-pref-card { grid-column: 1 / -1 }
 .avatar-field,.profile-save { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
 .avatar-field .profile-avatar { width: 52px; height: 52px; font-size: 20px }
 .avatar-settings { padding: 0; margin: 0 0 18px; border: 0; min-inline-size: 0 }
@@ -260,7 +264,7 @@ async function password() {
 .avatar-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 3px }
 .avatar-upload:has(input:disabled) { opacity: .65 }
 .avatar-hint, .avatar-error { margin: 6px 0 0; font-size: 13px; color: var(--muted) }
-.avatar-error { color: #a32e32 }
+.avatar-error { color:light-dark(#a32e32,#ffabab) }
 .avatar-palette { margin-top: 12px; color: var(--muted); font-size: 14px }
 .avatar-field select {
   min-height: 44px;

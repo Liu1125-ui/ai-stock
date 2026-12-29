@@ -1,0 +1,23 @@
+CREATE TABLE prediction_notice_outbox (
+ notice_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ prediction_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ owner_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ kind VARCHAR(32) NOT NULL,
+ request_json LONGTEXT NOT NULL,
+ state VARCHAR(16) NOT NULL,
+ attempts INT NOT NULL DEFAULT 0,
+ next_attempt_at TIMESTAMP(6) NOT NULL,
+ lease_until TIMESTAMP(6) NULL,
+ claim_token CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ last_error VARCHAR(200) NULL,
+ created_at TIMESTAMP(6) NOT NULL,
+ updated_at TIMESTAMP(6) NOT NULL,
+ delivered_at TIMESTAMP(6) NULL,
+ KEY ix_prediction_notice_due(state,next_attempt_at,created_at),
+ KEY ix_prediction_notice_owner(owner_id,created_at),
+ KEY ix_prediction_notice_prediction(prediction_id),
+ CONSTRAINT chk_prediction_notice_kind CHECK(kind IN ('PREDICTION_COMPLETED','VERIFICATION_UPDATED')),
+ CONSTRAINT chk_prediction_notice_state CHECK(state IN ('PENDING','CLAIMED','DELIVERED')),
+ CONSTRAINT chk_prediction_notice_attempts CHECK(attempts>=0),
+ CONSTRAINT chk_prediction_notice_json CHECK(JSON_VALID(request_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

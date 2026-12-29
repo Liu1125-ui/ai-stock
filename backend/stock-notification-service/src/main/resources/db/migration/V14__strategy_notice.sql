@@ -1,0 +1,23 @@
+CREATE TABLE strategy_notice (
+ notice_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ owner_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ notice_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ strategy_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ strategy_version INT NOT NULL,
+ signal_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ instrument_id VARCHAR(16) NOT NULL,
+ trade_date DATE NOT NULL,
+ direction VARCHAR(16) NOT NULL,
+ status VARCHAR(24) NOT NULL,
+ title VARCHAR(120) NOT NULL,
+ body VARCHAR(500) NOT NULL,
+ email_status VARCHAR(24) NOT NULL DEFAULT 'SKIPPED',
+ email_note VARCHAR(160) NULL,
+ created_at TIMESTAMP(6) NOT NULL,
+ read_at TIMESTAMP(6) NULL,
+ UNIQUE KEY uq_strategy_notice_key(notice_key),
+ KEY ix_strategy_notice_owner(owner_id, created_at, notice_id),
+ KEY ix_strategy_notice_unread(owner_id, read_at, created_at, notice_id),
+ CHECK(direction IN ('BUY','SELL','CONFLICT','REVIEW','HOLD')),
+ CHECK(email_status IN ('SENT','FAILED','SKIPPED','DEFERRED_QUIET_HOURS','UNVERIFIED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

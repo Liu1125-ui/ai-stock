@@ -41,7 +41,9 @@ public class SecurityConfiguration {
         var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/api/**",cors);
         var handler=new CsrfTokenRequestAttributeHandler();handler.setCsrfRequestAttributeName("_csrf");
         http.cors(config->config.configurationSource(source))
-                .csrf(config->config.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler).ignoringRequestMatchers("/internal/**"))
+                .csrf(config->config.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler)
+                        .sessionAuthenticationStrategy(new org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy())
+                        .ignoringRequestMatchers("/internal/**"))
                 .sessionManagement(config->config.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(config->config.disable()).httpBasic(config->config.disable()).logout(config->config.disable())
                 .requestCache(config->config.disable())
@@ -51,7 +53,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(config->config
                     .requestMatchers("/api/v1/auth/**","/actuator/health","/api/v1/engineering/status","/internal/**").permitAll()
                     .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                    .requestMatchers("/api/v1/users/**").authenticated().anyRequest().denyAll())
+                    .requestMatchers("/api/v1/users/**","/api/v1/feedback/**","/api/v1/announcements").authenticated().anyRequest().denyAll())
                 .addFilterBefore(new OriginPolicy(origins,errors),CsrfFilter.class)
                 .addFilterBefore(new SessionAuthenticationFilter(sessions,errors),UsernamePasswordAuthenticationFilter.class);
         return http.build();

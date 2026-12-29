@@ -14,10 +14,14 @@ class PortfolioMaasClientTest {
    var client=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","deepseek-v4-flash","private",true,m,Duration.ofSeconds(2),true);
    client.generatePortfolioQuestion("解释",f);
    assertEquals("disabled",captured.get().path("thinking").path("type").asText());
-   assertEquals(1200,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));
-   client.generate(f);assertFalse(captured.get().has("thinking"));
+   assertEquals(2400,captured.get().path("max_tokens").asInt());assertFalse(captured.get().path("stream").asBoolean(true));
+   client.generate(f);assertEquals("disabled",captured.get().path("thinking").path("type").asText());
    var other=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","unknown-model","private",true,m,Duration.ofSeconds(2),true);
    other.generatePortfolioQuestion("解释",f);assertFalse(captured.get().has("thinking"));assertEquals(3,calls.get());
+   var v41=new HttpMaasClient("http://127.0.0.1:"+server.getAddress().getPort()+"/chat","deepseek-v4.1-flash-1017","private",true,m,Duration.ofSeconds(2),true);
+   v41.generatePortfolioQuestion("哪些股票的浮亏金额最大？请列出报价日期。",f);
+   assertEquals(2400,captured.get().path("max_tokens").asInt());
+   assertEquals(4,calls.get());
   }finally{server.stop(0);}
  }
  @Test void portfolioConnectionFailureHasSafeCategoryWithoutSecretOrQuestion(org.springframework.boot.test.system.CapturedOutput output)throws Exception {

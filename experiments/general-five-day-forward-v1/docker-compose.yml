@@ -1,0 +1,103 @@
+name: stock-forward-v1
+
+x-forward-image: &forward-image aistock/forward-v1@sha256:e1e9941d0eb7b213739d48be150a3ef8a615b641c44b6eb1e98b621685ea39c1
+
+x-forward-env: &forward-env
+  TZ: Asia/Shanghai
+  PYTHONUNBUFFERED: "1"
+  FW_MONITOR_ADMIN_USER: "${FW_MONITOR_ADMIN_USER:-admin}"
+  FW_MONITOR_ADMIN_PASSWORD: "${FW_MONITOR_ADMIN_PASSWORD:-}"
+
+x-forward-mounts: &forward-mounts
+  # Isolated experiment only: code read-only, experiment runtime rw, formal ledger rw, frozen inputs ro.
+  - ./:/workspace/stock-system/experiments/general-five-day-forward-v1:ro
+  - ../../runtime/general-five-day-forward-v1:/workspace/stock-system/runtime/general-five-day-forward-v1
+  - ../../runtime/general-five-day-forward-v1/models:/workspace/stock-system/runtime/general-five-day-forward-v1/models:ro
+  - ../../runtime/general-five-day-forward-v1/protocol:/workspace/stock-system/runtime/general-five-day-forward-v1/protocol:ro
+  - ../../runtime/general-five-day-round6-20261218/forward_archive:/workspace/stock-system/runtime/general-five-day-round6-20261218/forward_archive
+  - ../../runtime/general-five-day-round6-20261218/reports:/workspace/stock-system/runtime/general-five-day-round6-20261218/reports:ro
+  - ../../runtime/general-five-day-round6-20261218/cache:/workspace/stock-system/runtime/general-five-day-round6-20261218/cache:ro
+  - ../../runtime/general-five-day-round6-20261218/scripts:/workspace/stock-system/runtime/general-five-day-round6-20261218/scripts:ro
+  - ../../runtime/general-five-day-round5-20261218:/workspace/stock-system/runtime/general-five-day-round5-20261218:ro
+  - ../../runtime/general-five-day-round4-20261218:/workspace/stock-system/runtime/general-five-day-round4-20261218:ro
+  - ../../runtime/general-five-day-round3-20261218:/workspace/stock-system/runtime/general-five-day-round3-20261218:ro
+  - ../../runtime/general-five-day-round2-20261218:/workspace/stock-system/runtime/general-five-day-round2-20261218:ro
+  - ../../runtime/general-five-day-20261218:/workspace/stock-system/runtime/general-five-day-20261218:ro
+
+x-monitor-mounts: &monitor-mounts
+  - ./:/workspace/stock-system/experiments/general-five-day-forward-v1:ro
+  - ../../runtime/general-five-day-forward-v1:/workspace/stock-system/runtime/general-five-day-forward-v1
+  - ../../runtime/general-five-day-forward-v1/models:/workspace/stock-system/runtime/general-five-day-forward-v1/models:ro
+  - ../../runtime/general-five-day-forward-v1/protocol:/workspace/stock-system/runtime/general-five-day-forward-v1/protocol:ro
+  - ../../runtime/general-five-day-round6-20261218/forward_archive:/workspace/stock-system/runtime/general-five-day-round6-20261218/forward_archive:ro
+  - ../../runtime/general-five-day-round6-20261218/reports:/workspace/stock-system/runtime/general-five-day-round6-20261218/reports:ro
+  - ../../runtime/general-five-day-round6-20261218/scripts:/workspace/stock-system/runtime/general-five-day-round6-20261218/scripts:ro
+
+services:
+  forward-worker:
+    image: *forward-image
+    pull_policy: never
+    container_name: stock-forward-v1-worker
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *forward-env
+    working_dir: /workspace/stock-system/experiments/general-five-day-forward-v1
+    volumes: *forward-mounts
+    command: ["python", "daily_run.py", "--interval", "60"]
+    healthcheck:
+      test: ["CMD", "python", "entrypoint.py", "--check"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  forward-monitor:
+    image: *forward-image
+    pull_policy: never
+    container_name: stock-forward-v1-monitor
+    restart: unless-stopped
+    depends_on:
+      forward-worker:
+        condition: service_started
+    environment:
+      <<: *forward-env
+    working_dir: /workspace/stock-system/experiments/general-five-day-forward-v1
+    volumes: *monitor-mounts
+    command: ["python", "monitor.py", "--serve", "--host", "0.0.0.0", "--port", "8787"]
+    ports:
+      - "127.0.0.1:8787:8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/healthz', timeout=5)"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  forward-backup:
+    image: *forward-image
+    pull_policy: never
+    container_name: stock-forward-v1-backup
+    restart: unless-stopped
+    depends_on:
+      forward-worker:
+        condition: service_started
+    environment:
+      <<: *forward-env
+    working_dir: /workspace/stock-system/experiments/general-five-day-forward-v1
+    volumes: *forward-mounts
+    command: ["python", "backup_service.py", "--interval", "1800"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -82,16 +83,40 @@ class TushareClosePublisherTest {
         job(false, STOCK).tick();
         verifyNoInteractions(ledger, publication);
         when(ledger.closeHead(STOCK)).thenReturn(Optional.of(new TushareCloseLedger.CloseHead("v", 5,
-                "Ping An", MONDAY, HASH)));
+                "Ping An", MONDAY, HASH, "tushare")));
         when(ledger.nextCloseBar(STOCK, MONDAY, MONDAY)).thenReturn(Optional.empty());
         job(true, STOCK).tick();
         verifyNoInteractions(publication, versions, calendar);
     }
 
+    @Test
+    void fullMarketPublicationUsesActiveVerifiedCatalogueAndSkipsNonEquityCodes() {
+        seed(STOCK, true, true);
+        when(ledger.directory()).thenReturn(Set.of("SZ000001", "SZ000006", "HK00700"));
+        when(ledger.closeHead("SZ000006")).thenReturn(Optional.empty());
+        fullJob(true, "", true).tick();
+        verify(ledger).closeHead("SZ000001");
+        verify(ledger).closeHead("SZ000006");
+        verify(ledger, never()).closeHead("HK00700");
+        verify(publication).publishTushareClose(any(MarketCandidate.class));
+    }
+
+    @Test
+    void baostockBaseHistoryCreatesANewTushareHeadAtRevisionZero() {
+        seed(STOCK, true, true);
+        when(ledger.closeHead(STOCK)).thenReturn(Optional.of(new TushareCloseLedger.CloseHead("base-" + STOCK, 7,
+                "Example stock", FRIDAY, HASH, "baostock")));
+        job(true, STOCK).tick();
+        var capture = ArgumentCaptor.forClass(MarketCandidate.class);
+        verify(publication).publishTushareClose(capture.capture());
+        assertEquals(0L, capture.getValue().expectedRevision());
+        assertEquals("tushare", capture.getValue().provider());
+    }
+
     private void seed(String stock, boolean hasBar, boolean verified) {
         var version = "base-" + stock;
         when(ledger.closeHead(stock)).thenReturn(Optional.of(new TushareCloseLedger.CloseHead(version, 4,
-                "Example stock", FRIDAY, HASH)));
+                "Example stock", FRIDAY, HASH, "tushare")));
         when(ledger.nextCloseBar(stock, FRIDAY, MONDAY)).thenReturn(Optional.of(
                 new TushareCloseLedger.StagedClose(MONDAY, FETCHED, HASH, hasBar ? bar(MONDAY) : null)));
         when(versions.bars(version)).thenReturn(List.of(bar(FRIDAY)));
@@ -113,5 +138,10 @@ class TushareClosePublisherTest {
     private TushareClosePublisher job(boolean enabled, String scope) {
         return new TushareClosePublisher(ledger, calendar, versions, publication,
                 Clock.fixed(FETCHED, ZoneOffset.UTC), enabled, scope);
+    }
+
+    private TushareClosePublisher fullJob(boolean enabled, String canary, boolean publishAll) {
+        return new TushareClosePublisher(ledger, calendar, versions, publication,
+                Clock.fixed(FETCHED, ZoneOffset.UTC), enabled, canary, publishAll);
     }
 }

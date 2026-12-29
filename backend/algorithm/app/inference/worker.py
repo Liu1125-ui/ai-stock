@@ -21,7 +21,8 @@ def main():
         elif 'modelId' in body:
             from .publication import fetch_publication,fetch_window,PublicationFailure
             publication=fetch_publication(body);window=fetch_window(body)
-            result=engine_for(root).validate(body['artifactId'],body['manifestHash'],window)
+            from .general_scope import predict
+            result=predict(engine_for(root),body['artifactId'],body['manifestHash'],window)
             if result['checkpointHash']!=publication['checkpointHash']:raise PublicationFailure('MODEL_PUBLICATION_MISMATCH')
             result.update(formalInference=True,validationOnly=False,modelId=body['modelId'],publicationRevision=publication['publicationRevision'],instrumentId=body['instrumentId'])
         elif 'window' in body:

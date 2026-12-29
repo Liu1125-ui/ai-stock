@@ -94,3 +94,11 @@ def test_raw_and_backward_trade_status_must_match():
                 result.rows[0][9]="0"
             return result
     assert ComparisonSource(MismatchStatusSDK()).collect(REQ)["state"]=="SOURCE_INVALID"
+
+def test_comparison_rejects_missing_final_calendar_date():
+    class ShortCalendar(SDK):
+        def query_trade_dates(self,*args,**kwargs):
+            result=super().query_trade_dates(*args,**kwargs)
+            result.rows.pop()
+            return result
+    assert ComparisonSource(ShortCalendar()).collect(REQ)["state"]=="SOURCE_INVALID"

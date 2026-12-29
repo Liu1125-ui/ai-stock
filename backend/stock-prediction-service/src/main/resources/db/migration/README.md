@@ -20,3 +20,13 @@ V16 portfolio_market_use：仅股票选择和市场回执；父持仓操作增�
 
 V17 增加本人训练请求和原子任务身份。批次内配置指纹与数据指纹随首次接单固定。
 V18 为已保存训练任务增加交接尝试、领取租约和确认状态。恢复时只查询原编号。
+
+V19、V20：周训练计划与周训练准入；V21、V22 为已运行的港股试点输入绑定/核验历史表，当前源码不含港股五日预测扩展，但保留这两份迁移以连续生产 Flyway 历史并保留旧数据。
+
+V23：快速对比。
+
+V24__prediction_notice_outbox：预测成功/核验新版本时同事务写入事件发件箱，由预测服务按租约投递到通知服务；表在本库，不跨库读写。生产升级时与通知服务 V10 先后部署，预测服务旧版本不写该表。
+
+V25__forecast_akshare_input_reference：AKShare 预测输入引用列（候选版本 UUID 与来源摘要）。该迁移原在开发分支编号 V21，因生产 V21/V22 已被港股试点占用，2026-12-16 对账后顺延为 V25；与本表 V24 同批应用于生产。
+
+V26__ai_usage：新增 G 批 `ai_usage_event`（事件 UUID、发生时间、kind、outcome、external_request、cache_hit、duration_ms、prompt/completion/total tokens、model、error_code），CHECK 约束保证成功/失败/缓存命中与标志、错误码、token 一致性；仅元数据，不含密钥、问题/回答、邮箱或口令。旧表不改写；空库初始化到 V26、旧库升级仅应用 V26、重复启动 0 迁移。

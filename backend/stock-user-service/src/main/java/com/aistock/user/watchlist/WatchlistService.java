@@ -49,9 +49,9 @@ import com.aistock.common.BusinessException;import com.aistock.user.session.Iden
  }
 
  private static boolean dailyStock(String id) {return id.matches("(SH|SZ)[0-9]{6}");}
- public WatchlistItem add(Identity identity,String id){validate(id);if(token.isBlank())throw unavailable();MarketIdentityClient.InstrumentView item;try{var response=market.get(id,token);item=response!=null&&"OK".equals(response.code())?response.data():null;}catch(feign.FeignException e){if(e.status()==404)throw missing();throw unavailable();}catch(RuntimeException e){throw unavailable();}if(item==null||item.demoOnly()||!id.equals(item.instrumentId()))throw missing();return prepareMarket && !"HK00700".equals(id) ? repository.addAndQueue(identity.userId(),id,clock.instant()) : repository.add(identity.userId(),id,clock.instant());}
+ public WatchlistItem add(Identity identity,String id){validate(id);if(token.isBlank())throw unavailable();MarketIdentityClient.InstrumentView item;try{var response=market.get(id,token);item=response!=null&&"OK".equals(response.code())?response.data():null;}catch(feign.FeignException e){if(e.status()==404)throw missing();throw unavailable();}catch(RuntimeException e){throw unavailable();}if(item==null||item.demoOnly()||!id.equals(item.instrumentId()))throw missing();return prepareMarket && dailyStock(id) ? repository.addAndQueue(identity.userId(),id,clock.instant()) : repository.add(identity.userId(),id,clock.instant());}
  public void delete(Identity identity,String id){validate(id);repository.delete(identity.userId(),id);}
- private void validate(String id){if(id==null||!id.matches("(?:SH|SZ)[0-9]{6}|HK00700"))throw invalid();}
+ private void validate(String id){if(id==null||!id.matches("(?:SH|SZ)[0-9]{6}|HK[0-9]{5}"))throw invalid();}
  private BusinessException missing(){return new BusinessException("RESOURCE_NOT_FOUND","证券不存在",HttpStatus.NOT_FOUND);}
  private BusinessException unavailable(){return new BusinessException("MARKET_SERVICE_UNAVAILABLE","行情服务暂不可用，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);}
  private BusinessException invalid(){return new BusinessException("VALIDATION_FAILED","证券代码或分页参数不正确",HttpStatus.BAD_REQUEST);}

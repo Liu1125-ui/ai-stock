@@ -42,6 +42,11 @@ aistock:
     retry-cooldown-seconds: ${ADMIN_TASK_RETRY_COOLDOWN_SECONDS:60}
   user:
     url: ${USER_SERVICE_URL:}
+  strategy:
+    eval-plan-enabled: ${STRATEGY_EVAL_PLAN_ENABLED:false}
+    eval-hour: ${STRATEGY_EVAL_HOUR:21}
+    eval-poll-ms: ${STRATEGY_EVAL_POLL_MS:300000}
+    eval-initial-delay-ms: ${STRATEGY_EVAL_INITIAL_DELAY_MS:60000}
   comparison-update:
     plan-enabled: ${COMPARISON_UPDATE_PLAN_ENABLED:false}
     worker-enabled: ${COMPARISON_UPDATE_WORKER_ENABLED:false}

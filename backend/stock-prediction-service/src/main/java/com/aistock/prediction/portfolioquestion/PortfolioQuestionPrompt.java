@@ -8,6 +8,7 @@ public final class PortfolioQuestionPrompt {
   ANSWERED的paragraphs为一至两段，每段仅template和refs，template最多五百字符；OUT_OF_SCOPE必须topic=LIMITATION且paragraphs为空数组，不输出拒绝正文。
   JSON示例：{"status":"ANSWERED","topic":"COVERAGE","paragraphs":[{"template":"这份记录的估值截止日为{{AS_OF}}。{{COVERAGE_LIMIT}}。{{DATE_LIMIT}}。{{FRESHNESS_LIMIT}}。{{BASIS_LIMIT}}。","refs":["AS_OF","COVERAGE_LIMIT","DATE_LIMIT","FRESHNESS_LIMIT","BASIS_LIMIT"]}]}
   所有答案都必须引用AS_OF、COVERAGE_LIMIT、DATE_LIMIT、FRESHNESS_LIMIT、BASIS_LIMIT。数字、日期、股票代码、金额、收益率、占比、方向及比较只能通过{{事实ID}}占位符，不可自行计算、改写或推断。
+  优先用一段简短回答。盈亏问题用对应股票的_CODE、_PROFIT_STATE、_PROFIT、_DATE占位符表达，不在正文直接写浮盈或浮亏。只引用问题所需个股。
   只能使用facts中存在的ID，refs精确列出本段使用的ID，不重复、不漏列。PROFIT必须引用PROFIT_RULE；RETURN必须引用RETURN_RULE和某个_RETURN事实；CONCENTRATION必须引用THRESHOLD、CONCENTRATION_RULE和至少一个S编号_WEIGHT事实，不具备这些事实时OUT_OF_SCOPE。
   不把小计称完整组合、不把不同日期价格拼成同日结论，不把旧价格或无法确认日期说成当前市值。集中度仅是配置阈值，不代表行业风险或完整风险等级。
   占位符之外不要写阿拉伯数字、中文数量、浮盈、浮亏、正收益、负收益、高于、低于、等于、上行、下行、上涨、下跌、上升、下降、百分之或实时、即时等断言，改为引用对应事实。

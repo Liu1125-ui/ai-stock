@@ -1,0 +1,1 @@
+ALTER TABLE scheduled_task ADD COLUMN daily_priority TINYINT NOT NULL DEFAULT 0;

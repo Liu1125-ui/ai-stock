@@ -1,6 +1,11 @@
 package com.aistock.prediction.portfolioquestion;
 import org.junit.jupiter.api.Test;import static org.junit.jupiter.api.Assertions.*;import com.fasterxml.jackson.databind.node.*;import static com.aistock.prediction.portfolioquestion.QuestionEvidence.*;
 class PortfolioQuestionFactsTest {
+ @Test void ledgerOpeningValuationIsUsableForQuestions(){
+  var record=saved().put("bookRevision","L0");
+  ((ObjectNode)record.path("lines").get(0)).put("positionRevision","0");
+  assertEquals("500.00",PortfolioQuestionFacts.build(record,"解释盈亏","test-model",M).values().get("S0001_PROFIT"));
+ }
  @Test void whitelistRetainsSavedAmountsButNeverRawQuantityCostOrIdentity(){var f=PortfolioQuestionFacts.build(saved(),"解释盈亏","test-model",M);assertEquals("500.00",f.values().get("S0001_PROFIT"));assertEquals("SH600030",f.values().get("S0001_CODE"));assertFalse(f.values().toString().contains("20.000000"));assertFalse(f.values().keySet().stream().anyMatch(k->k.contains("QUANTITY")||k.contains("AVERAGE_COST")||k.contains("OWNER")));assertEquals(64,f.contextHash().length());assertEquals(f.contextHash(),PortfolioQuestionFacts.build(saved(),"解释盈亏","test-model",M).contextHash());assertNotEquals(f.contextHash(),PortfolioQuestionFacts.build(saved(),"解释盈亏","other-model",M).contextHash());}
  @Test void partialMixedAndUnknownAllRetainIndependentLimitations(){var f=PortfolioQuestionFacts.build(partial(),"解释限制","test-model",M);assertTrue(f.values().get("COVERAGE_LIMIT").contains("可估值部分"));assertTrue(f.values().get("DATE_LIMIT").contains("不同"));assertTrue(f.values().get("FRESHNESS_LIMIT").contains("无法确认"));assertFalse(f.values().containsKey("TOTAL_MARKET"));assertTrue(f.values().keySet().stream().noneMatch(k->k.endsWith("WEIGHT")||k.endsWith("CONCENTRATION")));}
  @Test void unavailableCompleteTotalsAndInvalidDatesFailClosed(){var n=saved();n.putNull("totals");assertThrows(Exception.class,()->PortfolioQuestionFacts.build(n,"解释","m",M));var future=saved();((ObjectNode)future.path("lines").get(0).path("quote")).put("priceDate","2026-10-20");assertThrows(Exception.class,()->PortfolioQuestionFacts.build(future,"解释","m",M));}

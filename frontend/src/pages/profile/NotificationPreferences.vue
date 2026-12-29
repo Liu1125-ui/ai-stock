@@ -8,7 +8,7 @@ let epoch=0,sequence=0
 const deliveryLabels: Record<NotificationPreference['deliveryAvailability'], string> = {
   ENABLED: '邮件服务可用',
   NOT_CONFIGURED: '邮件配置尚未就绪',
-  NOT_ENABLED: '邮件投递尚未启用',
+  NOT_ENABLED: '价格与涨跌幅预警邮件投递尚未启用，技术信号邮件请在预警规则页单独设置',
 }
 
 async function load(clearError = true) {
@@ -69,7 +69,7 @@ onUnmounted(()=>{epoch++;sequence++})
 .preference-row h3 { margin: 0; font-size: 16px }
 .preference-state { margin: 8px 0 0; color: var(--muted); font-size: 14px }
 .preference-badge { padding: 3px 10px; border-radius: 999px; background: var(--canvas); color: var(--muted) }
-.preference-badge.is-enabled { background: #e7f5ec; color: #236348 }
+.preference-badge.is-enabled { background:light-dark(#e7f5ec,#193832); color:light-dark(#236348,#80e3b4) }
 .delivery-note { margin-top: 16px; padding: 12px 14px; border-radius: 8px; background: var(--canvas); line-height: 1.6; font-size: 14px }
 .delivery-note p { margin: 4px 0 0; color: var(--muted) }
 .saved-feedback { margin: 12px 0 0; color: var(--muted); font-size: 14px }

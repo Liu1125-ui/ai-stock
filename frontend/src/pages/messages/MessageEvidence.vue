@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {savedTime} from '../../components/savedTime'
 import MessageMailStatus from './MessageMailStatus.vue'
 import type {Message} from '../../api/messages'
 defineProps<{message:Message}>()
@@ -34,7 +35,7 @@ function change(m:Message){const previous=Number(m.previousBackwardClose),curren
           <dd>{{ message.currentBackwardClose ?? '无数据' }}</dd>
         </template>
         <dt>来源采集时间</dt>
-        <dd><time :datetime="message.capturedAt">{{ message.capturedAt }}</time></dd>
+        <dd><time :datetime="message.capturedAt">{{ savedTime(message.capturedAt) }}</time></dd>
         <dt>定义</dt>
         <dd>{{ message.definition }}</dd>
         <dt>证据ID</dt>
@@ -44,9 +45,9 @@ function change(m:Message){const previous=Number(m.previousBackwardClose),curren
         <dt>触发记录ID</dt>
         <dd>{{ message.triggerId }}</dd>
         <dt>记录创建时间</dt>
-        <dd>{{ message.createdAt }}</dd>
+        <dd><time :datetime="message.createdAt">{{ savedTime(message.createdAt) }}</time></dd>
         <dt>首次已读时间</dt>
-        <dd>{{ message.readAt ?? '未读' }}</dd>
+        <dd><time v-if="message.readAt" :datetime="message.readAt">{{ savedTime(message.readAt) }}</time><template v-else>未读</template></dd>
       </dl>
       <p v-if="!message.condition.startsWith('PRICE_')">仅展示值四舍五入，触发判断使用原始精度。</p>
       <p>该次触发所需数据已核验，记录保留当时的条件与阈值，不表示当前行情仍满足条件。</p>

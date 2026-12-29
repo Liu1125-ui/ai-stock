@@ -46,4 +46,15 @@ class ForecastProxyTest {
   verify(client).get(eq("predictions/latest-by-instrument"),eq(Map.of("ids","SH600030,SZ000002")),anyMap());
   verifyNoMoreInteractions(client);
  }
+
+ @Test void listSupportsOptionalInstrumentFilterAndRejectsInvalidCodes() throws Exception {
+  var client=mock(ForecastPublicClient.class);
+  when(client.get(anyString(),anyMap(),anyMap())).thenReturn(ResponseEntity.ok("{\"code\":\"OK\",\"data\":{}}".getBytes()));
+  var mvc=MockMvcBuilders.standaloneSetup(new ForecastApiProxyController(client,new ObjectMapper()))
+      .setControllerAdvice(new ApiExceptionHandler()).build();
+  mvc.perform(get("/api/v1/predictions").param("page","1").param("instrumentId","SH600030")).andExpect(status().isOk());
+  verify(client).get(eq("predictions"),eq(Map.of("page","1","instrumentId","SH600030")),anyMap());
+  mvc.perform(get("/api/v1/predictions").param("instrumentId","BAD")).andExpect(status().isBadRequest());
+  verifyNoMoreInteractions(client);
+ }
 }

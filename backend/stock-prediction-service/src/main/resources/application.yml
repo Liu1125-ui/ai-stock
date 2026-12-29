@@ -44,6 +44,13 @@ aistock:
     max-facts: ${PORTFOLIO_QUESTION_MAX_FACTS:1800}
     max-fact-bytes: ${PORTFOLIO_QUESTION_MAX_FACT_BYTES:98304}
     max-prompt-chars: ${PORTFOLIO_QUESTION_MAX_PROMPT_CHARS:65536}
+  notification:
+    enabled: ${PREDICTION_NOTICE_ENABLED:true}
+    url: ${NOTIFICATION_SERVICE_URL:}
+    dispatch-delay-ms: ${PREDICTION_NOTICE_DISPATCH_DELAY_MS:5000}
+    lease-seconds: ${PREDICTION_NOTICE_LEASE_SECONDS:30}
+    retry-base-seconds: ${PREDICTION_NOTICE_RETRY_BASE_SECONDS:10}
+    retry-max-seconds: ${PREDICTION_NOTICE_RETRY_MAX_SECONDS:300}
   portfolio:
     user-url: ${PORTFOLIO_USER_URL:http://127.0.0.1:18081}
     market-url: ${PORTFOLIO_MARKET_URL:http://127.0.0.1:18082}

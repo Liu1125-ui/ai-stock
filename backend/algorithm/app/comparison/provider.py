@@ -30,6 +30,11 @@ def validate_request(req):
     return start, end, end
 
 class ComparisonSource(ForecastSource):
+    def validate_calendar_end(self, calendar, end, through):
+        # Comparison needs the complete historical window, including closed days.
+        if end != through or not calendar or calendar[-1]["date"] != end.isoformat():
+            raise ValueError("Incomplete comparison calendar")
+
     def parse_request(self, req):
         if req.get("calendarThrough") != req.get("end"):
             raise ValueError("Invalid calendar boundary")

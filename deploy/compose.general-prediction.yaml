@@ -1,0 +1,14 @@
+# Optional. Both services must consume the same frozen, reviewed directory.
+x-general-prediction: &general-prediction
+  environment:
+    GENERAL_A_SHARE_SHA256: ${GENERAL_A_SHARE_SHA256:?Set SHA256 of the exact UTF-8 universe file}
+  volumes:
+    - type: bind
+      source: ${GENERAL_A_SHARE_FILE:?Set absolute path to reviewed universe.txt}
+      target: /app/general-universe.txt
+      read_only: true
+      bind:
+        create_host_path: false
+services:
+  algorithm: *general-prediction
+  stock-prediction-service: *general-prediction
