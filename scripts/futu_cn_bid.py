@@ -12,7 +12,7 @@ from time import monotonic, sleep
 from futu import OpenQuoteContext, RET_OK, SubType
 
 SHANGHAI = timezone(timedelta(hours=8))
-CODE = re.compile(r"/bid/((?:SH|SZ)[0-9]{6})(?:\?since=([0-9]{13}))?")
+CODE = re.compile(r"/(bid|ask)/((?:SH|SZ)[0-9]{6})(?:\?since=([0-9]{13}))?")
 HOST = os.getenv("CN_OPEND_HOST", "host.docker.internal")
 PORT = int(os.getenv("CN_OPEND_PORT", "11111"))
 lock = Lock()
@@ -20,14 +20,14 @@ context = None
 subscribed = set()
 
 
-def normalize_bid(instrument, book, now):
+def normalize_bid(instrument, book, now, side="bid"):
     code = instrument[:2] + "." + instrument[2:]
-    if book.get("code") != code or book.get("order_book_type") != "NORMAL" or not book.get("Bid"):
+    if book.get("code") != code or book.get("order_book_type") != "NORMAL" or not book.get(side.title()):
         return None
-    raw_price, raw_quantity, *_ = book["Bid"][0]
+    raw_price, raw_quantity, *_ = book[side.title()][0]
     price = Decimal(str(raw_price)) * 100
     quantity = Decimal(str(raw_quantity))
-    stamp = datetime.fromisoformat(book["svr_recv_time_bid"]).replace(tzinfo=SHANGHAI)
+    stamp = datetime.fromisoformat(book["svr_recv_time_" + side]).replace(tzinfo=SHANGHAI)
     if not price.is_finite() or not quantity.is_finite():
         return None
     if not 0 < price <= 100_000_000 or price != price.to_integral_value():
@@ -41,7 +41,7 @@ def normalize_bid(instrument, book, now):
 
 
 def wait_for_bid(fetch, since):
-    deadline = monotonic() + (0.85 if since else 0)
+    deadline = monotonic() + (3.25 if since else 0)
     while True:
         bid = fetch()
         if bid and (since is None or datetime.fromisoformat(bid["quoteTime"]) >= since):
@@ -49,10 +49,10 @@ def wait_for_bid(fetch, since):
         time_left = deadline - monotonic()
         if time_left <= 0:
             return None
-        sleep(min(0.25, time_left))
+        sleep(min(0.35, time_left))
 
 
-def read_bid(instrument, since=None):
+def read_bid(instrument, since=None, side="bid"):
     global context
     code = instrument[:2] + "." + instrument[2:]
     if context is None:
@@ -80,7 +80,7 @@ def read_bid(instrument, since=None):
             subscribed.discard(code)
             return None
         try:
-            return normalize_bid(instrument, book, datetime.now(SHANGHAI))
+            return normalize_bid(instrument, book, datetime.now(SHANGHAI), side)
         except (ValueError, KeyError, IndexError, TypeError, ArithmeticError):
             return None
 
@@ -97,8 +97,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503, {"state": "BUSY"})
             return
         try:
-            since = datetime.fromtimestamp(int(match[2]) / 1000, tz=SHANGHAI) if match[2] else None
-            result = read_bid(match[1], since)
+            since = datetime.fromtimestamp(int(match[3]) / 1000, tz=SHANGHAI) if match[3] else None
+            result = read_bid(match[2], since, match[1])
         except Exception:
             result = None
         finally:
