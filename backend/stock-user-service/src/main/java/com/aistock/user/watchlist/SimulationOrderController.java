@@ -67,6 +67,12 @@ public class SimulationOrderController {
   var node=body(request,Set.of("orderId"));
   return ok(orders.cancel(auth,uuid(text(node,"orderId"))),request);
  }
+ @PostMapping("/convert-intraday")
+ public ApiResponse<?> convertIntraday(Authentication auth,HttpServletRequest request){
+  owner(auth);noQuery(request);
+  var node=body(request,Set.of("orderId"));
+  return ok(orders.convertToIntraday(auth,uuid(text(node,"orderId"))),request);
+ }
  @PostMapping("/settle")
  public ApiResponse<?> settle(Authentication auth,HttpServletRequest request){
   owner(auth);noQuery(request);

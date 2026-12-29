@@ -223,6 +223,126 @@ class SimulationOrdersMysqlTest {
   verifyNoInteractions(market);
  }
 
+ @Test void convertsPostCutoffWaitingSellAndPreCutoffBuyToIntradaySafely() {
+  UUID owner=id(1);
+  UUID other=id(2);
+  user(owner);
+  user(other);
+  setCash(owner,500_000L);
+  LocalDate submitDay=LocalDate.of(2025,5,6);
+  LocalDate today=LocalDate.of(2025,5,7);
+  // Seed yesterday's holding for sell order (SZ300921-style case).
+  manual(owner,new Trade(0,"SZ300921",submitDay.minusDays(1),200,1500,0,"隔离昨仓",false));
+  clock.set("2025-05-06T14:28:00Z"); // 22:28 CST -> next-open sell
+  var sell=submit(owner,id(201),"SZ300921",-1,200,1696);
+  assertFalse(sell.intradayOrder());
+  var buy=submit(owner,id(202),"SH600030",1,100,1000);
+  assertFalse(buy.intradayOrder());
+
+  // Move into 2025-05-07 13:15 CST (continuous afternoon session, past 09:30 cutoff).
+  clock.set("2025-05-07T05:15:00Z");
+  when(calendar.fetchConfirmedOpenDates(today,today)).thenReturn(Optional.of(List.of(today)));
+  when(calendar.resolveNextTradingDay(submitDay,today)).thenReturn(Optional.of(today));
+  when(market.check("SZ300921",today,today)).thenReturn(new SimulationOrderMarket.Check(SimulationOrderMarket.Kind.NOT_PUBLISHED,null,"目标日行情尚未发布"));
+  when(market.check("SH600030",today,today)).thenReturn(new SimulationOrderMarket.Check(SimulationOrderMarket.Kind.READY,995,null,"v1"));
+  var quotes=mock(SimulationIntradayQuote.class);
+  when(quotes.enabled()).thenReturn(true);
+  // Pre-conversion quote MUST NOT match!
+  Instant beforeConvert=clock.instant().minusSeconds(3);
+  when(quotes.bestBid(eq("SZ300921"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SZ300921",1750,500,beforeConvert)));
+  orders.setIntradayQuote(quotes);
+
+  // Market READY rejects conversion for SH600030.
+  assertEquals("SIMULATION_ORDER_NOT_CONVERTIBLE",code(()->orders.convertToIntraday(auth(owner),id(202))));
+  // Foreign user cannot convert owner's order.
+  assertEquals("RESOURCE_NOT_FOUND",code(()->orders.convertToIntraday(auth(other),id(201))));
+
+  // Convert SZ300921 while daily bar is NOT_PUBLISHED: preserves orderId, qty, limit, freeze; records audit fields.
+  var converted=orders.convertToIntraday(auth(owner),id(201));
+  assertEquals(id(201).toString(),converted.orderId());
+  assertEquals(200,converted.qty());
+  assertEquals(1696,converted.limitPriceFen());
+  assertTrue(converted.intradayOrder());
+  assertEquals("NEXT_OPEN",converted.convertedFromMode());
+  assertNotNull(converted.convertedToIntradayAt());
+  assertEquals(today,converted.targetDate());
+  assertEquals("PENDING",converted.status());
+  assertEquals("INTRADAY_WAITING_QUOTE",converted.reasonCode());
+  // Repeated conversion click is idempotent.
+  var repeated=orders.convertToIntraday(auth(owner),id(201));
+  assertEquals(converted.convertedToIntradayAt(),repeated.convertedToIntradayAt());
+  assertEquals("INTRADAY_WAITING_QUOTE",repeated.reasonCode());
+
+  // Now simulate a post-conversion valid bid and verify single fill & no double trade.
+  clock.set("2025-05-07T05:15:05Z");
+  when(quotes.bestBid(eq("SZ300921"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SZ300921",1710,200,clock.instant())));
+  var settledList=orders.settleMine(auth(owner));
+  var settled=settledList.stream().filter(o->o.orderId().equals(id(201).toString())).findFirst().orElseThrow();
+  var dailyFilled=settledList.stream().filter(o->o.orderId().equals(id(202).toString())).findFirst().orElseThrow();
+  assertEquals("FILLED",settled.status());
+  assertEquals(1710,settled.filledPriceFen());
+  assertEquals("FILLED",dailyFilled.status());
+  assertEquals(995,dailyFilled.filledPriceFen());
+  assertEquals(3,store.trades(auth(owner)).size()); // 1 seed buy + 1 converted intraday sell + 1 unconverted daily buy
+  // Calling convert again on filled converted order returns same order idempotently.
+  assertEquals("FILLED",orders.convertToIntraday(auth(owner),id(201)).status());
+
+  // Verify pre-cutoff buy order (submitted today 2025-05-07 morning? -> submit new order outside continuous session or reset target=tomorrow)
+  // Submit a buy order targeting 2025-05-08, convert during 2025-05-07 afternoon -> closes out cleanly on 15:00 close!
+  clock.set("2025-05-07T05:16:00Z");
+  when(quotes.enabled()).thenReturn(false);
+  var preCutoffBuy=submit(owner,id(203),"SH600030",1,100,1000);
+  assertFalse(preCutoffBuy.intradayOrder());
+  when(quotes.enabled()).thenReturn(true);
+  when(quotes.bestAsk(eq("SH600030"),any(Instant.class))).thenReturn(Optional.empty());
+  var convBuy=orders.convertToIntraday(auth(owner),id(203));
+  assertTrue(convBuy.intradayOrder());
+  assertEquals("NEXT_OPEN",convBuy.convertedFromMode());
+  assertEquals(100_501L,convBuy.reserveCashFen());
+  // Advance past 15:00 close -> expires and releases cash freeze.
+  clock.set("2025-05-07T07:00:00Z");
+  var expiredBuy=orders.settleMine(auth(owner)).stream().filter(o->o.orderId().equals(id(203).toString())).findFirst().orElseThrow();
+  assertEquals("EXPIRED",expiredBuy.status());
+  assertEquals("INTRADAY_CLOSED",expiredBuy.reasonCode());
+  assertEquals(0,store.account(auth(owner)).frozenCashFen());
+ }
+
+ @Test void dailySettlementAbortsIfOrderConvertsWhileMarketCheckInFlight() {
+  UUID owner=id(1);
+  user(owner);
+  LocalDate submitDay=LocalDate.of(2025,5,6);
+  LocalDate today=LocalDate.of(2025,5,7);
+  manual(owner,new Trade(0,"SH600030",submitDay.minusDays(1),100,1000,0,"隔离昨仓",false));
+  clock.set("2025-05-06T14:00:00Z");
+  submit(owner,id(211),"SH600030",-1,100,1000);
+
+  clock.set("2025-05-07T05:15:00Z");
+  when(calendar.fetchConfirmedOpenDates(today,today)).thenReturn(Optional.of(List.of(today)));
+  when(calendar.resolveNextTradingDay(submitDay,today)).thenReturn(Optional.of(today));
+  var quotes=mock(SimulationIntradayQuote.class);
+  when(quotes.enabled()).thenReturn(true);
+  when(quotes.bestBid(eq("SH600030"),any(Instant.class))).thenReturn(Optional.empty());
+  orders.setIntradayQuote(quotes);
+
+  // Inside daily settle, market.check triggers conversion mid-flight before returning READY; daily settle MUST abort!
+  var convBefore=new java.util.concurrent.atomic.AtomicBoolean(true);
+  when(market.check("SH600030",today,today)).thenAnswer(inv->{
+   if(convBefore.compareAndSet(true,false)){
+    when(market.check("SH600030",today,today)).thenReturn(new SimulationOrderMarket.Check(SimulationOrderMarket.Kind.NOT_PUBLISHED,null,"尚未发布"));
+    orders.convertToIntraday(auth(owner),id(211));
+    return new SimulationOrderMarket.Check(SimulationOrderMarket.Kind.READY,1050,null,"v1");
+   }
+   return new SimulationOrderMarket.Check(SimulationOrderMarket.Kind.NOT_PUBLISHED,null,"尚未发布");
+  });
+  orders.settleUser(owner.toString());
+  var after=orders.list(auth(owner)).get(0);
+  assertTrue(after.intradayOrder());
+  assertEquals("PENDING",after.status());
+  assertEquals(1,store.trades(auth(owner)).size()); // No daily fill occurred!
+ }
+
  @Test void unmatchedIntradaySellReleasesSharesOnCancelOrClose() {
   UUID owner=id(1);
   user(owner);

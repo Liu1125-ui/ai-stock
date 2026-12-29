@@ -45,6 +45,9 @@ export interface SimulationOrder{
  strategyVersion?:number|null
  strategySignalId?:string|null
  budgetSide?:'LEFT'|'RIGHT'|null
+ intradayOrder?:boolean
+ convertedFromMode?:string|null
+ convertedToIntradayAt?:string|null
 }
 
 export interface SimulationArchiveSummary{
@@ -118,6 +121,7 @@ export const getSimulationMarketHistory=()=>request<SimulationMarketHistory>('/u
 export const getSimulationOrders=()=>request<SimulationOrder[]>(ordersPath)
 export const submitSimulationOrder=(input:{orderId:string;instrumentId:string;side:number;qty:number;limitPriceFen:number;predictionId?:string;predictionReason?:string;strategyId?:string;strategySignalId?:string;budgetSide?:'LEFT'|'RIGHT'})=>request<SimulationOrder>(ordersPath,'POST',input)
 export const cancelSimulationOrder=(orderId:string)=>request<SimulationOrder>(ordersPath+'/cancel','POST',{orderId})
+export const convertSimulationOrderToIntraday=(orderId:string)=>request<SimulationOrder>(ordersPath+'/convert-intraday','POST',{orderId})
 export const settleSimulationOrders=()=>request<SimulationOrder[]>(ordersPath+'/settle','POST',{})
 export const linkSimulationTradePrediction=(input:{seq:number;predictionId:string;reason?:string})=>request<Trade[]>(tradesPath+'/prediction-link','POST',input)
 export const unlinkSimulationTradePrediction=(seq:number)=>request<Trade[]>(tradesPath+'/prediction-unlink','POST',{seq})
