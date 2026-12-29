@@ -576,7 +576,7 @@ async function submitOrder(){
  }finally{submitting.value=false}
 }
 
-function intradaySell(order:SimulationOrder){return order.side===-1&&order.targetDate===order.submittedDate}
+function intradayOrder(order:SimulationOrder){return order.targetDate===order.submittedDate}
 function deadline(order:SimulationOrder){return order.cancelDeadline??null}
 function canCancel(order:SimulationOrder){
  if(order.status!=='PENDING'&&order.status!=='NEEDS_REVIEW')return false
@@ -585,12 +585,12 @@ function canCancel(order:SimulationOrder){
 }
 function cutoffLabel(order:SimulationOrder){
  if(order.cancelDeadline)return formatTimestamp(order.cancelDeadline)
- return order.targetDate?order.targetDate+(intradaySell(order)?' 15:00':' 09:30')+'（上海时间）':'待交易日历确认'
+ return order.targetDate?order.targetDate+(intradayOrder(order)?' 15:00':' 09:30')+'（上海时间）':'待交易日历确认'
 }
 function cancelState(order:SimulationOrder){
  if(order.status!=='PENDING'&&order.status!=='NEEDS_REVIEW')return ''
  const cutoff=deadline(order)
- if(intradaySell(order)){
+ if(intradayOrder(order)){
   return cutoff&&new Date(cutoff).getTime()<=now.value?'已收盘，等待释放冻结':'未成交部分可在收盘前撤销'
  }
  if(cutoff&&new Date(cutoff).getTime()<=now.value)return '已过开盘截止，等待结算，不可撤销'
@@ -727,10 +727,10 @@ defineExpose({reload:loadOrders,prefill})
   <div class="order-title">
    <h3>{{section==='trade'?'模拟交易下单':'模拟委托与订单中心'}}</h3>
    <InfoTip label="模拟委托规则与风险说明">
-    <p>与手工“添加模拟流水”（补记成交）不同：模拟委托只填写方向、数量和限价，服务端在下一交易日（由交易日历确认）按已发布 RAW 开盘价模拟成交——买入开盘价不高于限价、卖出开盘价不低于限价才成交，否则当日失效；停牌失效，行情未发布等待、缺行情/缺价/服务不可用转“待核对”，不使用旧价格。撤销规则：目标交易日 09:30（上海时间）为截止，严格早于截止可撤；等于或晚于截止只能等待结算。沪深连续竞价时段提交的昨仓卖出立即检查提交后的买一价，足量且达到限价才成交。盘中单收盘未成交释放冻结。本系统不向券商下单。</p>
+    <p>与手工“添加模拟流水”（补记成交）不同：模拟委托只填写方向、数量和限价，服务端在下一交易日（由交易日历确认）按已发布 RAW 开盘价模拟成交——买入开盘价不高于限价、卖出开盘价不低于限价才成交，否则当日失效；停牌失效，行情未发布等待、缺行情/缺价/服务不可用转“待核对”，不使用旧价格。撤销规则：目标交易日 09:30（上海时间）为截止，严格早于截止可撤；等于或晚于截止只能等待结算。沪深连续竞价时段提交的买单查卖一价，可卖昨仓的卖单查买一价，报价足量且满足限价才成交。盘中单收盘未成交释放冻结。本系统不向券商下单。</p>
    </InfoTip>
   </div>
-  <p class="hint order-summary">模拟账户 · 盘中昨仓卖出优先检查实时买一 · 其他委托按目标交易日开盘规则处理</p>
+  <p class="hint order-summary">模拟账户 · 盘中买入检查实时卖一，昨仓卖出检查实时买一 · 其他委托按目标交易日开盘规则处理</p>
 
   <div class="side-toggle" role="group" aria-label="买卖方向" data-test="order-side-group">
    <button type="button" :aria-pressed="side===1" :class="['side-btn','buy',{active:side===1}]" data-test="order-side-buy" @click="setSide(1)">买入</button>
@@ -923,7 +923,7 @@ defineExpose({reload:loadOrders,prefill})
      <span>关联预测 {{o.predictionId.slice(0,8)}}…<template v-if="o.predictionOriginDate">（原点 {{o.predictionOriginDate}}）</template></span>
      <a v-if="o.status==='FILLED'" :href="'/simulation?tab=review&predictionId='+o.predictionId">查看复盘 →</a>
     </div>
-    <div v-if="o.status==='PENDING'||o.status==='NEEDS_REVIEW'" class="order-deadline" data-test="order-deadline">撤单截止 {{cutoffLabel(o)}} · {{cancelState(o)}} · 下次核对：{{intradaySell(o)?'盘中继续检查买一报价':o.targetDate?'目标日 09:30 后检查到期委托':'交易日历确认后刷新/检查'}}</div>
+    <div v-if="o.status==='PENDING'||o.status==='NEEDS_REVIEW'" class="order-deadline" data-test="order-deadline">撤单截止 {{cutoffLabel(o)}} · {{cancelState(o)}} · 下次核对：{{intradayOrder(o)?(o.side===1?'盘中继续检查卖一报价':'盘中继续检查买一报价'):o.targetDate?'目标日 09:30 后检查到期委托':'交易日历确认后刷新/检查'}}</div>
     <p class="order-reason" data-test="order-reason">{{o.reason}}</p>
     <p v-if="o.status==='FILLED'" class="order-filled" data-test="order-filled">成交流水 #{{o.filledTradeSeq}} · 成交价 {{money(o.filledPriceFen)}} 元 · 费用 {{money(o.filledFeeFen)}} 元 · 成交时间 {{formatTimestamp(o.filledAt)}}</p>
     <div class="order-foot">

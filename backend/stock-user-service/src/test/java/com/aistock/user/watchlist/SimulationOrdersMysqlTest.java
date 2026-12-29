@@ -186,6 +186,43 @@ class SimulationOrdersMysqlTest {
   verifyNoInteractions(market);
  }
 
+ @Test void intradayBuyUsesAskDebitsActualCostAndPreservesTPlusOne() {
+  UUID owner=id(1);
+  user(owner);
+  setCash(owner,500_000L);
+  LocalDate today=LocalDate.of(2025,5,7);
+  when(calendar.fetchConfirmedOpenDates(today,today)).thenReturn(Optional.of(List.of(today)));
+  var quotes=mock(SimulationIntradayQuote.class);
+  when(quotes.enabled()).thenReturn(true);
+  orders.setIntradayQuote(quotes);
+  when(quotes.bestAsk(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",1001,100,clock.instant())));
+  var waiting=submit(owner,id(155),"SH600030",1,100,1000);
+  assertEquals("INTRADAY_LIMIT_NOT_MET",waiting.reasonCode());
+  assertEquals(100_501L,store.account(auth(owner)).frozenCashFen());
+  when(quotes.bestAsk(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",990,99,clock.instant())));
+  assertEquals("INTRADAY_INSUFFICIENT_BID",orders.settleMine(auth(owner)).get(0).reasonCode());
+  when(quotes.bestAsk(eq("SH600030"),any(Instant.class))).thenReturn(Optional.of(
+    new SimulationIntradayQuote.Bid("SH600030",990,100,clock.instant())));
+  var filled=orders.settleMine(auth(owner)).get(0);
+  assertEquals("FILLED",filled.status());
+  assertEquals(990,filled.filledPriceFen());
+  assertEquals(501,filled.filledFeeFen());
+  assertEquals(0,store.account(auth(owner)).frozenCashFen());
+  var bought=store.trades(auth(owner)).get(0);
+  assertEquals(today,bought.date());
+  assertEquals(99_501,(long)bought.price()*bought.qty()+bought.fee());
+  assertEquals("SIMULATION_ORDER_SHARES_INSUFFICIENT",
+    code(()->submit(owner,id(156),"SH600030",-1,100,990)));
+  var immediate=submit(owner,id(157),"SH600030",1,100,1000);
+  assertEquals("FILLED",immediate.status());
+  assertEquals("FILLED",submit(owner,id(157),"SH600030",1,100,1000).status());
+  assertEquals(2,store.trades(auth(owner)).size());
+  verify(quotes,never()).bestBid(anyString(),any());
+  verifyNoInteractions(market);
+ }
+
  @Test void unmatchedIntradaySellReleasesSharesOnCancelOrClose() {
   UUID owner=id(1);
   user(owner);
