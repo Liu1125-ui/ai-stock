@@ -113,5 +113,19 @@ class SimulationOrderControllerTest {
     .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].status").value("CANCELLED"));
   mvc.perform(post("/api/v1/users/me/simulation-orders/settle").principal(token).queryParam("x","1"))
     .andExpect(status().isBadRequest());
+  var converted=new SimulationOrders.Order(orderId.toString(),"SH600030",1,100,1000,501,100_501L,"PENDING","INTRADAY_WAITING_QUOTE","已由次日开盘委托转为盘中买入，等待转换后的有效卖一报价",
+    LocalDate.of(2026,12,15),LocalDate.of(2026,12,16),null,null,null,null,Instant.parse("2026-12-15T14:00:00Z"),Instant.parse("2026-12-16T05:10:00Z"),
+    Instant.parse("2026-12-16T07:00:00Z"),BoardLotRules.RULE_VERSION_V2,null,null,null,null,null,null,null,null,null,null,
+    true,"NEXT_OPEN",Instant.parse("2026-12-16T05:10:00Z"));
+  doReturn(converted).when(orders).convertToIntraday(eq(token),eq(orderId));
+  mvc.perform(post("/api/v1/users/me/simulation-orders/convert-intraday").principal(token).contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":\""+orderId+"\"}"))
+    .andExpect(status().isOk())
+    .andExpect(jsonPath("$.data.intradayOrder").value(true))
+    .andExpect(jsonPath("$.data.convertedFromMode").value("NEXT_OPEN"))
+    .andExpect(jsonPath("$.data.convertedToIntradayAt").value("2026-12-16T05:10:00Z"));
+  mvc.perform(post("/api/v1/users/me/simulation-orders/convert-intraday").principal(token).contentType(MediaType.APPLICATION_JSON).content("{}"))
+    .andExpect(status().isBadRequest());
+  mvc.perform(post("/api/v1/users/me/simulation-orders/convert-intraday").contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":\""+orderId+"\"}"))
+    .andExpect(status().isUnauthorized());
  }
 }

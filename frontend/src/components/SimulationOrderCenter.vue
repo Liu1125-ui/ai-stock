@@ -21,6 +21,7 @@ import {
 } from './simulationOrderDraft'
 import {
  cancelSimulationOrder,
+ convertSimulationOrderToIntraday,
  getSimulationOrders,
  settleSimulationOrders,
  submitSimulationOrder,
@@ -81,7 +82,8 @@ const strategyDraftBlockMsg=ref('')
 const strategyDraftLoading=ref(false)
 const limitTouched=ref(false)
 const effectiveQuote=ref<EffectiveQuoteView|null>(null)
-const submitting=ref(false),cancellingId=ref(''),settling=ref(false)
+const submitting=ref(false),cancellingId=ref(''),convertingId=ref(''),settling=ref(false)
+const confirmConvertOrder=ref<SimulationOrder|null>(null)
 const attempt=ref<{id:string;fingerprint:string}|null>(null)
 const stockName=ref(''),suggestions=ref<Instrument[]>([]),suggestOpen=ref(false),activeIndex=ref(-1)
 const ratioNote=ref('')
@@ -576,7 +578,63 @@ async function submitOrder(){
  }finally{submitting.value=false}
 }
 
-function intradayOrder(order:SimulationOrder){return order.targetDate===order.submittedDate}
+function intradayOrder(order:SimulationOrder){return order.intradayOrder===true||(order.targetDate!=null&&order.targetDate===order.submittedDate)}
+function shanghaiToday(ms=now.value){
+ return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms))
+}
+function inContinuousSession(ms=now.value){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(ms))
+ const hour=Number(parts.find(p=>p.type==='hour')?.value??-1)
+ const minute=Number(parts.find(p=>p.type==='minute')?.value??-1)
+ const mins=hour*60+minute
+ return (mins>=570&&mins<690)||(mins>=780&&mins<897)
+}
+function convertIneligibleReason(order:SimulationOrder):string|null{
+ if(order.status!=='PENDING'&&order.status!=='NEEDS_REVIEW')return null
+ if(intradayOrder(order))return null
+ const today=shanghaiToday()
+ if(order.targetDate&&order.targetDate<today)return '目标交易日已过去，按原规则结算核对'
+ if(order.targetDate===today&&!inContinuousSession())return '非连续竞价时段，暂不可转为盘中委托'
+ if(order.targetDate===today&&order.reasonCode&&!['WAITING_TARGET','WAITING_DATA','MARKET_UNAVAILABLE'].includes(order.reasonCode)){
+  return '原目标日行情异常或不可用，按原规则核对'
+ }
+ if(!inContinuousSession())return '连续竞价时段（09:30–11:30、13:00–14:57）可转为盘中委托'
+ return null
+}
+function canConvert(order:SimulationOrder){
+ if(order.status!=='PENDING'&&order.status!=='NEEDS_REVIEW')return false
+ if(intradayOrder(order))return false
+ return convertIneligibleReason(order)===null
+}
+function requestConvert(order:SimulationOrder){
+ if(convertingId.value||!canConvert(order))return
+ confirmConvertOrder.value=order
+ msg.value=''
+}
+function closeConvertDialog(){
+ if(convertingId.value)return
+ confirmConvertOrder.value=null
+}
+async function confirmConvert(){
+ const order=confirmConvertOrder.value
+ if(!order||convertingId.value)return
+ convertingId.value=order.orderId;msg.value=''
+ try{
+  const updated=await convertSimulationOrderToIntraday(order.orderId)
+  confirmConvertOrder.value=null
+  await loadOrders()
+  emit('changed')
+  msg.value=updated.status==='FILLED'
+   ?`已转为盘中委托并立即按${updated.side===1?'卖一':'买一'}价 ${money(updated.filledPriceFen)} 元成交（流水 #${updated.filledTradeSeq}）。`
+   :`已转为盘中${updated.side===1?'买入':'卖出'}委托，原冻结已沿用：${updated.reason}`
+ }catch(e){
+  confirmConvertOrder.value=null
+  if(e instanceof ApiError&&[400,404,409,503].includes(e.status)){
+   msg.value=e.message
+   if(e.status===409){await loadOrders();emit('changed')}
+  }else msg.value=(e as Error).message+' 转换结果未知，请刷新委托列表核对（重复点击不会重复转换）。'
+ }finally{convertingId.value=''}
+}
 function deadline(order:SimulationOrder){return order.cancelDeadline??null}
 function canCancel(order:SimulationOrder){
  if(order.status!=='PENDING'&&order.status!=='NEEDS_REVIEW')return false
@@ -919,6 +977,7 @@ defineExpose({reload:loadOrders,prefill})
      <strong> {{orderStockLabel(o.instrumentId)}}</strong> · {{o.qty}} 股 · 限价 {{money(o.limitPriceFen)}} 元
     </div>
     <div class="order-meta" data-test="order-meta">提交日 {{o.submittedDate}} · 目标交易日 {{o.targetDate??'待交易日历确认'}} · {{freezeText(o)}}</div>
+    <div v-if="o.convertedToIntradayAt" class="order-converted-tag" data-test="order-converted-tag">已于 {{formatTimestamp(o.convertedToIntradayAt)}} 由次日开盘委托转为盘中{{o.side===1?'买入':'卖出'}}（沿用原委托号与冻结）</div>
     <div v-if="o.predictionId" class="order-pred-tag" data-test="order-prediction-tag">
      <span>关联预测 {{o.predictionId.slice(0,8)}}…<template v-if="o.predictionOriginDate">（原点 {{o.predictionOriginDate}}）</template></span>
      <a v-if="o.status==='FILLED'" :href="'/simulation?tab=review&predictionId='+o.predictionId">查看复盘 →</a>
@@ -928,11 +987,33 @@ defineExpose({reload:loadOrders,prefill})
     <p v-if="o.status==='FILLED'" class="order-filled" data-test="order-filled">成交流水 #{{o.filledTradeSeq}} · 成交价 {{money(o.filledPriceFen)}} 元 · 费用 {{money(o.filledFeeFen)}} 元 · 成交时间 {{formatTimestamp(o.filledAt)}}</p>
     <div class="order-foot">
      <span class="order-id">委托号 {{o.orderId}}</span>
-     <button v-if="canCancel(o)" type="button" :disabled="cancellingId===o.orderId" @click="cancelOrder(o)" data-test="order-cancel">{{cancellingId===o.orderId?'正在撤销…':'撤销'}}</button>
-     <span v-else-if="o.status==='PENDING'||o.status==='NEEDS_REVIEW'" class="cutoff-note" data-test="order-cutoff-note">已过截止，等待结算</span>
+     <div class="order-foot-actions">
+      <button v-if="canConvert(o)" type="button" class="convert-btn" :disabled="convertingId===o.orderId||cancellingId===o.orderId" @click="requestConvert(o)" data-test="order-convert-intraday">{{convertingId===o.orderId?'正在转换…':'转为盘中委托'}}</button>
+      <span v-else-if="(o.status==='PENDING'||o.status==='NEEDS_REVIEW')&&!intradayOrder(o)&&convertIneligibleReason(o)" class="convert-reason" data-test="order-convert-reason">{{convertIneligibleReason(o)}}</span>
+      <button v-if="canCancel(o)" type="button" :disabled="cancellingId===o.orderId||convertingId===o.orderId" @click="cancelOrder(o)" data-test="order-cancel">{{cancellingId===o.orderId?'正在撤销…':'撤销'}}</button>
+      <span v-else-if="o.status==='PENDING'||o.status==='NEEDS_REVIEW'" class="cutoff-note" data-test="order-cutoff-note">已过截止，等待结算</span>
+     </div>
     </div>
    </li>
   </ol>
+  <div v-if="confirmConvertOrder" class="convert-backdrop" role="dialog" aria-modal="true" aria-labelledby="convert-dialog-title" data-test="convert-dialog">
+   <div class="convert-modal">
+    <h4 id="convert-dialog-title">确认转为盘中{{confirmConvertOrder.side===1?'买入':'卖出'}}委托</h4>
+    <p class="hint">转换保留原委托号与冻结预占，仅切换撮合方式，不会生成新委托。</p>
+    <dl class="convert-details">
+     <div><dt>原委托号</dt><dd class="mono">{{confirmConvertOrder.orderId}}</dd></div>
+     <div><dt>股票</dt><dd>{{orderStockLabel(confirmConvertOrder.instrumentId)}}</dd></div>
+     <div><dt>方向与数量</dt><dd>{{confirmConvertOrder.side===1?'买入':'卖出'}} {{confirmConvertOrder.qty}} 股</dd></div>
+     <div><dt>委托限价</dt><dd>{{money(confirmConvertOrder.limitPriceFen)}} 元</dd></div>
+     <div><dt>当前冻结</dt><dd>{{freezeText(confirmConvertOrder)}}</dd></div>
+     <div><dt>转换后规则</dt><dd>{{confirmConvertOrder.side===1?'按转换后的新鲜卖一价核对（卖一 ≤ 限价且足量整笔成交）':'按转换后的新鲜买一价核对（买一 ≥ 限价且足量整笔成交）'}}；当日收盘未成交自动失效并释放冻结。</dd></div>
+    </dl>
+    <div class="convert-actions">
+     <button type="button" :disabled="!!convertingId" data-test="convert-cancel" @click="closeConvertDialog">取消</button>
+     <button type="button" class="primary" :disabled="!!convertingId" data-test="convert-confirm" @click="confirmConvert">{{convertingId?'正在转换…':'确认转换'}}</button>
+    </div>
+   </div>
+  </div>
  </template>
 </section>
 </template>
@@ -1018,6 +1099,21 @@ defineExpose({reload:loadOrders,prefill})
 .order-reason{margin:3px 0;font-size:13px}
 .order-filled{margin:3px 0;font-size:12.5px;color:light-dark(#166534,#86efac)}
 .order-id{font-size:11.5px;color:light-dark(#64748b,#94a3b8);word-break:break-all}
+.order-foot-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.order-converted-tag{font-size:12px;color:light-dark(#1d4ed8,#93c5fd);margin:2px 0}
+.convert-btn{border-color:var(--accent,#2563eb)!important;color:var(--accent,#2563eb)!important;font-weight:600}
+.convert-reason{font-size:12px;color:light-dark(#64748b,#94a3b8)}
+.convert-backdrop{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.48)}
+.convert-modal{width:min(520px,100%);background:light-dark(#fff,#172231);color:var(--ink);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:18px 20px;box-shadow:0 20px 48px rgba(15,23,42,.28);display:flex;flex-direction:column;gap:12px}
+.convert-modal h4{margin:0;font-size:1.05em}
+.convert-details{margin:0;display:grid;gap:8px;font-size:13px}
+.convert-details>div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:start}
+.convert-details dt{color:var(--muted)}
+.convert-details dd{margin:0;overflow-wrap:anywhere}
+.convert-details .mono{font-family:ui-monospace,monospace;font-size:12px}
+.convert-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.convert-actions button{min-height:40px;padding:6px 16px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.convert-actions button.primary{background:var(--action-bg,var(--accent,#2563eb));border-color:transparent;color:#fff;font-weight:600}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;margin-right:4px;background:light-dark(#eef2f7,#223041);color:light-dark(#1e293b,#e2e8f0)}
 .order-item.FILLED .badge{background:light-dark(#e6f6ec,#1c3a2a);color:light-dark(#166534,#86efac)}
 .order-item.CANCELLED .badge{background:light-dark(#f1f5f9,#2a3340);color:light-dark(#475569,#cbd5e1)}

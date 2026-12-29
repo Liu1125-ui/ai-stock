@@ -46,7 +46,19 @@ public class SimulationOrders {
   Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,
   Instant cancelDeadline,String ruleVersion,
   String predictionId,LocalDate predictionOriginDate,String predictionModelVersionId,String predictionReason,Instant predictionCreatedAt,String predictionLinkKind,
-  String strategyId,Integer strategyVersion,String strategySignalId,String budgetSide){
+  String strategyId,Integer strategyVersion,String strategySignalId,String budgetSide,
+  boolean intradayOrder,String convertedFromMode,Instant convertedToIntradayAt){
+  public Order(String orderId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
+   String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
+   Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,
+   Instant cancelDeadline,String ruleVersion,
+   String predictionId,LocalDate predictionOriginDate,String predictionModelVersionId,String predictionReason,Instant predictionCreatedAt,String predictionLinkKind,
+   String strategyId,Integer strategyVersion,String strategySignalId,String budgetSide){
+   this(orderId,instrumentId,side,qty,limitPriceFen,feeUpperFen,reserveCashFen,status,reasonCode,reason,submittedDate,targetDate,
+    filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,cancelDeadline,ruleVersion,predictionId,predictionOriginDate,
+    predictionModelVersionId,predictionReason,predictionCreatedAt,predictionLinkKind,strategyId,strategyVersion,strategySignalId,budgetSide,
+    targetDate!=null&&targetDate.equals(submittedDate),null,null);
+  }
   public Order(String orderId,String instrumentId,int side,int qty,int limitPriceFen,int feeUpperFen,long reserveCashFen,
    String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
    Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,
@@ -91,9 +103,12 @@ public class SimulationOrders {
   String status,String reasonCode,String reason,LocalDate submittedDate,LocalDate targetDate,
   Integer filledTradeSeq,Integer filledPriceFen,Integer filledFeeFen,Instant filledAt,Instant createdAt,Instant updatedAt,String ruleVersion,
   String predictionId,LocalDate predictionOriginDate,String predictionModelVersionId,String predictionReason,Instant predictionCreatedAt,String predictionLinkKind,
-  String strategyId,Integer strategyVersion,String strategySignalId,String budgetSide,boolean intradayOrder){
+  String strategyId,Integer strategyVersion,String strategySignalId,String budgetSide,boolean intradayOrder,
+  String convertedFromMode,Instant convertedToIntradayAt){
+  Instant intradaySince(){return convertedToIntradayAt!=null?convertedToIntradayAt:createdAt;}
   Order view(){return new Order(orderId,instrumentId,side,qty,limitPriceFen,feeUpperFen,reserveCashFen,status,reasonCode,reason,submittedDate,targetDate,filledTradeSeq,filledPriceFen,filledFeeFen,filledAt,createdAt,updatedAt,
-   targetDate==null?null:(intradayOrder?close(targetDate):cutoff(targetDate)),ruleVersion,predictionId,predictionOriginDate,predictionModelVersionId,predictionReason,predictionCreatedAt,predictionLinkKind,strategyId,strategyVersion,strategySignalId,budgetSide);}
+   targetDate==null?null:(intradayOrder?close(targetDate):cutoff(targetDate)),ruleVersion,predictionId,predictionOriginDate,predictionModelVersionId,predictionReason,predictionCreatedAt,predictionLinkKind,strategyId,strategyVersion,strategySignalId,budgetSide,
+   intradayOrder,convertedFromMode,convertedToIntradayAt);}
   boolean samePayload(OrderInput input){
    return instrumentId.equals(input.instrumentId())&&side==input.side()&&qty==input.qty()&&limitPriceFen==input.limitPriceFen()
     &&Objects.equals(predictionId,input.predictionId())&&Objects.equals(strategyId,input.strategyId())&&Objects.equals(strategySignalId,input.strategySignalId())
@@ -220,6 +235,117 @@ public class SimulationOrders {
    return Objects.requireNonNull(findByOrderId(row.orderId()));
   });
   return Objects.requireNonNull(result).view();
+ }
+
+ public Order convertToIntraday(Authentication auth,UUID orderId){
+  String userId=requireUser(auth);
+  if(orderId==null)throw invalid();
+  var initial=findByOrderId(orderId.toString());
+  if(initial==null||!initial.userId().equals(userId))throw notFound();
+  if(initial.intradayOrder())return initial.view();
+  if(!open(initial))throw notConvertible("委托"+statusLabel(initial.status())+"，不能转为盘中委托");
+  if(!enabled||!settleEnabled)throw disabled();
+  if(intradayQuote==null||!intradayQuote.enabled()){
+   throw new BusinessException("SIMULATION_INTRADAY_UNAVAILABLE","盘中报价服务未启用，暂无法转为盘中委托",HttpStatus.SERVICE_UNAVAILABLE);
+  }
+  Instant checkNow=clock.instant();
+  LocalDate today=LocalDate.ofInstant(checkNow,SHANGHAI);
+  if(!continuousSession(checkNow)){
+   throw notConvertible("仅在沪深连续竞价时段（09:30–11:30、13:00–14:57，上海时间）可转为盘中委托");
+  }
+  var openToday=calendar.fetchConfirmedOpenDates(today,today);
+  if(openToday.isEmpty()){
+   throw new BusinessException("SIMULATION_CALENDAR_UNAVAILABLE","暂无法确认今天是否开市，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);
+  }
+  if(!openToday.get().contains(today)){
+   throw notConvertible("今日非开市交易日，不能转为盘中委托");
+  }
+  LocalDate origTarget=initial.targetDate();
+  if(origTarget==null&&initial.submittedDate()!=null&&today.isAfter(initial.submittedDate())){
+   var resolved=calendar.resolveNextTradingDay(initial.submittedDate(),today);
+   if(resolved.isEmpty()){
+    throw new BusinessException("SIMULATION_CALENDAR_UNAVAILABLE","暂无法确认原目标交易日，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);
+   }
+   origTarget=resolved.get();
+  }
+  if(origTarget!=null&&origTarget.isBefore(today)){
+   throw notConvertible("目标交易日（"+origTarget+"）已过去，请按原规则结算核对");
+  }
+  boolean afterCutoffToday=origTarget!=null&&origTarget.equals(today)&&!checkNow.isBefore(cutoff(today));
+  if(afterCutoffToday){
+   var marketCheck=market.check(initial.instrumentId(),today,today);
+   switch(marketCheck.kind()){
+    case NOT_PUBLISHED -> {}
+    case READY -> throw notConvertible("目标日（"+today+"）已有可用日线开盘价，请按原规则结算，不能再转为盘中委托");
+    case SUSPENDED -> throw notConvertible("目标日（"+today+"）停牌或无正常交易，请按原规则核对");
+    case DATA_MISSING -> throw notConvertible("目标日（"+today+"）缺少已发布 RAW 行情，请按原规则待核对");
+    case PRICE_INVALID -> throw notConvertible("目标日（"+today+"）行情价格异常，请按原规则待核对");
+    case UNAVAILABLE -> throw new BusinessException("SIMULATION_MARKET_UNAVAILABLE","暂无法确认目标日行情是否已发布，为避免冲突已拒绝转换，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);
+   }
+  }
+  final LocalDate verifiedOrigTarget=origTarget;
+  final LocalDate initialTarget=initial.targetDate();
+  Row converted=Objects.requireNonNull(tx.execute(status->{
+   if(!lockUser(userId))throw notFound();
+   var current=findByOrderId(orderId.toString());
+   if(current==null||!current.userId().equals(userId))throw notFound();
+   if(current.intradayOrder())return current;
+   if(!open(current))throw notConvertible("委托"+statusLabel(current.status())+"，不能转为盘中委托");
+   if(current.targetDate()!=null&&current.targetDate().isBefore(today)){
+    throw notConvertible("目标交易日（"+current.targetDate()+"）已过去，请按原规则结算核对");
+   }
+   if(current.targetDate()!=null&&!Objects.equals(current.targetDate(),initialTarget)&&!Objects.equals(current.targetDate(),verifiedOrigTarget)){
+    throw notConvertible("委托目标日期刚发生变更，请刷新后重试");
+   }
+   Instant now=clock.instant();
+   if(!today.equals(LocalDate.ofInstant(now,SHANGHAI))||!continuousSession(now)){
+    throw notConvertible("盘中交易时段已变化，未执行转换，原委托保持不变");
+   }
+   verifyFreezeForConversion(userId,current,today);
+   String reason=current.side()==1
+     ?"已由次日开盘委托转为盘中买入，等待转换后的有效卖一报价"
+     :"已由次日开盘委托转为盘中卖出，等待转换后的有效买一报价";
+   int updated=db.update("UPDATE simulation_order SET intraday_sell=?,intraday_buy=?,target_date=?,converted_from_mode=?,converted_to_intraday_at=?,status=?,reason_code=?,reason=?,updated_at=? "
+     +"WHERE order_id=? AND user_id=? AND status IN "+OPEN_STATUS_SQL+" AND intraday_sell=FALSE AND intraday_buy=FALSE",
+     current.side()==-1,current.side()==1,java.sql.Date.valueOf(today),"NEXT_OPEN",Timestamp.from(now),
+     PENDING,"INTRADAY_WAITING_QUOTE",reason,Timestamp.from(now),current.orderId(),userId);
+   if(updated!=1)throw notConvertible("委托状态已变化，请刷新后重试");
+   log.info("simulation order converted to intraday order={} user={} side={} fromMode=NEXT_OPEN origTarget={} newTarget={}",
+     current.orderId(),userId,current.side(),current.targetDate(),today);
+   return Objects.requireNonNull(findByOrderId(current.orderId()));
+  }));
+  if(converted.intradayOrder()&&open(converted)&&settleEnabled){
+   settleIntraday(userId,converted);
+   return Objects.requireNonNull(findByOrderId(converted.orderId())).view();
+  }
+  return converted.view();
+ }
+
+ private void verifyFreezeForConversion(String userId,Row current,LocalDate today){
+  if(current.side()==1){
+   Long initialCash=store.initialCash(userId);
+   int expectedFee=fee(1,current.qty(),current.limitPriceFen()).totalFen();
+   long expectedReserve=Math.addExact(Math.multiplyExact((long)current.qty(),(long)current.limitPriceFen()),expectedFee);
+   if(initialCash==null||current.feeUpperFen()!=expectedFee||current.reserveCashFen()!=expectedReserve){
+    throw notConvertible("原资金冻结无法核对，已拒绝转换并保留原单");
+   }
+   long balance=cashBalance(initialCash,store.tradeRows(userId));
+   long totalFrozen=openOrders(userId).frozenCashFen();
+   if(balance<totalFrozen){
+    throw notConvertible("当前可用资金不足以覆盖原冻结金额，已拒绝转换并保留原单");
+   }
+  }else{
+   long otherFrozen=0;
+   var openSells=db.query("SELECT order_id,qty FROM simulation_order WHERE user_id=? AND side=-1 AND instrument_id=? AND status IN "+OPEN_STATUS_SQL,
+     (rs,n)->Map.entry(rs.getString("order_id"),(long)rs.getInt("qty")),userId,current.instrumentId());
+   for(var entry:openSells){
+    if(!entry.getKey().equals(current.orderId()))otherFrozen+=entry.getValue();
+   }
+   long freeSellExclThis=com.aistock.user.strategy.StrategyAvailability.sellable(store.tradeRows(userId),current.instrumentId(),today,otherFrozen);
+   if(freeSellExclThis<current.qty()||!BoardLotRules.validSellQty(current.instrumentId(),current.qty(),freeSellExclThis)){
+    throw notConvertible("原可卖股份冻结无法核对（含 T+1 当日买入限制），已拒绝转换并保留原单");
+   }
+  }
  }
 
  public List<Order> settleMine(Authentication auth){
@@ -355,15 +481,16 @@ public class SimulationOrders {
  private void settleIntraday(String userId,Row snapshot){
   Instant before=clock.instant();
   LocalDate day=snapshot.targetDate();
+  Instant since=snapshot.intradaySince();
   var bid=before.isBefore(close(day))&&continuousSession(before)&&intradayQuote!=null
-    ?(snapshot.side()==1?intradayQuote.bestAsk(snapshot.instrumentId(),snapshot.createdAt())
-       :intradayQuote.bestBid(snapshot.instrumentId(),snapshot.createdAt())):Optional.<SimulationIntradayQuote.Bid>empty();
+    ?(snapshot.side()==1?intradayQuote.bestAsk(snapshot.instrumentId(),since)
+       :intradayQuote.bestBid(snapshot.instrumentId(),since)):Optional.<SimulationIntradayQuote.Bid>empty();
   tx.executeWithoutResult(status->{
    if(!lockUser(userId))return;
    var current=findByOrderId(snapshot.orderId());
    // Another check can update the waiting reason while this request obtains a bid.
-   // The row lock and open state prevent double settlement.
-   if(current==null||!current.userId().equals(userId)||!open(current))return;
+   // The row lock, intraday flag, and open state prevent double settlement.
+   if(current==null||!current.userId().equals(userId)||!open(current)||!current.intradayOrder())return;
    Instant now=clock.instant();
    if(!now.isBefore(close(day))){
     expire(userId,current,day,"INTRADAY_CLOSED","盘中委托当日未成交，收盘后冻结已释放",now);
@@ -373,11 +500,13 @@ public class SimulationOrders {
    var quote=bid.orElse(null);
    boolean buy=current.side()==1;
    String priceSide=buy?"卖一":"买一";
+   Instant currentSince=current.intradaySince();
+   String waitLabel=current.convertedToIntradayAt()!=null?"转换后":"提交后";
    if(quote==null||!current.instrumentId().equals(quote.instrumentId())||quote.priceFen()<=0
-     ||quote.priceFen()>MAX_LIMIT_PRICE_FEN||quote.quoteTime().isBefore(current.createdAt())
+     ||quote.priceFen()>MAX_LIMIT_PRICE_FEN||quote.quoteTime().isBefore(currentSince)
      ||quote.quoteTime().isAfter(now)||quote.quoteTime().isBefore(now.minusSeconds(15))
      ||!day.equals(LocalDate.ofInstant(quote.quoteTime(),SHANGHAI))||!continuousSession(quote.quoteTime())){
-    updateOpen(userId,current,PENDING,"INTRADAY_WAITING_QUOTE","等待提交后的新鲜"+priceSide+"报价，预占继续冻结",day,now);
+    updateOpen(userId,current,PENDING,"INTRADAY_WAITING_QUOTE","等待"+waitLabel+"的新鲜"+priceSide+"报价，预占继续冻结",day,now);
    }else if(buy?quote.priceFen()>current.limitPriceFen():quote.priceFen()<current.limitPriceFen()){
     updateOpen(userId,current,PENDING,"INTRADAY_LIMIT_NOT_MET",priceSide+"价未满足"+(buy?"买入":"卖出")+"限价，继续等待",day,now);
    }else if(quote.quantity()<current.qty()){
@@ -426,7 +555,7 @@ public class SimulationOrders {
   tx.executeWithoutResult(status->{
    if(!lockUser(userId))return;
    var current=findByOrderId(snapshot.orderId());
-   if(current==null||!current.userId().equals(userId)||!open(current))return;
+   if(current==null||!current.userId().equals(userId)||!open(current)||current.intradayOrder())return;
    if(!current.updatedAt().equals(snapshot.updatedAt()))return;
    if(current.targetDate()!=null&&!current.targetDate().equals(evidenceTarget))return;
    applyEvidence(userId,current,evidenceTarget,check,clock.instant());
@@ -629,12 +758,19 @@ public class SimulationOrders {
    }
   }catch(SQLException ignored){}
   try{budgetSide=r.getString("budget_side");}catch(SQLException ignored){}
+  String convertedFromMode=null;Instant convertedAt=null;
+  try{
+   convertedFromMode=r.getString("converted_from_mode");
+   var ct=r.getTimestamp("converted_to_intraday_at");
+   convertedAt=ct==null?null:ct.toInstant();
+  }catch(SQLException ignored){}
   return new Row(r.getString("order_id"),r.getString("user_id"),r.getString("instrument_id"),r.getInt("side"),r.getInt("qty"),
     r.getInt("limit_price_fen"),r.getInt("fee_upper_fen"),r.getLong("reserve_cash_fen"),r.getString("status"),
     r.getString("reason_code"),r.getString("reason"),submitted==null?null:submitted.toLocalDate(),target==null?null:target.toLocalDate(),
     nullableInt(r,"filled_trade_seq"),nullableInt(r,"filled_price_fen"),nullableInt(r,"filled_fee_fen"),
     filledAt==null?null:filledAt.toInstant(),r.getTimestamp("created_at").toInstant(),r.getTimestamp("updated_at").toInstant(),ruleVersion,
-    predId,predOrigin,predModel,predReason,predCreated,predKind,stratId,stratVer,sigId,budgetSide,r.getBoolean("intraday_sell")||r.getBoolean("intraday_buy"));
+    predId,predOrigin,predModel,predReason,predCreated,predKind,stratId,stratVer,sigId,budgetSide,
+    r.getBoolean("intraday_sell")||r.getBoolean("intraday_buy"),convertedFromMode,convertedAt);
  }
 
  private static Integer nullableInt(ResultSet r,String column)throws SQLException{
@@ -659,6 +795,8 @@ public class SimulationOrders {
  private static BusinessException invalid(){return new BusinessException("VALIDATION_FAILED","请核对委托：沪深股票代码、方向、数量（主板/创业板买入须为 100 股整数倍，科创板 200 股起步 1 股递增；卖出不足 200 股科创板须一次性全卖）和限价（正数，最多两位小数）",HttpStatus.BAD_REQUEST);}
  private static BusinessException notFound(){return new BusinessException("RESOURCE_NOT_FOUND","委托不存在",HttpStatus.NOT_FOUND);}
  private static BusinessException notCancellable(String message){return new BusinessException("SIMULATION_ORDER_NOT_CANCELLABLE",message,HttpStatus.CONFLICT);}
+ private static BusinessException notConvertible(String message){return new BusinessException("SIMULATION_ORDER_NOT_CONVERTIBLE",message,HttpStatus.CONFLICT);}
+ private static String statusLabel(String status){return switch(status){case FILLED->"已成交";case CANCELLED->"已撤销";case EXPIRED->"已失效";case REVIEW->"待核对";default->"待处理";};}
  private static BusinessException orderLimit(String message){return new BusinessException("SIMULATION_ORDER_LIMIT",message,HttpStatus.UNPROCESSABLE_ENTITY);}
  private static BusinessException disabled(){return new BusinessException("SIMULATION_ORDER_DISABLED","模拟委托已暂停（停止新委托与自动结算），已有手工流水和历史委托不受影响，请稍后再试",HttpStatus.SERVICE_UNAVAILABLE);}
 }

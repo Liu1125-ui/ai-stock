@@ -2,13 +2,13 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {flushPromises,mount} from '@vue/test-utils'
 import SimBook from './SimBook.vue'
 import {ApiError} from '../api/auth'
-import {getSimulationAccount,getSimulationTrades,addSimulationTrades,updateSimulationAccount,voidSimulationTrade,resetSimulationLedger,getSimulationArchives,getSimulationArchive,preflightSimulationImport,importSimulationTrades,getSimulationMarketHistory,getSimulationOrders,cancelSimulationOrder} from '../api/simulation'
+import {getSimulationAccount,getSimulationTrades,addSimulationTrades,updateSimulationAccount,voidSimulationTrade,resetSimulationLedger,getSimulationArchives,getSimulationArchive,preflightSimulationImport,importSimulationTrades,getSimulationMarketHistory,getSimulationOrders,cancelSimulationOrder,convertSimulationOrderToIntraday} from '../api/simulation'
 import type {SimulationAccount,SimulationArchiveSummary,SimulationImportPreview,SimulationMarketHistory,SimulationOrder} from '../api/simulation'
 import {daily,summaries} from '../api/market'
 import type {DailyResponse,Summary} from '../api/market'
 import type {Trade} from './userTools'
 
-vi.mock('../api/simulation',()=>({getSimulationAccount:vi.fn(),getSimulationTrades:vi.fn(),addSimulationTrades:vi.fn(),updateSimulationAccount:vi.fn(),voidSimulationTrade:vi.fn(),resetSimulationLedger:vi.fn(),getSimulationArchives:vi.fn(),getSimulationArchive:vi.fn(),preflightSimulationImport:vi.fn(),importSimulationTrades:vi.fn(),getSimulationImportOperation:vi.fn(),getSimulationMarketHistory:vi.fn(),getSimulationOrders:vi.fn(),submitSimulationOrder:vi.fn(),cancelSimulationOrder:vi.fn(),settleSimulationOrders:vi.fn()}))
+vi.mock('../api/simulation',()=>({getSimulationAccount:vi.fn(),getSimulationTrades:vi.fn(),addSimulationTrades:vi.fn(),updateSimulationAccount:vi.fn(),voidSimulationTrade:vi.fn(),resetSimulationLedger:vi.fn(),getSimulationArchives:vi.fn(),getSimulationArchive:vi.fn(),preflightSimulationImport:vi.fn(),importSimulationTrades:vi.fn(),getSimulationImportOperation:vi.fn(),getSimulationMarketHistory:vi.fn(),getSimulationOrders:vi.fn(),submitSimulationOrder:vi.fn(),cancelSimulationOrder:vi.fn(),convertSimulationOrderToIntraday:vi.fn(),settleSimulationOrders:vi.fn()}))
 vi.mock('../api/market',()=>({daily:vi.fn(),summaries:vi.fn()}))
 
 const account=(over:Partial<SimulationAccount>={}):SimulationAccount=>({initialCashFen:null,revision:0,tradeCount:0,initialCashEditable:true,maxInitialCashFen:100000000000,frozenCashFen:0,openOrderCount:0,...over})
@@ -627,4 +627,35 @@ it('supports holdings quick buy/sell prefill, sorting, trade filters and closed 
   expect(w.get('[data-test="simulation-closed-cycles"]').text()).toContain('3 天')
   expect(w.get('[data-test="simulation-closed-cycles"]').text()).toContain('+189.00')
  }finally{w.unmount()}
+})
+
+it('opens a confirmation dialog for converting an eligible post-cutoff order to intraday and displays conversion metadata',async()=>{
+ vi.useFakeTimers()
+ vi.setSystemTime(new Date('2026-12-29T05:15:00Z')) // 13:15 CST continuous session
+ const waiting=order({orderId:'ord-sell-29',instrumentId:'SZ300921',side:-1,qty:200,limitPriceFen:1696,feeUpperFen:0,reserveCashFen:0,status:'PENDING',reasonCode:'WAITING_DATA',reason:'目标日（2026-12-29）行情尚未发布，冻结保留，等待行情更新',submittedDate:'2026-12-28',targetDate:'2026-12-29',cancelDeadline:'2026-12-29T01:30:00Z',intradayOrder:false})
+ const past=order({orderId:'ord-past',instrumentId:'SH600030',side:1,qty:100,limitPriceFen:1000,status:'PENDING',reasonCode:'DATA_MISSING',reason:'缺行情',submittedDate:'2026-12-20',targetDate:'2026-12-21',cancelDeadline:'2026-12-21T01:30:00Z',intradayOrder:false})
+ const converted=order({...waiting,intradayOrder:true,convertedFromMode:'NEXT_OPEN',convertedToIntradayAt:'2026-12-29T05:15:00Z',reasonCode:'INTRADAY_WAITING_QUOTE',reason:'等待转换后的新鲜买一报价，预占继续冻结',cancelDeadline:'2026-12-29T07:00:00Z'})
+ vi.mocked(getSimulationOrders).mockResolvedValueOnce([waiting,past]).mockResolvedValue([converted,past])
+ vi.mocked(convertSimulationOrderToIntraday).mockResolvedValue(converted)
+ const w=mount(SimBook,{props:{owner:'owner'}})
+ try{
+  await settle();await settle()
+  await w.get('[data-test="sim-tab-active-orders"]').trigger('click')
+  const items=w.findAll('[data-test="order-item"]')
+  expect(items).toHaveLength(2)
+  expect(items[0].find('[data-test="order-convert-intraday"]').exists()).toBe(true)
+  expect(items[1].find('[data-test="order-convert-intraday"]').exists()).toBe(false)
+  expect(items[1].get('[data-test="order-convert-reason"]').text()).toContain('目标交易日已过去')
+  await items[0].get('[data-test="order-convert-intraday"]').trigger('click')
+  const dialog=w.get('[data-test="convert-dialog"]')
+  expect(dialog.text()).toContain('ord-sell-29')
+  expect(dialog.text()).toContain('200 股')
+  expect(dialog.text()).toContain('16.96 元')
+  expect(dialog.text()).toContain('买一价')
+  await dialog.get('[data-test="convert-confirm"]').trigger('click')
+  await settle();await settle()
+  expect(convertSimulationOrderToIntraday).toHaveBeenCalledWith('ord-sell-29')
+  expect(w.get('[data-test="order-converted-tag"]').text()).toContain('由次日开盘委托转为盘中卖出')
+  expect(w.find('[data-test="convert-dialog"]').exists()).toBe(false)
+ }finally{w.unmount();vi.useRealTimers()}
 })

@@ -1,6 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest'
 import {request} from './auth'
-import {addSimulationTrades,cancelSimulationOrder,getSimulationAccount,getSimulationArchive,getSimulationArchives,getSimulationImportOperation,getSimulationMarketHistory,getSimulationOrders,getSimulationTrades,importSimulationTrades,preflightSimulationImport,resetSimulationLedger,settleSimulationOrders,submitSimulationOrder,updateSimulationAccount,voidSimulationTrade} from './simulation'
+import {addSimulationTrades,cancelSimulationOrder,convertSimulationOrderToIntraday,getSimulationAccount,getSimulationArchive,getSimulationArchives,getSimulationImportOperation,getSimulationMarketHistory,getSimulationOrders,getSimulationTrades,importSimulationTrades,preflightSimulationImport,resetSimulationLedger,settleSimulationOrders,submitSimulationOrder,updateSimulationAccount,voidSimulationTrade} from './simulation'
 
 vi.mock('./auth',()=>({request:vi.fn()}))
 
@@ -43,6 +43,8 @@ it('uses exact simulation order routes with expected methods and payloads',async
  expect(request).toHaveBeenCalledWith('/users/me/simulation-orders','POST',input)
  await cancelSimulationOrder('order-1')
  expect(request).toHaveBeenCalledWith('/users/me/simulation-orders/cancel','POST',{orderId:'order-1'})
+ await convertSimulationOrderToIntraday('order-1')
+ expect(request).toHaveBeenCalledWith('/users/me/simulation-orders/convert-intraday','POST',{orderId:'order-1'})
  await settleSimulationOrders()
  expect(request).toHaveBeenCalledWith('/users/me/simulation-orders/settle','POST',{})
 })
