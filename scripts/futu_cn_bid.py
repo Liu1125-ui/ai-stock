@@ -15,9 +15,66 @@ SHANGHAI = timezone(timedelta(hours=8))
 CODE = re.compile(r"/(bid|ask)/((?:SH|SZ)[0-9]{6})(?:\?since=([0-9]{13}))?")
 HOST = os.getenv("CN_OPEND_HOST", "host.docker.internal")
 PORT = int(os.getenv("CN_OPEND_PORT", "11111"))
+MARKET_STATE_TTL = 20.0
+MARKET_STATE_BACKOFF = 6.0
+MARKET_STATE_WINDOW = 30.0
+MARKET_STATE_MAX_CALLS = 6
+ACTIVE_STATES = {"MORNING", "AFTERNOON"}
 lock = Lock()
 context = None
 subscribed = set()
+market_states = {}
+wanted_codes = set()
+market_state_calls = []
+market_state_backoff_until = 0.0
+
+
+def close_context():
+    global context, market_state_backoff_until
+    if context is not None:
+        try:
+            context.close()
+        except Exception:
+            pass
+    context = None
+    subscribed.clear()
+    market_states.clear()
+    market_state_backoff_until = 0.0
+
+
+def is_rate_limit_error(message):
+    if not isinstance(message, str):
+        return False
+    return "频率太高" in message or "frequency" in message.lower()
+
+
+def get_cached_market_state(code, now_mono=None):
+    global market_state_backoff_until
+    if now_mono is None:
+        now_mono = monotonic()
+    if len(wanted_codes) >= 200 and code not in wanted_codes:
+        wanted_codes.clear()
+    wanted_codes.add(code)
+    market_state_calls[:] = [t for t in market_state_calls if now_mono - t < MARKET_STATE_WINDOW]
+    cached = market_states.get(code)
+    if cached is not None and now_mono - cached[1] < MARKET_STATE_TTL:
+        return cached[0]
+    if now_mono < market_state_backoff_until or len(market_state_calls) >= MARKET_STATE_MAX_CALLS:
+        return None
+    batch = sorted(wanted_codes | subscribed | {code})
+    market_state_calls.append(now_mono)
+    status, market = context.get_market_state(batch)
+    if status != RET_OK:
+        if is_rate_limit_error(market):
+            market_state_backoff_until = now_mono + MARKET_STATE_BACKOFF
+            return None
+        close_context()
+        return None
+    seen = {}
+    for row in market.itertuples(index=False):
+        seen[row.code] = row.market_state
+        market_states[row.code] = (row.market_state, now_mono)
+    return seen.get(code)
 
 
 def normalize_bid(instrument, book, now, side="bid"):
@@ -59,14 +116,8 @@ def read_bid(instrument, since=None, side="bid"):
         with socket.create_connection((HOST, PORT), timeout=0.5):
             pass
         context = OpenQuoteContext(host=HOST, port=PORT)
-    status, market = context.get_market_state([code])
-    if status != RET_OK:
-        context.close()
-        context = None
-        subscribed.clear()
-        return None
-    if not any(row.code == code and row.market_state in {"MORNING", "AFTERNOON"}
-               for row in market.itertuples(index=False)):
+    state = get_cached_market_state(code)
+    if state not in ACTIVE_STATES:
         return None
     if code not in subscribed:
         status, _ = context.subscribe([code], [SubType.ORDER_BOOK], is_first_push=False,
