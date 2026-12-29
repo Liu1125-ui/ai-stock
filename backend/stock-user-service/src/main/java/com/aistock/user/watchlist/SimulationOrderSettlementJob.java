@@ -18,7 +18,7 @@ public class SimulationOrderSettlementJob {
  @Scheduled(fixedDelayString="${aistock.simulation.orders.intraday-poll-ms:5000}",initialDelay=5000)
  public void pollIntraday(){
   if(!active)return;
-  try{orders.pollIntradaySells();}catch(RuntimeException error){log.warn("Intraday simulation poll failed: {}",error.getClass().getSimpleName());}
+  try{orders.pollIntradayOrders();}catch(RuntimeException error){log.warn("Intraday simulation poll failed: {}",error.getClass().getSimpleName());}
  }
  @Scheduled(fixedDelayString="${aistock.simulation.orders.settle-poll-ms:60000}",initialDelayString="${aistock.simulation.orders.settle-initial-delay-ms:60000}")
  public void poll(){

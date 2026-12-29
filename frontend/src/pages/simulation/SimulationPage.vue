@@ -47,7 +47,7 @@ watch(()=>route.query.tab,value=>{
  <section class="account-card wide simulation-page">
   <p class="eyebrow">模拟账户与预测复盘</p>
   <h1>模拟账户</h1>
-  <p class="hint">与“我的持仓”页底部共用同一套本人模拟账本（初始资金、流水、归档一致）；切换账号后只显示新账号自己的数据。手工流水由你登记，盘中昨仓卖出按沪深买一报价撮合，其余委托按日线规则结算。不会向券商下单或调用 AI。</p>
+  <p class="hint">与“我的持仓”页底部共用同一套本人模拟账本（初始资金、流水、归档一致）；切换账号后只显示新账号自己的数据。手工流水由你登记，盘中买入按沪深卖一报价撮合，昨仓卖出按买一报价撮合，其余委托按日线规则结算。不会向券商下单或调用 AI。</p>
   <div class="links">
    <router-link to="/portfolio">前往我的持仓（真实持仓记录）</router-link>
    <router-link to="/predictions">查看预测记录与历史回放</router-link>

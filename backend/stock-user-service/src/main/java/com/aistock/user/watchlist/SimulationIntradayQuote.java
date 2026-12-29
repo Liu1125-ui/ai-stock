@@ -11,7 +11,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Reads the best bid from the local OpenD adapter. Daily prices never enter this path. */
+/** Reads the best bid or ask from the local OpenD adapter. Daily prices never enter this path. */
 @Component
 public class SimulationIntradayQuote {
     record Bid(String instrumentId, int priceFen, long quantity, Instant quoteTime) {}
@@ -32,10 +32,18 @@ public class SimulationIntradayQuote {
     }
 
     Optional<Bid> bestBid(String instrumentId, Instant notBefore) {
+        return bestQuote("/bid/", instrumentId, notBefore);
+    }
+
+    Optional<Bid> bestAsk(String instrumentId, Instant notBefore) {
+        return bestQuote("/ask/", instrumentId, notBefore);
+    }
+
+    private Optional<Bid> bestQuote(String path, String instrumentId, Instant notBefore) {
         if (!enabled() || !instrumentId.matches("(SH|SZ)[0-9]{6}")) return Optional.empty();
         try {
-            var request = HttpRequest.newBuilder(URI.create(baseUrl + "/bid/" + instrumentId + "?since=" + notBefore.toEpochMilli()))
-                    .timeout(Duration.ofSeconds(2)).GET().build();
+            var request = HttpRequest.newBuilder(URI.create(baseUrl + path + instrumentId + "?since=" + notBefore.toEpochMilli()))
+                    .timeout(Duration.ofSeconds(5)).GET().build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) return Optional.empty();
             var body = mapper.readTree(response.body());
